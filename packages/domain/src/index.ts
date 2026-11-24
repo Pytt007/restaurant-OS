@@ -1,7 +1,7 @@
+export * from "./tenant";
+
 /**
- * Restaurant OS — Socle @ros/domain (Lot 0 uniquement : constantes d'invariants V4.2).
- * Aucune fonctionnalité métier développée dans le Lot 0.
- * Les modules métier seront implémentés à partir de L01..L12 et M0..M5.
+ * Restaurant OS — Socle @ros/domain (constantes d'invariants V4.2 + règles L01).
  */
 
 export type PlanCode = "starter" | "pro" | "premium";

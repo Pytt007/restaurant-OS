@@ -1,0 +1,115 @@
+import "server-only";
+import { betterAuthDrizzleSchema, createDrizzleDb, type Pool } from "@ros/db";
+import { betterAuth } from "better-auth";
+import { drizzleAdapter } from "better-auth/adapters/drizzle";
+import { twoFactor } from "better-auth/plugins";
+
+const DEFAULT_LOCAL_AUTH_SECRET = "local-only-synthetic-secret-minimum-32-chars-0000";
+
+function resolveAuthSecret(): string {
+  const configured = process.env.BETTER_AUTH_SECRET?.trim();
+  if (configured && configured.length >= 32) return configured;
+
+  const appEnv = process.env.APP_ENV ?? "local";
+  if (appEnv === "local" || appEnv === "test") {
+    return DEFAULT_LOCAL_AUTH_SECRET;
+  }
+  throw new Error("BETTER_AUTH_SECRET (>= 32 caractères) est obligatoire hors local/test.");
+}
+
+export function resolveBaseUrl(request?: Request): string {
+  if (request) {
+    try {
+      const origin = new URL(request.url).origin;
+      if (origin && origin !== "null") return origin;
+    } catch {
+      // fallback
+    }
+  }
+  return process.env.BETTER_AUTH_URL ?? "http://localhost:3000";
+}
+
+export function createAuthForPool(pool: Pool, baseURL: string) {
+  const db = createDrizzleDb(pool);
+  const trustedOrigins = Array.from(
+    new Set(
+      [
+        baseURL,
+        process.env.BETTER_AUTH_URL,
+        process.env.APP_URL,
+        "http://localhost:3000",
+        "http://127.0.0.1:3000",
+        "http://localhost:8788",
+        "http://127.0.0.1:8788",
+      ].filter((v): v is string => Boolean(v)),
+    ),
+  );
+
+  return betterAuth({
+    appName: "Restaurant OS",
+    baseURL,
+    secret: resolveAuthSecret(),
+    trustedOrigins,
+    database: drizzleAdapter(db, {
+      provider: "pg",
+      schema: betterAuthDrizzleSchema,
+    }),
+    emailAndPassword: {
+      enabled: true,
+      minPasswordLength: 10,
+      autoSignIn: true,
+    },
+    plugins: [
+      twoFactor({
+        issuer: "Restaurant OS",
+        backupCodeOptions: {
+          amount: 10,
+          length: 10,
+        },
+      }),
+    ],
+    advanced: {
+      ipAddress: {
+        ipAddressHeaders: ["cf-connecting-ip", "x-forwarded-for"],
+      },
+    },
+  });
+}
+
+export interface AuthenticatedContext {
+  user: {
+    id: string;
+    email: string;
+    name: string;
+    twoFactorEnabled: boolean;
+  };
+  session: {
+    id: string;
+    userId: string;
+    expiresAt: Date;
+  };
+}
+
+export async function getAuthenticatedContext(
+  pool: Pool,
+  request: Request,
+): Promise<AuthenticatedContext | null> {
+  const auth = createAuthForPool(pool, resolveBaseUrl(request));
+  const result = await auth.api.getSession({ headers: request.headers });
+  if (!result || !result.user || !result.session) {
+    return null;
+  }
+  return {
+    user: {
+      id: result.user.id,
+      email: result.user.email,
+      name: result.user.name,
+      twoFactorEnabled: Boolean(result.user.twoFactorEnabled),
+    },
+    session: {
+      id: result.session.id,
+      userId: result.session.userId,
+      expiresAt: new Date(result.session.expiresAt),
+    },
+  };
+}

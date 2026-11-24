@@ -1,4 +1,9 @@
-import type { ButtonHTMLAttributes, HTMLAttributes, ReactNode } from "react";
+import type {
+  ButtonHTMLAttributes,
+  HTMLAttributes,
+  InputHTMLAttributes,
+  ReactNode,
+} from "react";
 import type { BusinessStatusVariant } from "./tokens";
 
 export interface CardProps extends HTMLAttributes<HTMLDivElement> {
@@ -78,5 +83,59 @@ export function ActionButton({
       className={`inline-flex min-h-[40px] items-center justify-center rounded-[11px] px-4 py-2 text-sm font-medium transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50 ${BUTTON_VARIANTS[variant]} ${className}`.trim()}
       {...props}
     />
+  );
+}
+
+export interface FieldInputProps extends InputHTMLAttributes<HTMLInputElement> {
+  id: string;
+  label: string;
+  hint?: string;
+  error?: string;
+}
+
+export function FieldInput({ id, label, hint, error, className = "", ...props }: FieldInputProps) {
+  return (
+    <div className="flex flex-col gap-1.5">
+      <label htmlFor={id} className="text-sm font-medium text-[var(--ros-ink)]">
+        {label}
+      </label>
+      <input
+        id={id}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? `${id}-error` : hint ? `${id}-hint` : undefined}
+        className={`min-h-[42px] w-full rounded-[11px] border bg-[var(--ros-surface)] px-3.5 py-2 text-sm text-[var(--ros-ink)] placeholder:text-[var(--ros-text-muted)] ${
+          error ? "border-[var(--ros-danger)]" : "border-[var(--ros-border)]"
+        } ${className}`.trim()}
+        {...props}
+      />
+      {hint && !error ? (
+        <p id={`${id}-hint`} className="text-xs text-[var(--ros-text-muted)]">
+          {hint}
+        </p>
+      ) : null}
+      {error ? (
+        <p id={`${id}-error`} role="alert" className="text-xs font-medium text-[var(--ros-danger)]">
+          {error}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+export interface AlertBannerProps {
+  variant: BusinessStatusVariant;
+  title?: string;
+  children: ReactNode;
+}
+
+export function AlertBanner({ variant, title, children }: AlertBannerProps) {
+  return (
+    <div
+      role={variant === "danger" ? "alert" : "status"}
+      className={`rounded-[11px] border px-4 py-3 text-sm ${STATUS_STYLES[variant]}`}
+    >
+      {title ? <p className="font-semibold">{title}</p> : null}
+      <div className={title ? "mt-1" : undefined}>{children}</div>
+    </div>
   );
 }

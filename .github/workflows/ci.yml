@@ -84,5 +84,10 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Integration tests (FORCE RLS + EXCLUDE concurrency)
+      - name: Apply SQL migrations on test DB
+        env:
+          DATABASE_URL_MIGRATOR: postgresql://ros_migrator:local_migrator_dev_only@localhost:5433/restaurant_os_test
+        run: pnpm --filter @ros/db db:migrate
+
+      - name: Integration tests (L01 Auth/2FA, FORCE RLS, SEC-001 & EXCLUDE concurrency)
         run: pnpm run test:integration

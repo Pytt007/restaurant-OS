@@ -1,0 +1,102 @@
+import { apiError, apiSuccess, getRequestId, logServerError } from "@/lib/api-response";
+import { getAuthenticatedContext } from "@/lib/auth";
+import { withAppPool } from "@/lib/db-request";
+import { meResponseDataSchema } from "@ros/contracts";
+import { withUserContextTransaction } from "@ros/db";
+
+interface OrgRow {
+  id: string;
+  name: string;
+  status: "active" | "suspended" | "closed";
+  trial_claimed_at: Date | null;
+  created_at: Date;
+}
+
+interface RestaurantMembershipRow {
+  id: string;
+  organization_id: string;
+  slug: string;
+  name: string;
+  timezone: string;
+  status: "draft" | "active" | "suspended" | "closed";
+  activated_at: Date | null;
+  primary_owner_user_id: string;
+  role_code: "owner" | "manager" | "receptionist";
+}
+
+export async function GET(request: Request) {
+  const requestId = getRequestId(request);
+  try {
+    return await withAppPool(async (pool) => {
+      const authCtx = await getAuthenticatedContext(pool, request);
+      if (!authCtx) {
+        return apiError(401, "AUTH_REQUIRED", "Authentification requise.", requestId);
+      }
+
+      const data = await withUserContextTransaction(pool, authCtx.user.id, async (client) => {
+        const orgsRes = await client.query<OrgRow>(
+          `SELECT id, name, status, trial_claimed_at, created_at
+           FROM organizations
+           ORDER BY created_at ASC`,
+        );
+
+        const restRes = await client.query<RestaurantMembershipRow>(
+          `SELECT r.id, r.organization_id, r.slug, r.name, r.timezone, r.status,
+                  r.activated_at, r.primary_owner_user_id, m.role_code
+           FROM memberships m
+           INNER JOIN restaurants r ON r.id = m.restaurant_id
+           WHERE m.user_id = $1 AND m.status = 'active'
+           ORDER BY r.created_at ASC`,
+          [authCtx.user.id],
+        );
+
+        const activeCtxRes = await client.query<{ active_restaurant_id: string }>(
+          `SELECT active_restaurant_id
+           FROM user_active_contexts
+           WHERE session_id = $1 AND user_id = $2`,
+          [authCtx.session.id, authCtx.user.id],
+        );
+
+        const accessibleIds = new Set(restRes.rows.map((r) => r.id));
+        const storedActive = activeCtxRes.rows[0]?.active_restaurant_id ?? null;
+        const activeRestaurantId =
+          storedActive && accessibleIds.has(storedActive)
+            ? storedActive
+            : (restRes.rows[0]?.id ?? null);
+
+        return meResponseDataSchema.parse({
+          user: {
+            id: authCtx.user.id,
+            email: authCtx.user.email,
+            name: authCtx.user.name,
+            twoFactorEnabled: authCtx.user.twoFactorEnabled,
+          },
+          organizations: orgsRes.rows.map((o) => ({
+            id: o.id,
+            name: o.name,
+            status: o.status,
+            trialClaimedAt: o.trial_claimed_at ? o.trial_claimed_at.toISOString() : null,
+            createdAt: o.created_at.toISOString(),
+          })),
+          restaurants: restRes.rows.map((r) => ({
+            id: r.id,
+            organizationId: r.organization_id,
+            slug: r.slug,
+            name: r.name,
+            timezone: r.timezone,
+            status: r.status,
+            activatedAt: r.activated_at ? r.activated_at.toISOString() : null,
+            roleCode: r.role_code,
+            isPrimaryOwner: r.primary_owner_user_id === authCtx.user.id,
+          })),
+          activeRestaurantId,
+        });
+      });
+
+      return apiSuccess(data, requestId, 200);
+    });
+  } catch (error) {
+    logServerError("GET /api/v1/me failed", requestId, error);
+    return apiError(500, "PROVIDER_UNAVAILABLE", "Erreur interne du serveur.", requestId);
+  }
+}

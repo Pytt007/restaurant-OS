@@ -21,6 +21,8 @@
     "check:secrets": "node scripts/check-secrets.mjs",
     "check:tokens": "node scripts/check-ui-v04-tokens.mjs",
     "spike:workers": "pnpm --filter @ros/web workers:build && node scripts/spike-a-workers-local.mjs",
+    "verify:l01:workers": "pnpm --filter @ros/web workers:build && node scripts/verify-l01-workers-local.mjs",
+    "db:migrate": "pnpm --filter @ros/db db:migrate",
     "openapi:generate": "pnpm --filter @ros/contracts openapi:generate",
     "db:up": "docker compose -f infra/docker/docker-compose.yml up -d",
     "db:down": "docker compose -f infra/docker/docker-compose.yml down",

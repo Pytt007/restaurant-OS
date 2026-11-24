@@ -1,0 +1,203 @@
+"use client";
+
+import { ActionButton, AlertBanner, Card, FieldInput, NeutralBadge } from "@ros/ui";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useState, type FormEvent } from "react";
+
+export default function ConnexionPage() {
+  const router = useRouter();
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [step, setStep] = useState<"credentials" | "totp" | "backup">("credentials");
+  const [totpCode, setTotpCode] = useState("");
+  const [backupCode, setBackupCode] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  async function handleLogin(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError(null);
+    setSubmitting(true);
+
+    try {
+      const response = await fetch("/api/auth/sign-in/email", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          email: email.trim().toLowerCase(),
+          password,
+        }),
+      });
+
+      const payload = (await response.json().catch(() => ({}))) as {
+        twoFactorRedirect?: boolean;
+        message?: string;
+      };
+
+      if (!response.ok) {
+        setError(payload.message ?? "Identifiants invalides.");
+        return;
+      }
+
+      if (payload.twoFactorRedirect) {
+        setStep("totp");
+        return;
+      }
+
+      router.push("/app");
+    } catch {
+      setError("Erreur réseau lors de la connexion.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleVerify2FA(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError(null);
+    setSubmitting(true);
+
+    try {
+      const endpoint =
+        step === "totp"
+          ? "/api/auth/two-factor/verify-totp"
+          : "/api/auth/two-factor/verify-backup-code";
+
+      const code = step === "totp" ? totpCode.trim() : backupCode.trim();
+      const response = await fetch(endpoint, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ code }),
+      });
+
+      const payload = (await response.json().catch(() => ({}))) as { message?: string };
+      if (!response.ok) {
+        setError(
+          payload.message ??
+            (step === "totp"
+              ? "Code TOTP invalide ou expiré."
+              : "Code de secours invalide ou déjà utilisé."),
+        );
+        return;
+      }
+
+      router.push("/app");
+    } catch {
+      setError("Erreur réseau lors de la vérification du second facteur.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center px-4 py-8">
+      <div className="mb-4 flex items-center justify-between">
+        <NeutralBadge>Restaurant OS</NeutralBadge>
+        <Link
+          href="/inscription"
+          className="text-sm font-medium text-[var(--ros-brand-primary)] hover:underline"
+        >
+          Créer un compte
+        </Link>
+      </div>
+
+      <Card>
+        {step === "credentials" ? (
+          <>
+            <h1 className="text-xl font-semibold text-[var(--ros-ink)]">Connexion</h1>
+            <p className="mt-1 text-sm text-[var(--ros-text-muted)]">
+              Accédez à votre espace établissement sécurisé.
+            </p>
+
+            <form onSubmit={handleLogin} className="mt-5 flex flex-col gap-4" noValidate>
+              {error ? <AlertBanner variant="danger">{error}</AlertBanner> : null}
+
+              <FieldInput
+                id="login-email"
+                label="Adresse e-mail"
+                type="email"
+                autoComplete="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="contact@exemple.test"
+              />
+
+              <FieldInput
+                id="login-password"
+                label="Mot de passe"
+                type="password"
+                autoComplete="current-password"
+                required
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+              />
+
+              <ActionButton type="submit" disabled={submitting} className="mt-1 w-full">
+                {submitting ? "Connexion..." : "Se connecter"}
+              </ActionButton>
+            </form>
+          </>
+        ) : (
+          <>
+            <h1 className="text-xl font-semibold text-[var(--ros-ink)]">
+              Vérification en deux étapes (2FA)
+            </h1>
+            <p className="mt-1 text-sm text-[var(--ros-text-muted)]">
+              {step === "totp"
+                ? "Saisissez le code à 6 chiffres généré par votre application d'authentification."
+                : "Saisissez l'un de vos codes de secours à usage unique."}
+            </p>
+
+            <form onSubmit={handleVerify2FA} className="mt-5 flex flex-col gap-4" noValidate>
+              {error ? <AlertBanner variant="danger">{error}</AlertBanner> : null}
+
+              {step === "totp" ? (
+                <FieldInput
+                  id="login-totp"
+                  label="Code TOTP (6 chiffres)"
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  maxLength={6}
+                  required
+                  value={totpCode}
+                  onChange={(e) => setTotpCode(e.target.value)}
+                  placeholder="123456"
+                />
+              ) : (
+                <FieldInput
+                  id="login-backup"
+                  label="Code de secours"
+                  type="text"
+                  autoComplete="off"
+                  required
+                  value={backupCode}
+                  onChange={(e) => setBackupCode(e.target.value)}
+                  placeholder="XXXXX-XXXXX"
+                />
+              )}
+
+              <ActionButton type="submit" disabled={submitting} className="w-full">
+                {submitting ? "Vérification..." : "Valider la connexion"}
+              </ActionButton>
+
+              <ActionButton
+                variant="secondary"
+                onClick={() => {
+                  setError(null);
+                  setStep(step === "totp" ? "backup" : "totp");
+                }}
+              >
+                {step === "totp"
+                  ? "Utiliser un code de secours"
+                  : "Revenir au code TOTP (6 chiffres)"}
+              </ActionButton>
+            </form>
+          </>
+        )}
+      </Card>
+    </main>
+  );
+}

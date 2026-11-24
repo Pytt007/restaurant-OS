@@ -1,5 +1,6 @@
 "use client";
 
+import { AppShellL02 } from "@/components/AppShellL02";
 import type { MeResponseData } from "@ros/contracts";
 import { ActionButton, AlertBanner, Card, FieldInput, NeutralBadge, StatusBadge } from "@ros/ui";
 import Link from "next/link";
@@ -147,23 +148,6 @@ export default function AppWorkspacePage() {
     }
   }
 
-  async function handleLogout() {
-    setBusy(true);
-    try {
-      await fetch("/api/auth/sign-out", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({}),
-      });
-      if ("serviceWorker" in navigator && navigator.serviceWorker.controller) {
-        navigator.serviceWorker.controller.postMessage({ type: "ROS_CLEAR_CACHE" });
-      }
-      router.push("/connexion");
-    } finally {
-      setBusy(false);
-    }
-  }
-
   if (loading || !me) {
     return (
       <main className="mx-auto max-w-6xl px-4 py-8">
@@ -176,50 +160,7 @@ export default function AppWorkspacePage() {
     me.restaurants.find((r) => r.id === me.activeRestaurantId) ?? null;
 
   return (
-    <div className="min-h-screen bg-[var(--ros-bg)] lg:grid lg:grid-cols-[248px_1fr]">
-      {/* Navigation latérale desktop (>1000px) et barre horizontale mobile (<=1000px) — V0.4 */}
-      <aside className="border-b border-[var(--ros-border)] bg-[var(--ros-surface)] p-4 lg:border-r lg:border-b-0">
-        <div className="flex items-center justify-between lg:flex-col lg:items-start lg:gap-2">
-          <div className="flex items-center gap-2">
-            <span className="inline-block h-2.5 w-2.5 rounded-full bg-[var(--ros-brand-primary)]" />
-            <span className="text-base font-semibold text-[var(--ros-ink)]">Restaurant OS</span>
-          </div>
-          <NeutralBadge>Périmètre L01</NeutralBadge>
-        </div>
-
-        <nav
-          aria-label="Navigation principale"
-          className="mt-4 flex gap-2 overflow-x-auto pb-1 lg:flex-col lg:overflow-visible"
-        >
-          <Link
-            href="/app"
-            className="whitespace-nowrap rounded-[11px] bg-[#F1EDFF] px-3 py-2 text-sm font-medium text-[#5E45BD]"
-          >
-            Contexte &amp; Sécurité
-          </Link>
-          <Link
-            href="/app/onboarding"
-            className="whitespace-nowrap rounded-[11px] px-3 py-2 text-sm font-medium text-[var(--ros-text-muted)] hover:bg-[var(--ros-bg)] hover:text-[var(--ros-ink)]"
-          >
-            Nouvelle org / resto
-          </Link>
-        </nav>
-
-        <div className="mt-4 border-t border-[var(--ros-border)] pt-4">
-          <p className="truncate text-xs font-medium text-[var(--ros-ink)]">{me.user.name}</p>
-          <p className="truncate text-xs text-[var(--ros-text-muted)]">{me.user.email}</p>
-          <ActionButton
-            variant="secondary"
-            onClick={handleLogout}
-            disabled={busy}
-            className="mt-3 w-full"
-          >
-            Déconnexion
-          </ActionButton>
-        </div>
-      </aside>
-
-      <main className="mx-auto flex w-full max-w-5xl flex-col gap-6 p-4 sm:p-6">
+    <AppShellL02 me={me}>
         <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h1 className="text-2xl font-semibold text-[var(--ros-ink)]">
@@ -391,7 +332,6 @@ export default function AppWorkspacePage() {
             ) : null}
           </Card>
         </section>
-      </main>
-    </div>
+    </AppShellL02>
   );
 }

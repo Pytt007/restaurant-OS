@@ -1,7 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { applySqlMigrations } from "../../scripts/migrate";
-import { createPgPool, withTenantTransaction, withUserContextTransaction } from "../../src/index";
+import {
+  createPgPool,
+  SYSTEM_ROLE_IDS,
+  withTenantTransaction,
+  withUserContextTransaction,
+} from "../../src/index";
 
 /**
  * Tests d'intégration L01 — Politiques PostgreSQL FORCE ROW LEVEL SECURITY sous `ros_app`
@@ -54,8 +59,8 @@ describe("L01 PostgreSQL FORCE RLS — isolation multi-tenant sous ros_app", () 
       );
       restA = r.rows[0]!.id;
       await client.query(
-        `INSERT INTO memberships (user_id, restaurant_id, role_code, status) VALUES ($1, $2, 'owner', 'active')`,
-        [userA, restA],
+        `INSERT INTO memberships (user_id, restaurant_id, role_code, role_id, status) VALUES ($1, $2, 'owner', $3, 'active')`,
+        [userA, restA, SYSTEM_ROLE_IDS.owner],
       );
       await client.query(
         `INSERT INTO security_events (restaurant_id, user_id, event_type, risk_level, outcome)
@@ -78,8 +83,8 @@ describe("L01 PostgreSQL FORCE RLS — isolation multi-tenant sous ros_app", () 
       );
       restB = r.rows[0]!.id;
       await client.query(
-        `INSERT INTO memberships (user_id, restaurant_id, role_code, status) VALUES ($1, $2, 'owner', 'active')`,
-        [userB, restB],
+        `INSERT INTO memberships (user_id, restaurant_id, role_code, role_id, status) VALUES ($1, $2, 'owner', $3, 'active')`,
+        [userB, restB, SYSTEM_ROLE_IDS.owner],
       );
       await client.query(
         `INSERT INTO security_events (restaurant_id, user_id, event_type, risk_level, outcome)

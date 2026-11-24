@@ -6,7 +6,8 @@ import { z } from "zod";
 
 export const organizationStatusSchema = z.enum(["active", "suspended", "closed"]);
 export const restaurantStatusSchema = z.enum(["draft", "active", "suspended", "closed"]);
-export const systemRoleCodeSchema = z.enum(["owner", "manager", "receptionist"]);
+export const systemRoleCodeSchema = z.enum(["owner", "manager", "receptionist", "custom"]);
+export const planCodeSchema = z.enum(["starter", "pro", "premium"]);
 
 export const createOrganizationBodySchema = z.object({
   name: z
@@ -66,9 +67,11 @@ export const restaurantSummarySchema = z.object({
   slug: z.string(),
   name: z.string(),
   timezone: z.string(),
+  currentPlanCode: planCodeSchema.default("pro"),
   status: restaurantStatusSchema,
   activatedAt: z.string().datetime().nullable(),
   roleCode: systemRoleCodeSchema,
+  roleId: z.string().uuid().optional(),
   isPrimaryOwner: z.boolean(),
 });
 

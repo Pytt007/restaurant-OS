@@ -137,6 +137,8 @@ export const restaurants = pgTable(
     slug: text("slug").notNull(),
     name: text("name").notNull(),
     timezone: text("timezone").notNull().default("Africa/Abidjan"),
+    /** Plan applicable pour les quotas de sièges et rôles personnalisés (synchronisé par L07). */
+    currentPlanCode: text("current_plan_code").notNull().default("pro"),
     /** draft tant que non configuré/activé (DEC-013 : essai démarre uniquement à l'activation). */
     status: text("status").notNull().default("draft"),
     activatedAt: timestamp("activated_at", { withTimezone: true }),
@@ -164,6 +166,7 @@ export const memberships = pgTable(
       .notNull()
       .references(() => restaurants.id, { onDelete: "restrict" }),
     roleCode: text("role_code").notNull().default("owner"),
+    roleId: uuid("role_id").notNull(),
     status: text("status").notNull().default("active"),
     joinedAt: timestamp("joined_at", { withTimezone: true }).notNull().defaultNow(),
     leftAt: timestamp("left_at", { withTimezone: true }),

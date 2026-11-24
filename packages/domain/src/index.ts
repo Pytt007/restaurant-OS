@@ -1,3 +1,4 @@
+export * from "./rbac-seats";
 export * from "./tenant";
 
 /**

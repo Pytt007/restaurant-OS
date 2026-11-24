@@ -18,10 +18,12 @@ interface RestaurantMembershipRow {
   slug: string;
   name: string;
   timezone: string;
+  current_plan_code: "starter" | "pro" | "premium";
   status: "draft" | "active" | "suspended" | "closed";
   activated_at: Date | null;
   primary_owner_user_id: string;
-  role_code: "owner" | "manager" | "receptionist";
+  role_code: "owner" | "manager" | "receptionist" | "custom";
+  role_id: string;
 }
 
 export async function GET(request: Request) {
@@ -41,8 +43,8 @@ export async function GET(request: Request) {
         );
 
         const restRes = await client.query<RestaurantMembershipRow>(
-          `SELECT r.id, r.organization_id, r.slug, r.name, r.timezone, r.status,
-                  r.activated_at, r.primary_owner_user_id, m.role_code
+          `SELECT r.id, r.organization_id, r.slug, r.name, r.timezone, r.current_plan_code,
+                  r.status, r.activated_at, r.primary_owner_user_id, m.role_code, m.role_id
            FROM memberships m
            INNER JOIN restaurants r ON r.id = m.restaurant_id
            WHERE m.user_id = $1 AND m.status = 'active'
@@ -84,9 +86,11 @@ export async function GET(request: Request) {
             slug: r.slug,
             name: r.name,
             timezone: r.timezone,
+            currentPlanCode: r.current_plan_code,
             status: r.status,
             activatedAt: r.activated_at ? r.activated_at.toISOString() : null,
             roleCode: r.role_code,
+            roleId: r.role_id,
             isPrimaryOwner: r.primary_owner_user_id === authCtx.user.id,
           })),
           activeRestaurantId,

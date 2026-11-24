@@ -6,7 +6,7 @@ import { twoFactor } from "better-auth/plugins";
 
 const DEFAULT_LOCAL_AUTH_SECRET = "local-only-synthetic-secret-minimum-32-chars-0000";
 
-function resolveAuthSecret(): string {
+export function resolveAuthSecret(): string {
   const configured = process.env.BETTER_AUTH_SECRET?.trim();
   if (configured && configured.length >= 32) return configured;
 

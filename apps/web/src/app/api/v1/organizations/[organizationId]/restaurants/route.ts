@@ -9,7 +9,7 @@ import {
 import { getAuthenticatedContext } from "@/lib/auth";
 import { withAppPool } from "@/lib/db-request";
 import { createRestaurantBodySchema } from "@ros/contracts";
-import { withUserContextTransaction } from "@ros/db";
+import { SYSTEM_ROLE_IDS, withUserContextTransaction } from "@ros/db";
 import {
   isValidIanaTimezone,
   isValidRestaurantSlug,
@@ -97,9 +97,9 @@ export async function POST(
           const restaurant = restRes.rows[0]!;
 
           await client.query(
-            `INSERT INTO memberships (user_id, restaurant_id, role_code, status)
-             VALUES ($1, $2, 'owner', 'active')`,
-            [authCtx.user.id, restaurant.id],
+            `INSERT INTO memberships (user_id, restaurant_id, role_code, role_id, status)
+             VALUES ($1, $2, 'owner', $3, 'active')`,
+            [authCtx.user.id, restaurant.id, SYSTEM_ROLE_IDS.owner],
           );
 
           await client.query(

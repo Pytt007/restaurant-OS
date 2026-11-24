@@ -1,0 +1,49 @@
+{
+  "name": "@ros/web",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "workers:check": "vinext check",
+    "workers:build": "vite build",
+    "workers:dev": "vite dev",
+    "typecheck": "next typegen && tsc --noEmit",
+    "test:unit": "vitest run tests/unit",
+    "test:integration": "vitest run tests/integration",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@ros/config": "workspace:*",
+    "@ros/contracts": "workspace:*",
+    "@ros/db": "workspace:*",
+    "@ros/domain": "workspace:*",
+    "@ros/observability": "workspace:*",
+    "@ros/providers": "workspace:*",
+    "@ros/ui": "workspace:*",
+    "better-auth": "^1.2.7",
+    "next": "^15.3.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "server-only": "^0.0.1"
+  },
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "^1.70.1",
+    "@tailwindcss/postcss": "^4.1.4",
+    "@types/node": "^22.15.0",
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "@vitejs/plugin-rsc": "^0.5.39",
+    "postcss": "^8.5.3",
+    "react-server-dom-webpack": "^19.3.1",
+    "tailwindcss": "^4.1.4",
+    "typescript": "^5.8.3",
+    "vinext": "^1.4.6",
+    "vite": "^8.3.8",
+    "vitest": "^3.1.2",
+    "wrangler": "^4.168.0"
+  }
+}

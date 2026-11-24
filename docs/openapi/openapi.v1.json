@@ -1,0 +1,167 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Restaurant OS API",
+    "version": "1.0.0-lot0",
+    "description": "Contrat REST versionné /api/v1 (Lot 0). Conforme au dossier Restaurant OS V4.2 (DEC-001 à DEC-090). Aucun endpoint métier déployé en Lot 0."
+  },
+  "servers": [
+    {
+      "url": "/api/v1",
+      "description": "API v1 locale"
+    }
+  ],
+  "paths": {
+    "/health": {
+      "get": {
+        "operationId": "getHealth",
+        "summary": "Vérification technique de disponibilité de l'API (Lot 0)",
+        "responses": {
+          "200": {
+            "description": "API opérationnelle",
+            "headers": {
+              "X-Request-ID": {
+                "description": "Identifiant de corrélation unique de la requête",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "status",
+                        "service",
+                        "apiVersion",
+                        "timestampUtc",
+                        "pricingPublicEnabled",
+                        "realPaymentsEnabled"
+                      ],
+                      "properties": {
+                        "status": {
+                          "type": "string",
+                          "const": "ok"
+                        },
+                        "service": {
+                          "type": "string",
+                          "const": "restaurant-os-api"
+                        },
+                        "apiVersion": {
+                          "type": "string",
+                          "const": "v1"
+                        },
+                        "timestampUtc": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "pricingPublicEnabled": {
+                          "type": "boolean"
+                        },
+                        "realPaymentsEnabled": {
+                          "type": "boolean"
+                        }
+                      }
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ApiMeta"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "ApiMeta": {
+        "type": "object",
+        "required": [
+          "requestId"
+        ],
+        "properties": {
+          "requestId": {
+            "type": "string"
+          }
+        }
+      },
+      "ApiErrorEnvelope": {
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "object",
+            "required": [
+              "code",
+              "message",
+              "requestId"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "INVALID_INPUT",
+                  "AUTH_REQUIRED",
+                  "FORBIDDEN",
+                  "NOT_FOUND",
+                  "CONFLICT",
+                  "LINK_EXPIRED",
+                  "BUSINESS_RULE",
+                  "RATE_LIMITED",
+                  "PROVIDER_UNAVAILABLE",
+                  "INVALID_FILE_FORMAT",
+                  "FILE_TOO_LARGE",
+                  "INVALID_MAPPING",
+                  "INVALID_ROW",
+                  "IMPORT_PREVIEW_STALE",
+                  "DUPLICATE_SOURCE_RECORD",
+                  "OCCUPANCY_CONFLICT",
+                  "STARTER_QUOTA_EXCEEDED",
+                  "DATA_PORTABILITY_FORBIDDEN",
+                  "ARTIFACT_EXPIRED"
+                ]
+              },
+              "message": {
+                "type": "string"
+              },
+              "requestId": {
+                "type": "string"
+              },
+              "details": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "field",
+                    "reason"
+                  ],
+                  "properties": {
+                    "field": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

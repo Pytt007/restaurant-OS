@@ -1,0 +1,74 @@
+import { z } from "zod";
+
+const booleanString = z
+  .enum(["true", "false"])
+  .default("false")
+  .transform((value) => value === "true");
+
+export const serverEnvSchema = z
+  .object({
+    NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
+    APP_ENV: z.enum(["local", "test", "staging", "production"]).default("local"),
+    APP_URL: z.string().url().default("http://localhost:3000"),
+    APP_DEFAULT_TIMEZONE: z.string().min(1).default("Africa/Abidjan"),
+    LOG_LEVEL: z.enum(["debug", "info", "warn", "error"]).default("info"),
+
+    // Gardes-fous DEC-071 / DEC-076 / DEC-077 : désactivés par défaut
+    PRICING_PUBLIC_ENABLED: booleanString,
+    REAL_PAYMENTS_ENABLED: booleanString,
+    WHATSAPP_ENABLED: booleanString,
+
+    DATABASE_URL_APP: z.string().min(1),
+    DATABASE_URL_MIGRATOR: z.string().min(1).optional(),
+
+    BETTER_AUTH_URL: z.string().url().default("http://localhost:3000"),
+    BETTER_AUTH_SECRET: z.string().min(32),
+
+    PAYMENT_PROVIDER: z.enum(["fake", "jeko", "paystack"]).default("fake"),
+    EMAIL_PROVIDER: z.enum(["fake", "brevo"]).default("fake"),
+    OBJECT_STORAGE_PROVIDER: z.enum(["local", "r2", "s3"]).default("local"),
+    LOCAL_OBJECT_STORAGE_DIR: z.string().min(1).default(".local-storage"),
+
+    REAUTH_FRESHNESS_SECONDS: z.coerce.number().int().min(60).max(3600).default(900),
+  })
+  .superRefine((env, ctx) => {
+    if (env.APP_ENV === "production" || env.APP_ENV === "staging") {
+      if (env.BETTER_AUTH_SECRET.includes("local-only")) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["BETTER_AUTH_SECRET"],
+          message: "Un secret de développement local est interdit hors local/test.",
+        });
+      }
+      if (env.DATABASE_URL_APP.includes("local_app_dev_only")) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["DATABASE_URL_APP"],
+          message: "Le mot de passe PostgreSQL local est interdit hors local/test.",
+        });
+      }
+    }
+
+    if (env.APP_ENV === "local" || env.APP_ENV === "test") {
+      if (env.REAL_PAYMENTS_ENABLED) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["REAL_PAYMENTS_ENABLED"],
+          message: "Les paiements réels sont interdits en environnement local/test.",
+        });
+      }
+      if (env.PAYMENT_PROVIDER !== "fake") {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["PAYMENT_PROVIDER"],
+          message: "Seul PAYMENT_PROVIDER=fake est autorisé en local/test.",
+        });
+      }
+    }
+  });
+
+export type ServerEnv = z.infer<typeof serverEnvSchema>;
+
+export function parseServerEnv(raw: Record<string, string | undefined>): ServerEnv {
+  return serverEnvSchema.parse(raw);
+}

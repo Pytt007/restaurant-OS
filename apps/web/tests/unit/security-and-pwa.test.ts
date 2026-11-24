@@ -1,0 +1,74 @@
+import { createDrizzleDb, createPgPool } from "@ros/db";
+import { betterAuth } from "better-auth";
+import { drizzleAdapter } from "better-auth/adapters/drizzle";
+import { twoFactor } from "better-auth/plugins";
+import { describe, expect, it } from "vitest";
+import {
+  buildSecurityHeaders,
+  isPathCacheableByPwa,
+  resolveClientIp,
+} from "../../src/lib/security-headers";
+
+describe("apps/web — sécurité HTTP, PWA et Spike B (Better Auth + TOTP)", () => {
+  it("applique Referrer-Policy: no-referrer sur les routes privées /r/* et /api/*", () => {
+    const privateHeaders = buildSecurityHeaders("/r/le-maquis", "req-1");
+    expect(privateHeaders["Referrer-Policy"]).toBe("no-referrer");
+    expect(privateHeaders["X-Content-Type-Options"]).toBe("nosniff");
+    expect(privateHeaders["X-Frame-Options"]).toBe("DENY");
+    expect(privateHeaders["X-Request-ID"]).toBe("req-1");
+
+    const publicHeaders = buildSecurityHeaders("/", "req-2");
+    expect(publicHeaders["Referrer-Policy"]).toBe("strict-origin-when-cross-origin");
+  });
+
+  it("interdit la mise en cache PWA sur /api/*, /r/*, /app/* et /admin/*", () => {
+    expect(isPathCacheableByPwa("/api/v1/health")).toBe(false);
+    expect(isPathCacheableByPwa("/r/mon-resto")).toBe(false);
+    expect(isPathCacheableByPwa("/app/reservations")).toBe(false);
+    expect(isPathCacheableByPwa("/admin/paiements")).toBe(false);
+    expect(isPathCacheableByPwa("/icon.svg")).toBe(true);
+  });
+
+  it("priorise CF-Connecting-IP pour le rate limiting Cloudflare Workers", () => {
+    const headers = new Headers({
+      "cf-connecting-ip": "196.47.128.10",
+      "x-forwarded-for": "10.0.0.1, 10.0.0.2",
+    });
+    expect(resolveClientIp(headers)).toBe("196.47.128.10");
+  });
+
+  it("SPIKE B — initialise Better Auth avec plugin twoFactor (TOTP + backup codes) et adaptateur Drizzle PG", () => {
+    // Pool inactif (aucune connexion réseau ouverte durant le test d'instanciation)
+    const pool = createPgPool(
+      "postgresql://ros_app:local_app_dev_only@localhost:5433/restaurant_os_test",
+    );
+    const db = createDrizzleDb(pool);
+
+    const auth = betterAuth({
+      appName: "Restaurant OS",
+      baseURL: "http://localhost:3000",
+      secret: "local-only-synthetic-secret-minimum-32-chars-0000",
+      database: drizzleAdapter(db, { provider: "pg" }),
+      emailAndPassword: { enabled: true },
+      plugins: [
+        twoFactor({
+          issuer: "Restaurant OS",
+          backupCodeOptions: {
+            amount: 10,
+            length: 10,
+          },
+        }),
+      ],
+      advanced: {
+        ipAddress: {
+          ipAddressHeaders: ["cf-connecting-ip", "x-forwarded-for"],
+        },
+      },
+    });
+
+    expect(auth).toBeDefined();
+    expect(typeof auth.handler).toBe("function");
+    expect(auth.options.plugins?.length).toBeGreaterThanOrEqual(1);
+    return pool.end();
+  });
+});

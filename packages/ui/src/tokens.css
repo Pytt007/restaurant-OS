@@ -1,0 +1,82 @@
+/* ==============================================================================
+ * Restaurant OS — Socle consolidé du Design System Figé V0.4
+ * Source officielle : Restaurant_OS_ClickUp_UX_Design_System_V0_4
+ *   - DESIGN_SYSTEM_FIGE_V0_4.md
+ *   - assets/design-freeze-v04.css
+ * Remplace l'empilement des 4 feuilles statiques (premium/clickup/finition/freeze)
+ * par un socle unique de tokens strictement fidèles.
+ * ============================================================================== */
+
+:root {
+  /* Palette de marque V0.4 */
+  --ros-brand-primary: #6647F0;
+  --ros-brand-primary-hover: #5639DF;
+  --ros-brand-blue: #0091FF;
+  --ros-brand-magenta: #FF02F0;
+  --ros-brand-orange: #FC6D2D;
+
+  /* Surfaces, textes et traits V0.4 */
+  --ros-bg: #F8F9FD;
+  --ros-surface: #FFFFFF;
+  --ros-ink: #20213C;
+  --ros-text-muted: #62697F;
+  --ros-border: #EAEBF4;
+
+  /* Statuts métier V0.4 (jamais confondus avec les accents de marque) */
+  --ros-success: #14794B;
+  --ros-success-bg: #E7F7EF;
+  --ros-pending: #965000;
+  --ros-pending-bg: #FFF4E5;
+  --ros-danger: #A9354C;
+  --ros-danger-bg: #FDECEE;
+
+  /* Badges neutres / plans / sélections de zone */
+  --ros-neutral-badge-bg: #F1EDFF;
+  --ros-neutral-badge-text: #5E45BD;
+  --ros-neutral-badge-border: #EAE3FF;
+
+  /* Rayons & ombres V0.4 */
+  --ros-radius-card: 17px;
+  --ros-radius-control: 11px;
+  --ros-shadow-card: 0 7px 25px rgba(31, 27, 85, 0.038);
+
+  /* Typographie locale (aucun chargement externe) */
+  --ros-font-sans: "Inter", "Segoe UI", system-ui, Arial, sans-serif;
+
+  /* Échelle d'espacement V0.4 : 4 / 8 / 12 / 16 / 24 / 32 px */
+  --ros-space-1: 4px;
+  --ros-space-2: 8px;
+  --ros-space-3: 12px;
+  --ros-space-4: 16px;
+  --ros-space-6: 24px;
+  --ros-space-8: 32px;
+}
+
+html,
+body {
+  background-color: var(--ros-bg);
+  color: var(--ros-ink);
+  font-family: var(--ros-font-sans);
+  font-weight: 400;
+  line-height: 1.5;
+  margin: 0;
+  padding: 0;
+  overflow-x: clip;
+}
+
+/* Focus clavier visible violet (#6647F0) exigé par V0.4 */
+:where(a, button, [tabindex], input, select, textarea):focus-visible {
+  outline: 2px solid var(--ros-brand-primary);
+  outline-offset: 3px;
+}
+
+/* Micro-interactions sobres (< 200ms) + respect prefers-reduced-motion */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0s !important;
+    animation-duration: 0s !important;
+    scroll-behavior: auto !important;
+  }
+}

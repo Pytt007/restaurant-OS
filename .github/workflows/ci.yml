@@ -1,0 +1,88 @@
+name: CI — Qualité & Sécurité (Aucun déploiement)
+
+on:
+  push:
+    branches: ["main", "feat/**", "lot/**"]
+  pull_request:
+    branches: ["main"]
+
+permissions:
+  contents: read
+
+jobs:
+  quality-and-security:
+    name: Secrets, Tokens V0.4, Lint, Typecheck & Unit Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: ".nvmrc"
+
+      - name: Enable Corepack & pnpm
+        run: corepack enable
+
+      - name: Install dependencies (frozen lockfile)
+        run: pnpm install --frozen-lockfile
+
+      - name: Secret scan
+        run: pnpm run check:secrets
+
+      - name: Design System V0.4 token freeze check
+        run: pnpm run check:tokens
+
+      - name: ESLint (with package boundary rules)
+        run: pnpm run lint
+
+      - name: TypeScript strict typecheck
+        run: pnpm run typecheck
+
+      - name: Unit tests
+        run: pnpm run test:unit
+
+      - name: Next.js production build check (no deploy)
+        run: pnpm --filter @ros/web build
+
+  postgres-rls-and-concurrency:
+    name: PostgreSQL 16 — FORCE RLS & btree_gist EXCLUDE
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: local_postgres_admin_only
+          POSTGRES_DB: restaurant_os_local
+          TZ: UTC
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Initialize PostgreSQL roles (ros_migrator / ros_app) & btree_gist
+        env:
+          PGPASSWORD: local_postgres_admin_only
+        run: psql -h localhost -p 5433 -U postgres -d restaurant_os_local -f infra/docker/init/01_init_roles_and_extensions.sql
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: ".nvmrc"
+
+      - name: Enable Corepack & pnpm
+        run: corepack enable
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Integration tests (FORCE RLS + EXCLUDE concurrency)
+        run: pnpm run test:integration

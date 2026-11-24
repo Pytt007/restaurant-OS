@@ -1,0 +1,17 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "restaurant-os-web-local",
+  "compatibility_date": "2026-11-24",
+  "compatibility_flags": ["nodejs_compat"],
+  "main": "vinext/server/app-router-entry",
+  "assets": {
+    "not_found_handling": "none",
+    "binding": "ASSETS"
+  },
+  "vars": {
+    "APP_ENV": "local",
+    "PRICING_PUBLIC_ENABLED": "false",
+    "REAL_PAYMENTS_ENABLED": "false",
+    "WHATSAPP_ENABLED": "false"
+  }
+}

@@ -1,0 +1,10 @@
+node_modules
+.next
+.turbo
+.wrangler
+dist
+coverage
+pnpm-lock.yaml
+Restaurant_OS_PreDeveloppement_V4_2
+Restaurant_OS_ClickUp_UX_Design_System_V0_4
+docs/openapi/openapi.v1.json

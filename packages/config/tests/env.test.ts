@@ -1,0 +1,38 @@
+import { describe, expect, it } from "vitest";
+import { parseServerEnv } from "../src/env";
+
+describe("parseServerEnv — gardes-fous de configuration Lot 0", () => {
+  const validLocal = {
+    APP_ENV: "local",
+    DATABASE_URL_APP: "postgresql://ros_app:local_app_dev_only@localhost:5433/restaurant_os_local",
+    BETTER_AUTH_SECRET: "local-only-synthetic-secret-minimum-32-chars-0000",
+  };
+
+  it("valide un environnement local sûr avec les flags commerciaux désactivés par défaut", () => {
+    const env = parseServerEnv(validLocal);
+    expect(env.PRICING_PUBLIC_ENABLED).toBe(false);
+    expect(env.REAL_PAYMENTS_ENABLED).toBe(false);
+    expect(env.WHATSAPP_ENABLED).toBe(false);
+    expect(env.APP_DEFAULT_TIMEZONE).toBe("Africa/Abidjan");
+    expect(env.PAYMENT_PROVIDER).toBe("fake");
+  });
+
+  it("rejette les paiements réels en environnement local", () => {
+    expect(() =>
+      parseServerEnv({
+        ...validLocal,
+        REAL_PAYMENTS_ENABLED: "true",
+      }),
+    ).toThrow(/paiements réels sont interdits/i);
+  });
+
+  it("rejette un secret local en production", () => {
+    expect(() =>
+      parseServerEnv({
+        ...validLocal,
+        APP_ENV: "production",
+        DATABASE_URL_APP: "postgresql://ros_app:prod_secret@db.internal:5432/ros",
+      }),
+    ).toThrow(/interdit hors local\/test/i);
+  });
+});

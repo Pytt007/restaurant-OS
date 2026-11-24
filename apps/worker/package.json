@@ -1,0 +1,20 @@
+{
+  "name": "@ros/worker",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test:unit": "vitest run",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@ros/observability": "workspace:*",
+    "@ros/providers": "workspace:*"
+  },
+  "devDependencies": {
+    "@ros/config": "workspace:*",
+    "typescript": "^5.8.3",
+    "vitest": "^3.1.2"
+  }
+}

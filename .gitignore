@@ -1,0 +1,38 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Build & Framework outputs
+.next/
+.vinext/
+apps/web/next-env.d.ts
+.turbo/
+.wrangler/
+.open-next/
+dist/
+build/
+out/
+
+# Environment & Secrets (NEVER commit real env files)
+.env
+.env.*
+!.env.example
+
+# Local runtime & test artifacts
+.local-storage/
+coverage/
+playwright-report/
+test-results/
+*.log
+*.tsbuildinfo
+
+# OS & Editor
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
+
+# Official read-only reference archives (kept untouched outside Git history)
+Restaurant_OS_PreDeveloppement_V4_2/
+Restaurant_OS_ClickUp_UX_Design_System_V0_4/

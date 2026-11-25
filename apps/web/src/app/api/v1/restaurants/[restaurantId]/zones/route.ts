@@ -9,6 +9,7 @@ import {
 import { getAuthenticatedContext } from "@/lib/auth";
 import { withAppPool } from "@/lib/db-request";
 import { actorHasPermission, resolveTenantActor } from "@/lib/rbac";
+import { syncAndLoadRestaurantSubscriptionInTx } from "@/lib/subscription-engine";
 import { createZoneBodySchema } from "@ros/contracts";
 import { withTenantTransaction } from "@ros/db";
 import {
@@ -147,13 +148,10 @@ export async function POST(
               return { kind: "forbidden" as const, message: "Permission zone:write requise." };
             }
 
-            // Verrou FOR UPDATE sur le restaurant pour garantir l'entitlement Starter 1 zone en concurrence
-            const restRes = await client.query<{ current_plan_code: PlanCode }>(
-              `SELECT current_plan_code FROM restaurants WHERE id = $1 FOR UPDATE`,
-              [restaurantId],
-            );
-            const planCode = restRes.rows[0]?.current_plan_code;
-            if (!planCode) return { kind: "not_found" as const };
+            // Verrou FOR UPDATE + synchronisation inline de l'abonnement (DEC-009, DEC-052)
+            const syncedSub = await syncAndLoadRestaurantSubscriptionInTx(client, restaurantId);
+            if (!syncedSub) return { kind: "not_found" as const };
+            const planCode = syncedSub.effectivePlanCode;
 
             if (parsed.data.isActive) {
               const countRes = await client.query<{ cnt: number }>(

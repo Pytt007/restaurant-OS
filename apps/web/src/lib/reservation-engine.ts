@@ -2,6 +2,7 @@ import "server-only";
 import { createHash, randomBytes } from "node:crypto";
 import { loadRestaurantAvailabilitySnapshot } from "@/lib/availability-db";
 import { generateOpaqueToken, hashToken } from "@/lib/rbac";
+import { syncAndLoadRestaurantSubscriptionInTx } from "@/lib/subscription-engine";
 import type { PoolClient } from "@ros/db";
 import {
   AVAILABILITY_POLICY_V42,
@@ -15,6 +16,7 @@ import {
   evaluateTableAllocations,
   isPendingExpired,
   isReservationTransitionAllowed,
+  isWidgetEnabledForPlan,
   normalizeCustomerEmail,
   normalizeCustomerPhone,
   resolveEffectiveServiceWindows,
@@ -188,22 +190,28 @@ export async function cleanupExpiredPendingReservationsInTx(
       [restaurantId, row.id, JSON.stringify({ expiredAt: row.expires_at.toISOString() })],
     );
 
-    // Libère la réserve provisoire Starter si une ligne 'reserve' (+1) existe pour cette réservation (QUOTA-002)
-    const reserveRow = await client.query<{ cycle_key: string }>(
-      `SELECT cycle_key
+    // Libère la réserve provisoire Starter si une ligne 'reserve' ou 'grace_provisional' (+1) existe (QUOTA-002, QUOTA-004)
+    const reserveRow = await client.query<{ cycle_key: string; subscription_cycle_id: string | null }>(
+      `SELECT cycle_key, subscription_cycle_id
        FROM quota_ledger
-       WHERE restaurant_id = $1 AND reservation_id = $2 AND entry_kind = 'reserve'
+       WHERE restaurant_id = $1 AND reservation_id = $2 AND entry_kind IN ('reserve', 'grace_provisional')
        LIMIT 1`,
       [restaurantId, row.id],
     );
     if (reserveRow.rows[0]) {
       await client.query(
         `INSERT INTO quota_ledger (
-           restaurant_id, reservation_id, cycle_key, entry_kind, units, idempotency_key
+           restaurant_id, reservation_id, cycle_key, subscription_cycle_id, entry_kind, units, idempotency_key
          )
-         VALUES ($1, $2, $3, 'release', -1, $4)
+         VALUES ($1, $2, $3, $4, 'release', -1, $5)
          ON CONFLICT (restaurant_id, idempotency_key) DO NOTHING`,
-        [restaurantId, row.id, reserveRow.rows[0].cycle_key, `release:expired:${row.id}`],
+        [
+          restaurantId,
+          row.id,
+          reserveRow.rows[0].cycle_key,
+          reserveRow.rows[0].subscription_cycle_id,
+          `release:expired:${row.id}`,
+        ],
       );
     }
   }
@@ -577,8 +585,36 @@ export async function createReservationInTransaction(
   // 2. Nettoyage inline des réservations pending échues avant contrôle quota & capacité (RES-008)
   await cleanupExpiredPendingReservationsInTx(client, params.restaurantId, nowUtc);
 
-  // 3. Contrôle atomique du quota Starter (DEC-001, DEC-011, QUOTA-001)
-  const cycleKey = computeMonthlyCycleKey(nowUtc, Number(restaurant.quota_cycle_anchor_day));
+  // 2b. Synchronisation inline de l'abonnement à l'horloge serveur (L07 : trial, active, grace, restricted, DEC-052)
+  const syncedSub = await syncAndLoadRestaurantSubscriptionInTx(client, params.restaurantId, {
+    nowUtc,
+    lockRestaurant: false,
+  });
+  const effectivePlanCode: PlanCode = syncedSub?.effectivePlanCode ?? restaurant.current_plan_code;
+
+  if (syncedSub && !syncedSub.access.canCreateNewReservations) {
+    throw new ReservationEngineError(
+      422,
+      "BUSINESS_RULE",
+      "L'abonnement est en mode restreint : les nouvelles réservations sont temporairement bloquées, mais les réservations existantes restent entièrement gérables (DEC-006, DEC-017).",
+    );
+  }
+
+  if (params.source === "widget" && !isWidgetEnabledForPlan(effectivePlanCode)) {
+    throw new ReservationEngineError(
+      403,
+      "FORBIDDEN",
+      "Le widget intégrable est réservé aux formules Pro et Premium (DEC-009).",
+    );
+  }
+
+  // 3. Contrôle atomique du quota Starter (DEC-001, DEC-011, DEC-019, QUOTA-001, QUOTA-004)
+  const cycleKey = syncedSub
+    ? syncedSub.access.quotaCycleKey
+    : computeMonthlyCycleKey(nowUtc, Number(restaurant.quota_cycle_anchor_day));
+  const isGraceProvisional = syncedSub?.access.quotaMode === "grace_provisional_next_cycle";
+  const subscriptionCycleId = syncedSub?.subscription?.currentCycle?.id ?? null;
+
   const ledgerRes = await client.query<{ total_units: number }>(
     `SELECT COALESCE(SUM(units), 0)::int AS total_units
      FROM quota_ledger
@@ -586,14 +622,14 @@ export async function createReservationInTransaction(
     [params.restaurantId, cycleKey],
   );
   const quotaEval = evaluateStarterQuota(
-    restaurant.current_plan_code,
+    effectivePlanCode,
     ledgerRes.rows[0]?.total_units ?? 0,
   );
   if (!quotaEval.canCreateReservation) {
     throw new ReservationEngineError(
       422,
       "STARTER_QUOTA_EXCEEDED",
-      `Quota mensuel Starter atteint (${quotaEval.usedUnits}/${quotaEval.maxPerCycle} réservations sur le cycle courant).`,
+      `Quota mensuel Starter atteint (${quotaEval.usedUnits}/${quotaEval.maxPerCycle} réservations sur le cycle ${cycleKey}).`,
     );
   }
 
@@ -737,18 +773,24 @@ export async function createReservationInTransaction(
     throw err;
   }
 
-  // 10. Comptabilisation ledger quota Starter (DEC-001, DEC-005, DEC-011)
-  if (restaurant.current_plan_code === "starter") {
+  // 10. Comptabilisation ledger quota Starter (DEC-001, DEC-005, DEC-011, DEC-019, QUOTA-004)
+  if (effectivePlanCode === "starter") {
+    const entryKind = isGraceProvisional
+      ? "grace_provisional"
+      : initialState === "pending"
+        ? "reserve"
+        : "consume";
     await client.query(
       `INSERT INTO quota_ledger (
-         restaurant_id, reservation_id, cycle_key, entry_kind, units, idempotency_key
+         restaurant_id, reservation_id, cycle_key, subscription_cycle_id, entry_kind, units, idempotency_key
        )
-       VALUES ($1, $2, $3, $4, 1, $5)`,
+       VALUES ($1, $2, $3, $4, $5, 1, $6)`,
       [
         params.restaurantId,
         reservationId,
         cycleKey,
-        initialState === "pending" ? "reserve" : "consume",
+        subscriptionCycleId,
+        entryKind,
         `create:${reservationId}`,
       ],
     );
@@ -962,11 +1004,11 @@ export async function transitionReservationInTransaction(
     );
   }
 
-  // Ledger Starter (DEC-001, DEC-005, QUOTA-002, QUOTA-003)
+  // Ledger Starter (DEC-001, DEC-005, QUOTA-002, QUOTA-003, QUOTA-004)
   if (current.state === "pending" && params.targetState === "confirmed") {
-    const reserveRow = await client.query<{ cycle_key: string }>(
-      `SELECT cycle_key FROM quota_ledger
-       WHERE restaurant_id = $1 AND reservation_id = $2 AND entry_kind = 'reserve'
+    const reserveRow = await client.query<{ cycle_key: string; subscription_cycle_id: string | null }>(
+      `SELECT cycle_key, subscription_cycle_id FROM quota_ledger
+       WHERE restaurant_id = $1 AND reservation_id = $2 AND entry_kind IN ('reserve', 'grace_provisional')
        LIMIT 1`,
       [params.restaurantId, current.id],
     );
@@ -974,29 +1016,41 @@ export async function transitionReservationInTransaction(
       // Conversion provisoire -> consommé avec units=0 (zéro double comptage)
       await client.query(
         `INSERT INTO quota_ledger (
-           restaurant_id, reservation_id, cycle_key, entry_kind, units, idempotency_key
+           restaurant_id, reservation_id, cycle_key, subscription_cycle_id, entry_kind, units, idempotency_key
          )
-         VALUES ($1, $2, $3, 'consume', 0, $4)
+         VALUES ($1, $2, $3, $4, 'consume', 0, $5)
          ON CONFLICT (restaurant_id, idempotency_key) DO NOTHING`,
-        [params.restaurantId, current.id, reserveRow.rows[0].cycle_key, `confirm:${current.id}`],
+        [
+          params.restaurantId,
+          current.id,
+          reserveRow.rows[0].cycle_key,
+          reserveRow.rows[0].subscription_cycle_id,
+          `confirm:${current.id}`,
+        ],
       );
     }
   } else if (current.state === "pending" && params.targetState === "rejected") {
-    // Refus pending : libère la réserve provisoire Starter (QUOTA-002)
-    const reserveRow = await client.query<{ cycle_key: string }>(
-      `SELECT cycle_key FROM quota_ledger
-       WHERE restaurant_id = $1 AND reservation_id = $2 AND entry_kind = 'reserve'
+    // Refus pending : libère la réserve provisoire Starter (QUOTA-002, QUOTA-004)
+    const reserveRow = await client.query<{ cycle_key: string; subscription_cycle_id: string | null }>(
+      `SELECT cycle_key, subscription_cycle_id FROM quota_ledger
+       WHERE restaurant_id = $1 AND reservation_id = $2 AND entry_kind IN ('reserve', 'grace_provisional')
        LIMIT 1`,
       [params.restaurantId, current.id],
     );
     if (reserveRow.rows[0]) {
       await client.query(
         `INSERT INTO quota_ledger (
-           restaurant_id, reservation_id, cycle_key, entry_kind, units, idempotency_key
+           restaurant_id, reservation_id, cycle_key, subscription_cycle_id, entry_kind, units, idempotency_key
          )
-         VALUES ($1, $2, $3, 'release', -1, $4)
+         VALUES ($1, $2, $3, $4, 'release', -1, $5)
          ON CONFLICT (restaurant_id, idempotency_key) DO NOTHING`,
-        [params.restaurantId, current.id, reserveRow.rows[0].cycle_key, `release:rejected:${current.id}`],
+        [
+          params.restaurantId,
+          current.id,
+          reserveRow.rows[0].cycle_key,
+          reserveRow.rows[0].subscription_cycle_id,
+          `release:rejected:${current.id}`,
+        ],
       );
     }
   }

@@ -9,9 +9,10 @@ import {
 import { getAuthenticatedContext } from "@/lib/auth";
 import { withAppPool } from "@/lib/db-request";
 import { actorHasPermission, resolveTenantActor } from "@/lib/rbac";
+import { syncAndLoadRestaurantSubscriptionInTx } from "@/lib/subscription-engine";
 import { updateZoneBodySchema } from "@ros/contracts";
 import { withTenantTransaction } from "@ros/db";
-import { canAddActiveZone, normalizeEntityName, type PlanCode } from "@ros/domain";
+import { canAddActiveZone, normalizeEntityName } from "@ros/domain";
 import { z } from "zod";
 
 const uuidSchema = z.string().uuid();
@@ -52,12 +53,10 @@ export async function PATCH(
               return { kind: "forbidden" as const, message: "Permission zone:write requise." };
             }
 
-            const restRes = await client.query<{ current_plan_code: PlanCode }>(
-              `SELECT current_plan_code FROM restaurants WHERE id = $1 FOR UPDATE`,
-              [restaurantId],
-            );
-            const planCode = restRes.rows[0]?.current_plan_code;
-            if (!planCode) return { kind: "not_found" as const };
+            // Synchronisation inline de l'abonnement sous verrou FOR UPDATE (DEC-009, DEC-052)
+            const syncedSub = await syncAndLoadRestaurantSubscriptionInTx(client, restaurantId);
+            if (!syncedSub) return { kind: "not_found" as const };
+            const planCode = syncedSub.effectivePlanCode;
 
             const existingRes = await client.query<{
               id: string;

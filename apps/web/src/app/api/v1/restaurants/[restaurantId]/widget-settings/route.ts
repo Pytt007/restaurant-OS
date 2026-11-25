@@ -9,6 +9,7 @@ import {
 import { getAuthenticatedContext } from "@/lib/auth";
 import { withAppPool } from "@/lib/db-request";
 import { actorHasPermission, resolveTenantActor } from "@/lib/rbac";
+import { syncAndLoadRestaurantSubscriptionInTx } from "@/lib/subscription-engine";
 import { isLocalhostOriginAllowedInEnv } from "@/lib/widget-cors";
 import { putWidgetSettingsBodySchema } from "@ros/contracts";
 import { withTenantTransaction } from "@ros/db";
@@ -171,17 +172,10 @@ export async function PUT(
             return { kind: "forbidden" as const, message: "Permission schedule:write requise." };
           }
 
-          const current = await client.query<{
-            slug: string;
-            current_plan_code: PlanCode;
-          }>(
-            `SELECT slug, current_plan_code FROM restaurants WHERE id = $1 FOR UPDATE`,
-            [restaurantId],
-          );
-          const row = current.rows[0];
-          if (!row) return { kind: "not_found" as const };
+          const syncedSub = await syncAndLoadRestaurantSubscriptionInTx(client, restaurantId);
+          if (!syncedSub) return { kind: "not_found" as const };
 
-          const widgetEnabled = isWidgetEnabledForPlan(row.current_plan_code);
+          const widgetEnabled = isWidgetEnabledForPlan(syncedSub.effectivePlanCode);
           if (!widgetEnabled && normalizedOrigins.length > 0) {
             return {
               kind: "forbidden" as const,

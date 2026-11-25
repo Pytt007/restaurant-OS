@@ -1,10 +1,13 @@
 "use client";
 
 import type {
+  ActivateRestaurantResponseData,
   DashboardResponseData,
   MeResponseData,
   OperationalReservationItem,
   ReservationEventDto,
+  SubscriptionCyclesResponseData,
+  SubscriptionOverviewData,
 } from "@ros/contracts";
 
 export class ApiClientError extends Error {
@@ -460,4 +463,30 @@ export async function releaseOccupancyBlock(restaurantId: string, blockId: strin
   return apiRequest(`/api/v1/restaurants/${restaurantId}/occupancy-blocks/${blockId}`, {
     method: "DELETE",
   });
+}
+
+export async function fetchSubscriptionOverview(
+  restaurantId: string,
+): Promise<SubscriptionOverviewData> {
+  return apiRequest<SubscriptionOverviewData>(`/api/v1/restaurants/${restaurantId}/subscription`);
+}
+
+export async function fetchSubscriptionCycles(
+  restaurantId: string,
+): Promise<SubscriptionCyclesResponseData> {
+  return apiRequest<SubscriptionCyclesResponseData>(
+    `/api/v1/restaurants/${restaurantId}/subscription/cycles`,
+  );
+}
+
+export async function activateRestaurant(
+  restaurantId: string,
+): Promise<ActivateRestaurantResponseData> {
+  return apiRequest<ActivateRestaurantResponseData>(
+    `/api/v1/restaurants/${restaurantId}/activate`,
+    {
+      method: "POST",
+      body: {},
+    },
+  );
 }

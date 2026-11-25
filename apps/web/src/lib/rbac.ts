@@ -5,6 +5,7 @@ import type { Pool, PoolClient } from "@ros/db";
 import { evaluateSeatQuota, type PlanCode, type SeatQuotaEvaluation } from "@ros/domain";
 import { symmetricDecrypt, verifyPassword } from "better-auth/crypto";
 import { resolveAuthSecret } from "./auth";
+import { syncAndLoadRestaurantSubscriptionInTx } from "./subscription-engine";
 
 export interface TenantActor {
   userId: string;
@@ -125,6 +126,12 @@ export async function lockAndEvaluateSeats(
   const rest = restRes.rows[0];
   if (!rest) return null;
 
+  // Synchronisation inline de l'abonnement (DEC-052 : descente impayée appliquée dès la grâce 72h)
+  const syncedSub = await syncAndLoadRestaurantSubscriptionInTx(client, restaurantId, {
+    lockRestaurant: false,
+  });
+  const effectivePlanCode = syncedSub?.effectivePlanCode ?? rest.current_plan_code;
+
   // Expiration inline déterministe (ne jamais dépendre uniquement du cron — 05_Machines_a_etats.md §10)
   await client.query(
     `UPDATE invitations
@@ -152,10 +159,10 @@ export async function lockAndEvaluateSeats(
     restaurant: {
       id: rest.id,
       name: rest.name,
-      currentPlanCode: rest.current_plan_code,
+      currentPlanCode: effectivePlanCode,
       primaryOwnerUserId: rest.primary_owner_user_id,
     },
-    seats: evaluateSeatQuota(rest.current_plan_code, activeMembers, pendingInvitations),
+    seats: evaluateSeatQuota(effectivePlanCode, activeMembers, pendingInvitations),
   };
 }
 

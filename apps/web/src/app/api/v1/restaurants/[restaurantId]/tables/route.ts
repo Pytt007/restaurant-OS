@@ -10,6 +10,7 @@ import { getAuthenticatedContext } from "@/lib/auth";
 import { withAppPool } from "@/lib/db-request";
 import { actorHasPermission, resolveTenantActor } from "@/lib/rbac";
 import { cleanupExpiredPendingReservationsInTx } from "@/lib/reservation-engine";
+import { syncAndLoadRestaurantSubscriptionInTx } from "@/lib/subscription-engine";
 import { createTableBodySchema, tablesOccupancyQuerySchema } from "@ros/contracts";
 import { withTenantTransaction } from "@ros/db";
 import {
@@ -681,12 +682,9 @@ export async function POST(
               return { kind: "forbidden" as const, message: "Permission table:write requise." };
             }
 
-            const restRes = await client.query<{ current_plan_code: PlanCode }>(
-              `SELECT current_plan_code FROM restaurants WHERE id = $1`,
-              [restaurantId],
-            );
-            const planCode = restRes.rows[0]?.current_plan_code;
-            if (!planCode) return { kind: "not_found" as const };
+            const syncedSub = await syncAndLoadRestaurantSubscriptionInTx(client, restaurantId);
+            if (!syncedSub) return { kind: "not_found" as const };
+            const planCode = syncedSub.effectivePlanCode;
 
             if (!canUseFloorPlan2D(planCode) && hasFloorPlan2DCoords(parsed.data)) {
               return {

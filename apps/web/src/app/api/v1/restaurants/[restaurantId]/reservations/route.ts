@@ -15,6 +15,7 @@ import {
   readRequiredIdempotencyKey,
 } from "@/lib/reservation-engine";
 import { mapReservationEngineError } from "@/lib/reservation-route-helpers";
+import { syncAndLoadRestaurantSubscriptionInTx } from "@/lib/subscription-engine";
 import {
   createStaffReservationBodySchema,
   reservationsListQuerySchema,
@@ -98,6 +99,9 @@ export async function GET(
           }
 
           const nowUtc = new Date();
+          const syncedSub = await syncAndLoadRestaurantSubscriptionInTx(client, restaurantId, {
+            nowUtc,
+          });
           await cleanupExpiredPendingReservationsInTx(client, restaurantId, nowUtc);
 
           const restRes = await client.query<{
@@ -118,7 +122,10 @@ export async function GET(
           const rest = restRes.rows[0];
           if (!rest) return { kind: "not_found" as const };
 
-          const cycleKey = computeMonthlyCycleKey(nowUtc, Number(rest.quota_cycle_anchor_day));
+          const effectivePlanCode = syncedSub?.effectivePlanCode ?? rest.current_plan_code;
+          const cycleKey = syncedSub
+            ? syncedSub.access.quotaCycleKey
+            : computeMonthlyCycleKey(nowUtc, Number(rest.quota_cycle_anchor_day));
           const ledgerRes = await client.query<{ total_units: number }>(
             `SELECT COALESCE(SUM(units), 0)::int AS total_units
              FROM quota_ledger
@@ -126,7 +133,7 @@ export async function GET(
             [restaurantId, cycleKey],
           );
           const quota = evaluateStarterQuota(
-            rest.current_plan_code,
+            effectivePlanCode,
             ledgerRes.rows[0]?.total_units ?? 0,
           );
 

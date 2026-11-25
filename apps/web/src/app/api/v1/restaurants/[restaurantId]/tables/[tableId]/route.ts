@@ -9,9 +9,10 @@ import {
 import { getAuthenticatedContext } from "@/lib/auth";
 import { withAppPool } from "@/lib/db-request";
 import { actorHasPermission, resolveTenantActor } from "@/lib/rbac";
+import { syncAndLoadRestaurantSubscriptionInTx } from "@/lib/subscription-engine";
 import { updateTableBodySchema } from "@ros/contracts";
 import { withTenantTransaction } from "@ros/db";
-import { canUseFloorPlan2D, normalizeEntityName, type PlanCode } from "@ros/domain";
+import { canUseFloorPlan2D, normalizeEntityName } from "@ros/domain";
 import { z } from "zod";
 
 const uuidSchema = z.string().uuid();
@@ -52,12 +53,9 @@ export async function PATCH(
               return { kind: "forbidden" as const, message: "Permission table:write requise." };
             }
 
-            const restRes = await client.query<{ current_plan_code: PlanCode }>(
-              `SELECT current_plan_code FROM restaurants WHERE id = $1`,
-              [restaurantId],
-            );
-            const planCode = restRes.rows[0]?.current_plan_code;
-            if (!planCode) return { kind: "not_found" as const };
+            const syncedSub = await syncAndLoadRestaurantSubscriptionInTx(client, restaurantId);
+            if (!syncedSub) return { kind: "not_found" as const };
+            const planCode = syncedSub.effectivePlanCode;
             const allow2D = canUseFloorPlan2D(planCode);
 
             const has2DPatch =

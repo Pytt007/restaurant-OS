@@ -3,15 +3,15 @@ import path from "node:path";
 import { API_ERROR_CODES } from "../src/api.ts";
 
 /**
- * Génère la spécification OpenAPI 3.1.0 de /api/v1 (Lots 0 à 6).
+ * Génère la spécification OpenAPI 3.1.0 de /api/v1 (Lots 0 à 7).
  */
 const openapiSpec = {
   openapi: "3.1.0",
   info: {
     title: "Restaurant OS API",
-    version: "1.6.0-l06",
+    version: "1.7.0-l07",
     description:
-      "Contrat REST versionné /api/v1 (Lots 0 à 6 : auth/2FA, tenants RLS, RBAC/invitations/transfert, services/horaires/zones/tables/disponibilités, moteur de réservation transactionnel, site public & widget Pro/Premium CORS/CSP, dashboard opérationnel, calendrier, gestion des réservations et plan de salle 2D). Conforme à Restaurant OS V4.2 (DEC-001 à DEC-090).",
+      "Contrat REST versionné /api/v1 (Lots 0 à 7 : auth/2FA, tenants RLS, RBAC/invitations/transfert, services/horaires/zones/tables/disponibilités, moteur de réservation transactionnel, site public & widget Pro/Premium CORS/CSP, dashboard opérationnel, calendrier, gestion des réservations, plan de salle 2D, abonnements, essai Pro 14j, cycles mensuels ancrés 1..31, grâce 72h, descente DEC-052 et droits par formule). Conforme à Restaurant OS V4.2 (DEC-001 à DEC-090).",
   },
   servers: [{ url: "/api/v1", description: "API v1 locale" }],
   paths: {
@@ -791,6 +791,109 @@ const openapiSpec = {
         responses: { "200": { description: "Nouveau lien émis, ancien 410 immédiat" }, "403": { description: "Preuve insuffisante" }, "409": { description: "Conflit version/idempotence" } },
       },
     },
+    "/restaurants/{restaurantId}/subscription": {
+      get: {
+        operationId: "getRestaurantSubscription",
+        summary: "Consulter l'état commercial, la formule effective, les droits, les usages et le catalogue V4.2 (L07)",
+        description:
+          "Évalue inline l'horloge serveur (essai 14j, grâce 72h, descente programmée impayée DEC-052, mode restreint, cycle futur prépayé DEC-048) et retourne les usages réels PostgreSQL ainsi que le catalogue sans tarifs hypothétiques (DEC-076).",
+        "x-required-permissions": ["dashboard:read", "billing:change"],
+        parameters: [
+          {
+            name: "restaurantId",
+            in: "path",
+            required: true,
+            schema: { type: "string", format: "uuid" },
+          },
+        ],
+        responses: {
+          "200": {
+            description: "Vue complète de l'abonnement et des droits effectifs",
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/SubscriptionOverviewResponse" },
+              },
+            },
+          },
+          "400": { description: "Identifiant restaurant invalide", content: { "application/json": { schema: { $ref: "#/components/schemas/ApiErrorEnvelope" } } } },
+          "401": { description: "Session absente ou invalide", content: { "application/json": { schema: { $ref: "#/components/schemas/ApiErrorEnvelope" } } } },
+          "403": { description: "Permission dashboard:read ou billing:change requise", content: { "application/json": { schema: { $ref: "#/components/schemas/ApiErrorEnvelope" } } } },
+          "404": { description: "Restaurant inaccessible ou hors tenant (isolation RLS)", content: { "application/json": { schema: { $ref: "#/components/schemas/ApiErrorEnvelope" } } } },
+        },
+      },
+    },
+    "/restaurants/{restaurantId}/subscription/cycles": {
+      get: {
+        operationId: "getRestaurantSubscriptionCycles",
+        summary: "Consulter l'historique des cycles mensuels et le journal immuable des transitions d'abonnement (L07)",
+        description:
+          "Strictement réservé au propriétaire principal détenant la permission protégée `billing:change` (DEC-039).",
+        "x-required-permissions": ["billing:change"],
+        parameters: [
+          {
+            name: "restaurantId",
+            in: "path",
+            required: true,
+            schema: { type: "string", format: "uuid" },
+          },
+        ],
+        responses: {
+          "200": {
+            description: "Cycles d'abonnement et événements append-only",
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/SubscriptionCyclesResponse" },
+              },
+            },
+          },
+          "400": { description: "Identifiant restaurant invalide", content: { "application/json": { schema: { $ref: "#/components/schemas/ApiErrorEnvelope" } } } },
+          "401": { description: "Session absente ou invalide", content: { "application/json": { schema: { $ref: "#/components/schemas/ApiErrorEnvelope" } } } },
+          "403": { description: "Permission protégée billing:change (propriétaire principal) requise", content: { "application/json": { schema: { $ref: "#/components/schemas/ApiErrorEnvelope" } } } },
+          "404": { description: "Restaurant inaccessible ou hors tenant", content: { "application/json": { schema: { $ref: "#/components/schemas/ApiErrorEnvelope" } } } },
+        },
+      },
+    },
+    "/restaurants/{restaurantId}/activate": {
+      post: {
+        operationId: "activateRestaurant",
+        summary: "Activer un établissement configuré et déclencher atomiquement l'essai Pro 14 jours (1 par organisation — L07)",
+        description:
+          "Strictement réservé au propriétaire principal (`billing:change`). Requiert au moins 1 service actif, 1 zone active et 1 table active (`PLAN-001`). Verrouille l'organisation `FOR UPDATE` pour garantir strictement 1 seul essai Pro 14 jours par organisation (`PLAN-002`, `PLAN-003`, `DEC-016`).",
+        "x-required-permissions": ["billing:change"],
+        parameters: [
+          {
+            name: "restaurantId",
+            in: "path",
+            required: true,
+            schema: { type: "string", format: "uuid" },
+          },
+        ],
+        requestBody: {
+          required: false,
+          content: {
+            "application/json": {
+              schema: { type: "object", additionalProperties: false },
+            },
+          },
+        },
+        responses: {
+          "200": {
+            description: "Établissement activé (essai Pro 14j accordé ou mode restreint si essai organisation déjà consommé)",
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/ActivateRestaurantResponse" },
+              },
+            },
+          },
+          "400": { description: "Requête invalide", content: { "application/json": { schema: { $ref: "#/components/schemas/ApiErrorEnvelope" } } } },
+          "401": { description: "Session absente ou invalide", content: { "application/json": { schema: { $ref: "#/components/schemas/ApiErrorEnvelope" } } } },
+          "403": { description: "Réservé au propriétaire principal (billing:change)", content: { "application/json": { schema: { $ref: "#/components/schemas/ApiErrorEnvelope" } } } },
+          "404": { description: "Restaurant inaccessible ou hors tenant", content: { "application/json": { schema: { $ref: "#/components/schemas/ApiErrorEnvelope" } } } },
+          "409": { description: "Établissement déjà activé", content: { "application/json": { schema: { $ref: "#/components/schemas/ApiErrorEnvelope" } } } },
+          "422": { description: "Configuration minimale incomplète (horaires/zone/table requis)", content: { "application/json": { schema: { $ref: "#/components/schemas/ApiErrorEnvelope" } } } },
+        },
+      },
+    },
   },
   components: {
     schemas: {
@@ -1191,6 +1294,131 @@ const openapiSpec = {
                   },
                 },
               },
+            },
+          },
+          meta: { $ref: "#/components/schemas/ApiMeta" },
+        },
+      },
+      SubscriptionState: {
+        type: "string",
+        enum: ["trial", "active", "grace", "restricted", "closed"],
+      },
+      SubscriptionCycle: {
+        type: "object",
+        required: [
+          "id",
+          "planCode",
+          "planVersionId",
+          "cycleKey",
+          "startsAt",
+          "endsAt",
+          "paidState",
+          "paidAt",
+          "graceEndsAt",
+          "isPrepaidFuture",
+        ],
+        properties: {
+          id: { type: "string", format: "uuid" },
+          planCode: { type: "string", enum: ["starter", "pro", "premium"] },
+          planVersionId: { type: "string", format: "uuid" },
+          cycleKey: { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}$" },
+          startsAt: { type: "string", format: "date-time" },
+          endsAt: { type: "string", format: "date-time" },
+          paidState: { type: "string", enum: ["trial", "paid", "grace", "unpaid", "prepaid_future"] },
+          paidAt: { type: ["string", "null"], format: "date-time" },
+          graceEndsAt: { type: ["string", "null"], format: "date-time" },
+          isPrepaidFuture: { type: "boolean" },
+        },
+      },
+      SubscriptionEvent: {
+        type: "object",
+        required: ["id", "actorKind", "fromState", "toState", "eventType", "metadataRedacted", "occurredAt"],
+        properties: {
+          id: { type: "string", format: "uuid" },
+          actorKind: { type: "string", enum: ["staff", "system", "saas_admin"] },
+          fromState: { type: ["string", "null"] },
+          toState: { type: "string" },
+          eventType: { type: "string" },
+          metadataRedacted: { type: "object", additionalProperties: true },
+          occurredAt: { type: "string", format: "date-time" },
+        },
+      },
+      SubscriptionOverviewResponse: {
+        type: "object",
+        required: ["data", "meta"],
+        properties: {
+          data: {
+            type: "object",
+            required: [
+              "restaurant",
+              "organization",
+              "readiness",
+              "subscription",
+              "effectiveAccess",
+              "usage",
+              "plansCatalog",
+              "permissions",
+              "generatedAt",
+            ],
+            properties: {
+              restaurant: { type: "object", additionalProperties: true },
+              organization: { type: "object", additionalProperties: true },
+              readiness: { type: "object", additionalProperties: true },
+              subscription: { type: ["object", "null"], additionalProperties: true },
+              effectiveAccess: { type: "object", additionalProperties: true },
+              usage: { type: "object", additionalProperties: true },
+              plansCatalog: { type: "array", items: { type: "object", additionalProperties: true } },
+              permissions: { type: "object", additionalProperties: true },
+              generatedAt: { type: "string", format: "date-time" },
+            },
+          },
+          meta: { $ref: "#/components/schemas/ApiMeta" },
+        },
+      },
+      SubscriptionCyclesResponse: {
+        type: "object",
+        required: ["data", "meta"],
+        properties: {
+          data: {
+            type: "object",
+            required: ["restaurantId", "subscriptionId", "billingAnchorDay", "cycles", "events"],
+            properties: {
+              restaurantId: { type: "string", format: "uuid" },
+              subscriptionId: { type: ["string", "null"], format: "uuid" },
+              billingAnchorDay: { type: ["integer", "null"], minimum: 1, maximum: 31 },
+              cycles: { type: "array", items: { $ref: "#/components/schemas/SubscriptionCycle" } },
+              events: { type: "array", items: { $ref: "#/components/schemas/SubscriptionEvent" } },
+            },
+          },
+          meta: { $ref: "#/components/schemas/ApiMeta" },
+        },
+      },
+      ActivateRestaurantResponse: {
+        type: "object",
+        required: ["data", "meta"],
+        properties: {
+          data: {
+            type: "object",
+            required: [
+              "restaurantId",
+              "status",
+              "activatedAt",
+              "trialGranted",
+              "reason",
+              "subscription",
+              "effectiveAccess",
+            ],
+            properties: {
+              restaurantId: { type: "string", format: "uuid" },
+              status: { type: "string", enum: ["active"] },
+              activatedAt: { type: "string", format: "date-time" },
+              trialGranted: { type: "boolean" },
+              reason: {
+                type: "string",
+                enum: ["pro_trial_14d_granted", "organization_trial_already_used_restricted"],
+              },
+              subscription: { type: "object", additionalProperties: true },
+              effectiveAccess: { type: "object", additionalProperties: true },
             },
           },
           meta: { $ref: "#/components/schemas/ApiMeta" },

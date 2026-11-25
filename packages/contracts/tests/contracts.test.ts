@@ -42,7 +42,7 @@ describe("@ros/contracts — invariants RBAC et codes d'erreur V4.2", () => {
     };
 
     expect(spec.openapi).toBe("3.1.0");
-    expect(spec.info.version).toBe("1.6.0-l06");
+    expect(spec.info.version).toBe("1.7.0-l07");
 
     const dashGet = spec.paths["/restaurants/{restaurantId}/dashboard"]?.get;
     expect(dashGet).toBeDefined();
@@ -82,5 +82,30 @@ describe("@ros/contracts — invariants RBAC et codes d'erreur V4.2", () => {
     expect(spec.components.schemas).toHaveProperty("ReservationEvent");
     expect(spec.components.schemas).toHaveProperty("TablesFloorResponse");
     expect(spec.components.schemas).toHaveProperty("FloorTableOccupancyStatus");
+
+    // Contrats L07 — Abonnements, cycles et activation
+    const subGet = spec.paths["/restaurants/{restaurantId}/subscription"]?.get;
+    expect(subGet).toBeDefined();
+    expect(subGet?.["x-required-permissions"]).toEqual(
+      expect.arrayContaining(["dashboard:read", "billing:change"]),
+    );
+
+    const cyclesGet = spec.paths["/restaurants/{restaurantId}/subscription/cycles"]?.get;
+    expect(cyclesGet).toBeDefined();
+    expect(cyclesGet?.["x-required-permissions"]).toEqual(["billing:change"]);
+
+    const activatePost = spec.paths["/restaurants/{restaurantId}/activate"]?.post;
+    expect(activatePost).toBeDefined();
+    expect(activatePost?.["x-required-permissions"]).toEqual(["billing:change"]);
+    expect(Object.keys(activatePost?.responses ?? {})).toEqual(
+      expect.arrayContaining(["200", "401", "403", "404", "409", "422"]),
+    );
+
+    expect(spec.components.schemas).toHaveProperty("SubscriptionState");
+    expect(spec.components.schemas).toHaveProperty("SubscriptionCycle");
+    expect(spec.components.schemas).toHaveProperty("SubscriptionEvent");
+    expect(spec.components.schemas).toHaveProperty("SubscriptionOverviewResponse");
+    expect(spec.components.schemas).toHaveProperty("SubscriptionCyclesResponse");
+    expect(spec.components.schemas).toHaveProperty("ActivateRestaurantResponse");
   });
 });

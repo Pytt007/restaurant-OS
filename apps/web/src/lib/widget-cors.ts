@@ -1,7 +1,8 @@
 import "server-only";
 import { apiError } from "@/lib/api-response";
 import { withAppPool } from "@/lib/db-request";
-import { withPublicSlugLookup } from "@ros/db";
+import { syncAndLoadRestaurantSubscriptionInTx } from "@/lib/subscription-engine";
+import { withPublicSlugLookup, withTenantTransaction } from "@ros/db";
 import { isOriginAllowedForWidget, type PlanCode } from "@ros/domain";
 
 const SLUG_REGEX = /^[a-z0-9][a-z0-9-]{1,78}[a-z0-9]$/;
@@ -58,8 +59,8 @@ export async function loadPublicRestaurantBySlug(slug: string): Promise<PublicWi
   const normalizedSlug = slug.trim().toLowerCase();
   if (!SLUG_REGEX.test(normalizedSlug)) return null;
 
-  return withAppPool(async (pool) =>
-    withPublicSlugLookup(pool, normalizedSlug, async (client) => {
+  return withAppPool(async (pool) => {
+    const base = await withPublicSlugLookup(pool, normalizedSlug, async (client) => {
       const res = await client.query<{
         id: string;
         slug: string;
@@ -96,8 +97,19 @@ export async function loadPublicRestaurantBySlug(slug: string): Promise<PublicWi
           ? row.widget_allowed_origins
           : [],
       };
-    }),
-  );
+    });
+
+    if (!base) return null;
+
+    // Synchronisation inline de l'abonnement (DEC-052 : descente Pro->Starter coupe immédiatement widget CORS/CSP)
+    const synced = await withTenantTransaction(pool, base.id, (tc) =>
+      syncAndLoadRestaurantSubscriptionInTx(tc, base.id),
+    );
+    return {
+      ...base,
+      planCode: synced?.effectivePlanCode ?? base.planCode,
+    };
+  });
 }
 
 /**

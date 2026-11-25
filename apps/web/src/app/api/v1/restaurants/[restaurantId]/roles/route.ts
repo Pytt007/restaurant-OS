@@ -9,6 +9,7 @@ import {
 import { getAuthenticatedContext } from "@/lib/auth";
 import { withAppPool } from "@/lib/db-request";
 import { actorHasPermission, resolveTenantActor } from "@/lib/rbac";
+import { syncAndLoadRestaurantSubscriptionInTx } from "@/lib/subscription-engine";
 import { createCustomRoleBodySchema, PERMISSION_CATALOG } from "@ros/contracts";
 import { withTenantTransaction } from "@ros/db";
 import { PLAN_ENTITLEMENTS_V42, validateCustomRolePermissions } from "@ros/domain";
@@ -144,9 +145,12 @@ export async function POST(
               };
             }
 
-            // SEC-003 / DEC-031 / DEC-039 : bloquer et journaliser toute tentative d'attribution de droit protégé
+            const syncedSub = await syncAndLoadRestaurantSubscriptionInTx(client, restaurantId);
+            const effectivePlanCode = syncedSub?.effectivePlanCode ?? actor.planCode;
+
+            // SEC-003 / DEC-031 / DEC-039 / DEC-052 : bloquer et journaliser toute tentative d'attribution de droit protégé
             const validation = validateCustomRolePermissions(
-              actor.planCode,
+              effectivePlanCode,
               parsed.data.permissions,
             );
             if (!validation.ok) {

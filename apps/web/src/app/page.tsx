@@ -1,4 +1,4 @@
-import { Card, NeutralBadge, StatusBadge } from "@ros/ui";
+import { ActionLink, Card, getActionButtonClassName, NeutralBadge, StatusBadge } from "@ros/ui";
 import Link from "next/link";
 
 /**
@@ -48,13 +48,13 @@ export default function CommercialHomePage() {
           <div className="flex flex-wrap items-center gap-2">
             <Link
               href="/connexion"
-              className="inline-flex min-h-[40px] items-center justify-center rounded-[11px] border border-[var(--ros-border)] bg-[var(--ros-surface)] px-3.5 py-2 text-xs font-medium text-[var(--ros-ink)] transition-colors duration-150 hover:bg-[var(--ros-bg)] sm:text-sm"
+              className={getActionButtonClassName("secondary", "px-3.5 text-xs sm:text-sm")}
             >
               Connexion
             </Link>
             <Link
               href="/inscription"
-              className="inline-flex min-h-[40px] items-center justify-center rounded-[11px] bg-[var(--ros-brand-primary)] px-4 py-2 text-xs font-medium text-white transition-colors duration-150 hover:bg-[var(--ros-brand-primary-hover)] sm:text-sm"
+              className={getActionButtonClassName("primary", "text-xs sm:text-sm")}
             >
               Créer un compte
             </Link>
@@ -87,16 +87,17 @@ export default function CommercialHomePage() {
             <div className="mt-6 flex flex-wrap items-center gap-3">
               <Link
                 href="/inscription"
-                className="inline-flex min-h-[44px] items-center justify-center rounded-[11px] bg-[var(--ros-brand-primary)] px-5 py-2.5 text-sm font-medium text-white transition-colors duration-150 hover:bg-[var(--ros-brand-primary-hover)]"
+                className={getActionButtonClassName("primary", "min-h-[44px] px-5 py-2.5")}
               >
                 Configurer mon restaurant →
               </Link>
-              <a
+              <ActionLink
                 href="#fonctionnalites"
-                className="inline-flex min-h-[44px] items-center justify-center rounded-[11px] border border-[var(--ros-border)] bg-[var(--ros-surface)] px-5 py-2.5 text-sm font-medium text-[var(--ros-ink)] transition-colors duration-150 hover:bg-[var(--ros-bg)]"
+                variant="secondary"
+                className="min-h-[44px] px-5 py-2.5"
               >
                 Voir les fonctionnalités
-              </a>
+              </ActionLink>
             </div>
 
             <ul className="mt-6 flex flex-wrap gap-x-5 gap-y-2 text-xs text-[var(--ros-text-muted)]">
@@ -125,7 +126,7 @@ export default function CommercialHomePage() {
           </div>
 
           {/* Aperçu illustratif (clairement marqué, zéro fausse donnée temps réel) */}
-          <div className="rounded-[17px] border border-[var(--ros-border)] bg-[var(--ros-surface)] p-5 shadow-[var(--ros-shadow-card)] sm:p-6">
+          <Card className="p-5 sm:p-6">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--ros-border)] pb-3">
               <div>
                 <p className="text-sm font-semibold text-[var(--ros-ink)]">Service du soir</p>
@@ -137,21 +138,21 @@ export default function CommercialHomePage() {
             </div>
 
             <div className="mt-4 grid grid-cols-3 gap-3">
-              <div className="rounded-[12px] border border-[var(--ros-border)] bg-[var(--ros-bg)] p-3">
+              <div className="rounded-[var(--ros-radius-panel)] border border-[var(--ros-border)] bg-[var(--ros-bg)] p-3">
                 <p className="text-[11px] text-[var(--ros-text-muted)]">Pas créneau</p>
                 <p className="mt-1 text-lg font-semibold text-[var(--ros-ink)]">15 min</p>
               </div>
-              <div className="rounded-[12px] border border-[var(--ros-border)] bg-[var(--ros-bg)] p-3">
+              <div className="rounded-[var(--ros-radius-panel)] border border-[var(--ros-border)] bg-[var(--ros-bg)] p-3">
                 <p className="text-[11px] text-[var(--ros-text-muted)]">Horizon</p>
                 <p className="mt-1 text-lg font-semibold text-[var(--ros-ink)]">90 jours</p>
               </div>
-              <div className="rounded-[12px] border border-[var(--ros-border)] bg-[var(--ros-bg)] p-3">
+              <div className="rounded-[var(--ros-radius-panel)] border border-[var(--ros-border)] bg-[var(--ros-bg)] p-3">
                 <p className="text-[11px] text-[var(--ros-text-muted)]">Préavis</p>
                 <p className="mt-1 text-lg font-semibold text-[var(--ros-ink)]">30 min</p>
               </div>
             </div>
 
-            <div className="mt-4 rounded-[12px] border border-[var(--ros-border)] bg-[var(--ros-bg)] p-4">
+            <div className="mt-4 rounded-[var(--ros-radius-panel)] border border-[var(--ros-border)] bg-[var(--ros-bg)] p-4">
               <p className="text-xs font-semibold text-[var(--ros-ink)]">
                 États distincts des réservations
               </p>
@@ -170,7 +171,7 @@ export default function CommercialHomePage() {
                 </div>
               </div>
             </div>
-          </div>
+          </Card>
         </section>
 
         {/* 3 piliers fonctionnels (Maquette 09 — périmètre V4.2 strict) */}
@@ -187,7 +188,7 @@ export default function CommercialHomePage() {
 
           <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
             <Card>
-              <div className="inline-flex h-9 w-9 items-center justify-center rounded-[10px] bg-[var(--ros-neutral-badge-bg)] text-sm font-semibold text-[var(--ros-brand-primary)]">
+              <div className="inline-flex h-9 w-9 items-center justify-center rounded-[var(--ros-radius-icon)] bg-[var(--ros-neutral-badge-bg)] text-sm font-semibold text-[var(--ros-brand-primary)]">
                 01
               </div>
               <h3 className="mt-3 text-base font-semibold text-[var(--ros-ink)]">
@@ -200,7 +201,7 @@ export default function CommercialHomePage() {
             </Card>
 
             <Card>
-              <div className="inline-flex h-9 w-9 items-center justify-center rounded-[10px] bg-[var(--ros-neutral-badge-bg)] text-sm font-semibold text-[var(--ros-brand-blue)]">
+              <div className="inline-flex h-9 w-9 items-center justify-center rounded-[var(--ros-radius-icon)] bg-[var(--ros-neutral-badge-bg)] text-sm font-semibold text-[var(--ros-brand-blue)]">
                 02
               </div>
               <h3 className="mt-3 text-base font-semibold text-[var(--ros-ink)]">
@@ -213,7 +214,7 @@ export default function CommercialHomePage() {
             </Card>
 
             <Card>
-              <div className="inline-flex h-9 w-9 items-center justify-center rounded-[10px] bg-[var(--ros-neutral-badge-bg)] text-sm font-semibold text-[var(--ros-brand-orange)]">
+              <div className="inline-flex h-9 w-9 items-center justify-center rounded-[var(--ros-radius-icon)] bg-[var(--ros-neutral-badge-bg)] text-sm font-semibold text-[var(--ros-brand-orange)]">
                 03
               </div>
               <h3 className="mt-3 text-base font-semibold text-[var(--ros-ink)]">

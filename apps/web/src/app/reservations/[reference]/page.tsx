@@ -1,6 +1,14 @@
 "use client";
 
-import { ActionButton, AlertBanner, Card, FieldInput, NeutralBadge, StatusBadge } from "@ros/ui";
+import {
+  ActionButton,
+  AlertBanner,
+  Card,
+  FieldInput,
+  FieldSelect,
+  NeutralBadge,
+  StatusBadge,
+} from "@ros/ui";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
@@ -346,7 +354,7 @@ export default function PrivateReservationManagePage() {
               </div>
             ) : null}
 
-            <dl className="mt-5 divide-y divide-[var(--ros-border)] rounded-[12px] border border-[var(--ros-border)] bg-[var(--ros-bg)] px-4 text-sm">
+            <dl className="mt-5 divide-y divide-[var(--ros-border)] rounded-[var(--ros-radius-panel)] border border-[var(--ros-border)] bg-[var(--ros-bg)] px-4 text-sm">
               <div className="flex items-center justify-between gap-3 py-3">
                 <dt className="text-[var(--ros-text-muted)]">Nom</dt>
                 <dd className="font-medium text-[var(--ros-ink)]">{detail.customerName}</dd>
@@ -390,7 +398,7 @@ export default function PrivateReservationManagePage() {
                     Annuler ma réservation
                   </ActionButton>
                 ) : (
-                  <div className="rounded-[12px] border border-[var(--ros-danger)] bg-[var(--ros-danger-bg)] p-4">
+                  <div className="rounded-[var(--ros-radius-panel)] border border-[var(--ros-danger)] bg-[var(--ros-danger-bg)] p-4">
                     <p className="text-sm font-semibold text-[var(--ros-danger)]">
                       Confirmer l&apos;annulation définitive ?
                     </p>
@@ -500,23 +508,17 @@ export default function PrivateReservationManagePage() {
                   value={recoverySlug}
                   onChange={(e) => setRecoverySlug(e.target.value)}
                 />
-                <div className="flex flex-col gap-1.5">
-                  <label
-                    htmlFor="m-rec-channel"
-                    className="text-xs font-medium text-[var(--ros-ink)]"
-                  >
-                    Canal enregistré
-                  </label>
-                  <select
-                    id="m-rec-channel"
-                    value={recoveryChannel}
-                    onChange={(e) => setRecoveryChannel(e.target.value as "phone" | "email")}
-                    className="min-h-[40px] w-full rounded-[11px] border border-[var(--ros-border)] bg-[var(--ros-surface)] px-3 py-2 text-sm text-[var(--ros-ink)]"
-                  >
-                    <option value="phone">Téléphone E.164</option>
-                    <option value="email">Adresse e-mail</option>
-                  </select>
-                </div>
+                <FieldSelect
+                  id="m-rec-channel"
+                  label="Canal enregistré"
+                  labelSize="xs"
+                  className="min-h-[40px]"
+                  value={recoveryChannel}
+                  onChange={(e) => setRecoveryChannel(e.target.value as "phone" | "email")}
+                >
+                  <option value="phone">Téléphone E.164</option>
+                  <option value="email">Adresse e-mail</option>
+                </FieldSelect>
                 <FieldInput
                   id="m-rec-contact"
                   label={recoveryChannel === "phone" ? "Téléphone" : "E-mail"}

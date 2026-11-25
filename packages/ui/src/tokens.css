@@ -3,19 +3,22 @@
  * Source officielle : Restaurant_OS_ClickUp_UX_Design_System_V0_4
  *   - DESIGN_SYSTEM_FIGE_V0_4.md
  *   - assets/design-freeze-v04.css
- * Remplace l'empilement des 4 feuilles statiques (premium/clickup/finition/freeze)
- * par un socle unique de tokens strictement fidèles.
+ * Les 15 tokens figés V0.4 sont préservés à l'identique dans :root.
+ * Des tokens sémantiques complémentaires (bordures statuts, on-primary, rayons
+ * internes, élévation) permettent une refonte graphique complète sans éditer
+ * les composants ni la logique métier (P1 — flexibilité graphique).
  * ============================================================================== */
 
 :root {
-  /* Palette de marque V0.4 */
+  /* Palette de marque V0.4 (figée) */
   --ros-brand-primary: #6647F0;
   --ros-brand-primary-hover: #5639DF;
   --ros-brand-blue: #0091FF;
   --ros-brand-magenta: #FF02F0;
   --ros-brand-orange: #FC6D2D;
+  --ros-on-primary: #FFFFFF;
 
-  /* Surfaces, textes et traits V0.4 */
+  /* Surfaces, textes et traits V0.4 (figés) */
   --ros-bg: #F8F9FD;
   --ros-surface: #FFFFFF;
   --ros-ink: #20213C;
@@ -25,23 +28,34 @@
   /* Statuts métier V0.4 (jamais confondus avec les accents de marque) */
   --ros-success: #14794B;
   --ros-success-bg: #E7F7EF;
+  --ros-success-border: #CBEAD9;
   --ros-pending: #965000;
   --ros-pending-bg: #FFF4E5;
+  --ros-pending-border: #F4DFC1;
   --ros-danger: #A9354C;
   --ros-danger-bg: #FDECEE;
+  --ros-danger-border: #F5CED6;
+  --ros-on-danger: #FFFFFF;
 
   /* Badges neutres / plans / sélections de zone */
   --ros-neutral-badge-bg: #F1EDFF;
   --ros-neutral-badge-text: #5E45BD;
   --ros-neutral-badge-border: #EAE3FF;
+  --ros-neutral-active-border: #DCD1FF;
 
   /* Rayons & ombres V0.4 */
   --ros-radius-card: 17px;
   --ros-radius-control: 11px;
+  --ros-radius-panel: 12px;
+  --ros-radius-icon: 10px;
+  --ros-radius-pill: 9999px;
   --ros-shadow-card: 0 7px 25px rgba(31, 27, 85, 0.038);
+  --ros-shadow-elevated: 0 12px 32px rgba(31, 27, 85, 0.08);
 
   /* Typographie locale (aucun chargement externe) */
   --ros-font-sans: "Inter", "Segoe UI", system-ui, Arial, sans-serif;
+  --ros-font-display: var(--ros-font-sans);
+  --ros-font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
   /* Échelle d'espacement V0.4 : 4 / 8 / 12 / 16 / 24 / 32 px */
   --ros-space-1: 4px;

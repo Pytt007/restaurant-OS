@@ -2,7 +2,16 @@
 
 import { AppShellL02 } from "@/components/AppShellL02";
 import type { MeResponseData } from "@ros/contracts";
-import { ActionButton, AlertBanner, Card, FieldInput, NeutralBadge, StatusBadge } from "@ros/ui";
+import {
+  ActionButton,
+  AlertBanner,
+  Card,
+  DataTable,
+  FieldInput,
+  NeutralBadge,
+  PageHeader,
+  StatusBadge,
+} from "@ros/ui";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 
@@ -189,29 +198,28 @@ export default function ReservationsL04Page() {
 
   return (
     <AppShellL02 me={me}>
-      <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-semibold text-[var(--ros-ink)]">
-            Moteur de réservations (Console technique L04)
-          </h1>
-          <p className="mt-1 text-sm text-[var(--ros-text-muted)]">
-            Vérification transactionnelle des allocations, états, quotas Starter et liens privés.
-          </p>
-        </div>
-        {data ? (
-          <div className="flex flex-wrap gap-2">
-            <NeutralBadge>
-              Mode : {data.restaurant.confirmationMode === "auto" ? "Auto" : `Pending ${data.restaurant.pendingTtlMinutes} min`}
-            </NeutralBadge>
-            <NeutralBadge>
-              Quota :{" "}
-              {data.quota.maxPerCycle === null
-                ? `${data.quota.usedUnits} (Illimité)`
-                : `${data.quota.usedUnits} / ${data.quota.maxPerCycle}`}
-            </NeutralBadge>
-          </div>
-        ) : null}
-      </header>
+      <PageHeader
+        title="Moteur de réservations (Console technique L04)"
+        description="Vérification transactionnelle des allocations, états, quotas Starter et liens privés."
+        actions={
+          data ? (
+            <>
+              <NeutralBadge>
+                Mode :{" "}
+                {data.restaurant.confirmationMode === "auto"
+                  ? "Auto"
+                  : `Pending ${data.restaurant.pendingTtlMinutes} min`}
+              </NeutralBadge>
+              <NeutralBadge>
+                Quota :{" "}
+                {data.quota.maxPerCycle === null
+                  ? `${data.quota.usedUnits} (Illimité)`
+                  : `${data.quota.usedUnits} / ${data.quota.maxPerCycle}`}
+              </NeutralBadge>
+            </>
+          ) : undefined
+        }
+      />
 
       {feedback ? <AlertBanner variant={feedback.type}>{feedback.message}</AlertBanner> : null}
 
@@ -298,13 +306,10 @@ export default function ReservationsL04Page() {
           <h2 className="text-base font-semibold text-[var(--ros-ink)]">
             Réservations enregistrées ({data.reservations.length})
           </h2>
-          <div
-            role="region"
-            tabIndex={0}
-            aria-label="Tableau technique des réservations L04"
-            className="mt-4 overflow-x-auto"
+          <DataTable
+            ariaLabel="Tableau technique des réservations L04"
+            minWidthClass="min-w-[700px]"
           >
-            <table className="w-full min-w-[700px] border-collapse text-left text-sm">
               <thead>
                 <tr className="border-b border-[var(--ros-border)] text-xs font-medium text-[var(--ros-text-muted)]">
                   <th scope="col" className="py-2.5 pr-4">
@@ -428,8 +433,7 @@ export default function ReservationsL04Page() {
                   ))
                 )}
               </tbody>
-            </table>
-          </div>
+          </DataTable>
         </Card>
       ) : null}
     </AppShellL02>

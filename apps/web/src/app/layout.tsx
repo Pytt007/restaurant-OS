@@ -1,3 +1,4 @@
+import { ROS_TOKENS_V04 } from "@ros/ui";
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import "./globals.css";
@@ -12,7 +13,7 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: "#6647F0",
+  themeColor: ROS_TOKENS_V04.brand.primary,
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {

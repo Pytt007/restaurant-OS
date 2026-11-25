@@ -366,7 +366,9 @@ async function main() {
           }
 
           const bodyStyle = getComputedStyle(document.body);
-          const firstCard = document.querySelector("main div[class*='rounded-[17px]']");
+          const firstCard = document.querySelector(
+            "main [data-ros-card], main div[class*='rounded-[17px]']",
+          );
           const cardStyle = firstCard ? getComputedStyle(firstCard) : null;
           const primaryBtn = [...document.querySelectorAll("button")].find((b) =>
             getComputedStyle(b).backgroundColor.includes("102, 71, 240"),

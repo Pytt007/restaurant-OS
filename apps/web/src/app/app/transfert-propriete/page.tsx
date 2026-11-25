@@ -2,7 +2,15 @@
 
 import { AppShellL02 } from "@/components/AppShellL02";
 import type { MeResponseData } from "@ros/contracts";
-import { ActionButton, AlertBanner, Card, FieldInput, NeutralBadge, StatusBadge } from "@ros/ui";
+import {
+  ActionButton,
+  AlertBanner,
+  Card,
+  FieldInput,
+  FieldSelect,
+  NeutralBadge,
+  StatusBadge,
+} from "@ros/ui";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 
@@ -212,7 +220,7 @@ export default function TransfertProprietePage() {
                   <span
                     className={`flex h-7 w-7 items-center justify-center rounded-full font-semibold ${
                       done
-                        ? "bg-[var(--ros-brand-primary)] text-white"
+                        ? "bg-[var(--ros-brand-primary)] text-[var(--ros-on-primary)]"
                         : "bg-[var(--ros-bg)] text-[var(--ros-text-muted)]"
                     }`}
                   >
@@ -271,26 +279,18 @@ export default function TransfertProprietePage() {
                 ) : null}
 
                 {data.eligibleRecipients.length > 0 ? (
-                  <div className="flex flex-col gap-1.5">
-                    <label
-                      htmlFor="transfer-recipient"
-                      className="text-sm font-medium text-[var(--ros-ink)]"
-                    >
-                      Nouveau propriétaire bénéficiaire
-                    </label>
-                    <select
-                      id="transfer-recipient"
-                      value={toUserId}
-                      onChange={(e) => setToUserId(e.target.value)}
-                      className="min-h-[42px] w-full max-w-full rounded-[11px] border border-[var(--ros-border)] bg-[var(--ros-surface)] px-3 text-sm text-[var(--ros-ink)]"
-                    >
-                      {data.eligibleRecipients.map((m) => (
-                        <option key={m.userId} value={m.userId}>
-                          {m.name} ({m.email})
-                        </option>
-                      ))}
-                    </select>
-                  </div>
+                  <FieldSelect
+                    id="transfer-recipient"
+                    label="Nouveau propriétaire bénéficiaire"
+                    value={toUserId}
+                    onChange={(e) => setToUserId(e.target.value)}
+                  >
+                    {data.eligibleRecipients.map((m) => (
+                      <option key={m.userId} value={m.userId}>
+                        {m.name} ({m.email})
+                      </option>
+                    ))}
+                  </FieldSelect>
                 ) : (
                   <FieldInput
                     id="transfer-recipient-id"

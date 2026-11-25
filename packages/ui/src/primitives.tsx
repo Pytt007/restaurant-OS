@@ -1,10 +1,12 @@
 import type {
+  AnchorHTMLAttributes,
   ButtonHTMLAttributes,
   HTMLAttributes,
   InputHTMLAttributes,
   ReactNode,
+  SelectHTMLAttributes,
 } from "react";
-import type { BusinessStatusVariant } from "./tokens";
+import type { ActionVariant, BusinessStatusVariant } from "./tokens";
 
 export interface CardProps extends HTMLAttributes<HTMLDivElement> {
   children: ReactNode;
@@ -13,7 +15,8 @@ export interface CardProps extends HTMLAttributes<HTMLDivElement> {
 export function Card({ children, className = "", ...props }: CardProps) {
   return (
     <div
-      className={`rounded-[17px] border border-[var(--ros-border)] bg-[var(--ros-surface)] p-4 sm:p-6 shadow-[var(--ros-shadow-card)] ${className}`.trim()}
+      data-ros-card="true"
+      className={`rounded-[var(--ros-radius-card)] border border-[var(--ros-border)] bg-[var(--ros-surface)] p-4 sm:p-6 shadow-[var(--ros-shadow-card)] ${className}`.trim()}
       {...props}
     >
       {children}
@@ -22,9 +25,11 @@ export function Card({ children, className = "", ...props }: CardProps) {
 }
 
 const STATUS_STYLES: Record<BusinessStatusVariant, string> = {
-  success: "bg-[var(--ros-success-bg)] text-[var(--ros-success)] border-[#CBEAD9]",
-  pending: "bg-[var(--ros-pending-bg)] text-[var(--ros-pending)] border-[#F4DFC1]",
-  danger: "bg-[var(--ros-danger-bg)] text-[var(--ros-danger)] border-[#F5CED6]",
+  success:
+    "bg-[var(--ros-success-bg)] text-[var(--ros-success)] border-[var(--ros-success-border)]",
+  pending:
+    "bg-[var(--ros-pending-bg)] text-[var(--ros-pending)] border-[var(--ros-pending-border)]",
+  danger: "bg-[var(--ros-danger-bg)] text-[var(--ros-danger)] border-[var(--ros-danger-border)]",
 };
 
 export interface StatusBadgeProps {
@@ -59,17 +64,25 @@ export function NeutralBadge({ children }: NeutralBadgeProps) {
   );
 }
 
-export interface ActionButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
-  variant?: "primary" | "secondary" | "danger";
-}
-
-const BUTTON_VARIANTS: Record<NonNullable<ActionButtonProps["variant"]>, string> = {
+const ACTION_VARIANTS: Record<ActionVariant, string> = {
   primary:
-    "bg-[var(--ros-brand-primary)] text-white hover:bg-[var(--ros-brand-primary-hover)] border border-transparent",
+    "bg-[var(--ros-brand-primary)] text-[var(--ros-on-primary)] hover:bg-[var(--ros-brand-primary-hover)] border border-transparent",
   secondary:
     "bg-[var(--ros-surface)] text-[var(--ros-ink)] border border-[var(--ros-border)] hover:bg-[var(--ros-bg)]",
-  danger: "bg-[var(--ros-danger)] text-white hover:opacity-90 border border-transparent",
+  danger:
+    "bg-[var(--ros-danger)] text-[var(--ros-on-danger)] hover:opacity-90 border border-transparent",
 };
+
+export function getActionButtonClassName(
+  variant: ActionVariant = "primary",
+  className = "",
+): string {
+  return `inline-flex min-h-[40px] items-center justify-center rounded-[var(--ros-radius-control)] px-4 py-2 text-sm font-medium transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50 ${ACTION_VARIANTS[variant]} ${className}`.trim();
+}
+
+export interface ActionButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+  variant?: ActionVariant;
+}
 
 export function ActionButton({
   variant = "primary",
@@ -78,12 +91,21 @@ export function ActionButton({
   ...props
 }: ActionButtonProps) {
   return (
-    <button
-      type={type}
-      className={`inline-flex min-h-[40px] items-center justify-center rounded-[11px] px-4 py-2 text-sm font-medium transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50 ${BUTTON_VARIANTS[variant]} ${className}`.trim()}
-      {...props}
-    />
+    <button type={type} className={getActionButtonClassName(variant, className)} {...props} />
   );
+}
+
+export interface ActionLinkProps extends AnchorHTMLAttributes<HTMLAnchorElement> {
+  variant?: ActionVariant;
+}
+
+/**
+ * Lien d'action stylé à l'identique de `ActionButton` (pour ancres externes ou internes).
+ * Pour Next.js `<Link>`, réutiliser `getActionButtonClassName(variant)` afin de conserver
+ * une source unique de style sans coupler `@ros/ui` à Next.js.
+ */
+export function ActionLink({ variant = "primary", className = "", ...props }: ActionLinkProps) {
+  return <a className={getActionButtonClassName(variant, className)} {...props} />;
 }
 
 export interface FieldInputProps extends InputHTMLAttributes<HTMLInputElement> {
@@ -103,11 +125,67 @@ export function FieldInput({ id, label, hint, error, className = "", ...props }:
         id={id}
         aria-invalid={error ? true : undefined}
         aria-describedby={error ? `${id}-error` : hint ? `${id}-hint` : undefined}
-        className={`min-h-[42px] w-full rounded-[11px] border bg-[var(--ros-surface)] px-3.5 py-2 text-sm text-[var(--ros-ink)] placeholder:text-[var(--ros-text-muted)] ${
+        className={`min-h-[42px] w-full rounded-[var(--ros-radius-control)] border bg-[var(--ros-surface)] px-3.5 py-2 text-sm text-[var(--ros-ink)] placeholder:text-[var(--ros-text-muted)] ${
           error ? "border-[var(--ros-danger)]" : "border-[var(--ros-border)]"
         } ${className}`.trim()}
         {...props}
       />
+      {hint && !error ? (
+        <p id={`${id}-hint`} className="text-xs text-[var(--ros-text-muted)]">
+          {hint}
+        </p>
+      ) : null}
+      {error ? (
+        <p id={`${id}-error`} role="alert" className="text-xs font-medium text-[var(--ros-danger)]">
+          {error}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+export interface FieldSelectProps extends SelectHTMLAttributes<HTMLSelectElement> {
+  id: string;
+  label: string;
+  labelSize?: "xs" | "sm";
+  hint?: string;
+  error?: string;
+  children: ReactNode;
+}
+
+/**
+ * Champ `<select>` standardisé V0.4 — remplace les `<select>` codés en dur dans les pages.
+ */
+export function FieldSelect({
+  id,
+  label,
+  labelSize = "sm",
+  hint,
+  error,
+  className = "",
+  children,
+  ...props
+}: FieldSelectProps) {
+  const labelClass =
+    labelSize === "xs"
+      ? "text-xs font-medium text-[var(--ros-ink)]"
+      : "text-sm font-medium text-[var(--ros-ink)]";
+  return (
+    <div className="flex flex-col gap-1.5">
+      <label htmlFor={id} className={labelClass}>
+        {label}
+      </label>
+      <select
+        id={id}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? `${id}-error` : hint ? `${id}-hint` : undefined}
+        className={`min-h-[42px] w-full max-w-full rounded-[var(--ros-radius-control)] border bg-[var(--ros-surface)] px-3 py-2 text-sm text-[var(--ros-ink)] ${
+          error ? "border-[var(--ros-danger)]" : "border-[var(--ros-border)]"
+        } ${className}`.trim()}
+        {...props}
+      >
+        {children}
+      </select>
       {hint && !error ? (
         <p id={`${id}-hint`} className="text-xs text-[var(--ros-text-muted)]">
           {hint}
@@ -132,10 +210,162 @@ export function AlertBanner({ variant, title, children }: AlertBannerProps) {
   return (
     <div
       role={variant === "danger" ? "alert" : "status"}
-      className={`rounded-[11px] border px-4 py-3 text-sm ${STATUS_STYLES[variant]}`}
+      className={`rounded-[var(--ros-radius-control)] border px-4 py-3 text-sm ${STATUS_STYLES[variant]}`}
     >
       {title ? <p className="font-semibold">{title}</p> : null}
       <div className={title ? "mt-1" : undefined}>{children}</div>
+    </div>
+  );
+}
+
+export interface PageHeaderProps {
+  eyebrow?: string;
+  title: string;
+  description?: string;
+  actions?: ReactNode;
+}
+
+/**
+ * En-tête de page standardisé (utilisable sur tous les écrans `/app/*` y compris Lot 6).
+ */
+export function PageHeader({ eyebrow, title, description, actions }: PageHeaderProps) {
+  return (
+    <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div>
+        {eyebrow ? (
+          <p className="text-xs font-semibold tracking-wider text-[var(--ros-brand-primary)] uppercase">
+            {eyebrow}
+          </p>
+        ) : null}
+        <h1 className="text-2xl font-semibold text-[var(--ros-ink)]">{title}</h1>
+        {description ? (
+          <p className="mt-1 text-sm text-[var(--ros-text-muted)]">{description}</p>
+        ) : null}
+      </div>
+      {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
+    </header>
+  );
+}
+
+export interface StatCardProps {
+  label: string;
+  value: ReactNode;
+  detail?: string;
+  badge?: ReactNode;
+  className?: string;
+}
+
+/**
+ * Carte indicateur (KPI) tokenisée V0.4 — prête pour les résumés (sièges, quotas, futur dashboard L06).
+ */
+export function StatCard({ label, value, detail, badge, className = "" }: StatCardProps) {
+  return (
+    <Card className={className}>
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-xs font-medium text-[var(--ros-text-muted)]">{label}</p>
+        {badge ?? null}
+      </div>
+      <div className="mt-2 text-2xl font-semibold text-[var(--ros-ink)]">{value}</div>
+      {detail ? <p className="mt-1 text-xs text-[var(--ros-text-muted)]">{detail}</p> : null}
+    </Card>
+  );
+}
+
+export interface DataTableProps {
+  ariaLabel: string;
+  minWidthClass?: string;
+  className?: string;
+  children: ReactNode;
+}
+
+/**
+ * Conteneur de tableau responsive & accessible au clavier (`role="region" tabIndex={0}`).
+ */
+export function DataTable({
+  ariaLabel,
+  minWidthClass = "min-w-[540px]",
+  className = "",
+  children,
+}: DataTableProps) {
+  return (
+    <div
+      role="region"
+      tabIndex={0}
+      aria-label={ariaLabel}
+      className={`mt-4 overflow-x-auto ${className}`.trim()}
+    >
+      <table className={`w-full ${minWidthClass} border-collapse text-left text-sm`}>
+        {children}
+      </table>
+    </div>
+  );
+}
+
+export interface AppShellNavItem {
+  readonly href: string;
+  readonly label: string;
+}
+
+export interface AppShellProps {
+  brandName?: string;
+  brandBadge?: ReactNode;
+  navItems: readonly AppShellNavItem[];
+  activeHref: string;
+  renderNavLink: (item: AppShellNavItem, isActive: boolean, className: string) => ReactNode;
+  sidebarFooter?: ReactNode;
+  children: ReactNode;
+}
+
+/**
+ * AppShell consolidé V0.4 découplé du routeur Next.js :
+ * - Sidebar fixe desktop (>= 1024px)
+ * - Barre horizontale défilante sur tablette & mobile (< 1024px, 0 overflow à 360px)
+ */
+export function AppShell({
+  brandName = "Restaurant OS",
+  brandBadge,
+  navItems,
+  activeHref,
+  renderNavLink,
+  sidebarFooter,
+  children,
+}: AppShellProps) {
+  return (
+    <div className="min-h-screen bg-[var(--ros-bg)] lg:grid lg:grid-cols-[248px_1fr]">
+      <aside className="border-b border-[var(--ros-border)] bg-[var(--ros-surface)] p-4 lg:flex lg:min-h-screen lg:flex-col lg:border-r lg:border-b-0">
+        <div className="flex items-center justify-between gap-2 lg:flex-col lg:items-start">
+          <div className="flex items-center gap-2">
+            <span className="inline-block h-2.5 w-2.5 rounded-full bg-[var(--ros-brand-primary)]" />
+            <span className="text-base font-semibold text-[var(--ros-ink)]">{brandName}</span>
+          </div>
+          {brandBadge ?? null}
+        </div>
+
+        <nav
+          aria-label="Navigation principale"
+          className="mt-4 flex gap-2 overflow-x-auto pb-1 lg:flex-col lg:overflow-visible"
+        >
+          {navItems.map((item) => {
+            const isActive = activeHref === item.href;
+            const linkClass = `whitespace-nowrap rounded-[var(--ros-radius-control)] px-3 py-2 text-sm font-medium transition-colors duration-150 ${
+              isActive
+                ? "bg-[var(--ros-neutral-badge-bg)] text-[var(--ros-neutral-badge-text)]"
+                : "text-[var(--ros-text-muted)] hover:bg-[var(--ros-bg)] hover:text-[var(--ros-ink)]"
+            }`;
+            return renderNavLink(item, isActive, linkClass);
+          })}
+        </nav>
+
+        {sidebarFooter ? (
+          <div className="mt-4 border-t border-[var(--ros-border)] pt-4 lg:mt-auto">
+            {sidebarFooter}
+          </div>
+        ) : null}
+      </aside>
+
+      <main className="mx-auto flex w-full max-w-5xl min-w-0 flex-col gap-6 p-4 sm:p-6">
+        {children}
+      </main>
     </div>
   );
 }

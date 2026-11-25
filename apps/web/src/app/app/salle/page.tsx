@@ -2,7 +2,16 @@
 
 import { AppShellL02 } from "@/components/AppShellL02";
 import type { MeResponseData } from "@ros/contracts";
-import { ActionButton, AlertBanner, Card, FieldInput, NeutralBadge, StatusBadge } from "@ros/ui";
+import {
+  ActionButton,
+  AlertBanner,
+  Card,
+  DataTable,
+  FieldInput,
+  FieldSelect,
+  NeutralBadge,
+  StatusBadge,
+} from "@ros/ui";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 
@@ -416,9 +425,9 @@ export default function SallePage() {
               <button
                 type="button"
                 onClick={() => setSelectedZoneId("all")}
-                className={`min-h-[40px] rounded-[11px] border px-3 text-sm font-medium ${
+                className={`min-h-[40px] rounded-[var(--ros-radius-control)] border px-3 text-sm font-medium ${
                   selectedZoneId === "all"
-                    ? "border-[#DCD1FF] bg-[var(--ros-neutral-badge-bg)] text-[var(--ros-neutral-badge-text)]"
+                    ? "border-[var(--ros-neutral-active-border)] bg-[var(--ros-neutral-badge-bg)] text-[var(--ros-neutral-badge-text)]"
                     : "border-[var(--ros-border)] bg-[var(--ros-surface)] text-[var(--ros-ink)]"
                 }`}
               >
@@ -427,7 +436,7 @@ export default function SallePage() {
               {data.zones.map((z) => (
                 <div
                   key={z.id}
-                  className="inline-flex items-center gap-2 rounded-[11px] border border-[var(--ros-border)] bg-[var(--ros-surface)] px-3 py-1.5"
+                  className="inline-flex items-center gap-2 rounded-[var(--ros-radius-control)] border border-[var(--ros-border)] bg-[var(--ros-surface)] px-3 py-1.5"
                 >
                   <button
                     type="button"
@@ -466,23 +475,18 @@ export default function SallePage() {
                 onSubmit={handleCreateTable}
                 className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-6 lg:items-end"
               >
-                <div className="flex flex-col gap-1.5">
-                  <label htmlFor="table-zone" className="text-sm font-medium text-[var(--ros-ink)]">
-                    Zone
-                  </label>
-                  <select
-                    id="table-zone"
-                    value={tableZoneId}
-                    onChange={(e) => setTableZoneId(e.target.value)}
-                    className="min-h-[42px] w-full max-w-full rounded-[11px] border border-[var(--ros-border)] bg-[var(--ros-surface)] px-3 text-sm text-[var(--ros-ink)]"
-                  >
-                    {data.zones.map((z) => (
-                      <option key={z.id} value={z.id}>
-                        {z.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                <FieldSelect
+                  id="table-zone"
+                  label="Zone"
+                  value={tableZoneId}
+                  onChange={(e) => setTableZoneId(e.target.value)}
+                >
+                  {data.zones.map((z) => (
+                    <option key={z.id} value={z.id}>
+                      {z.name}
+                    </option>
+                  ))}
+                </FieldSelect>
 
                 <FieldInput
                   id="table-label"
@@ -544,13 +548,7 @@ export default function SallePage() {
               </form>
             ) : null}
 
-            <div
-              role="region"
-              tabIndex={0}
-              aria-label="Liste des tables de salle"
-              className="mt-4 overflow-x-auto"
-            >
-              <table className="w-full min-w-[540px] border-collapse text-left text-sm">
+            <DataTable ariaLabel="Liste des tables de salle" minWidthClass="min-w-[540px]">
                 <thead>
                   <tr className="border-b border-[var(--ros-border)] text-xs font-medium text-[var(--ros-text-muted)]">
                     <th className="py-2.5 pr-4">Table</th>
@@ -608,8 +606,7 @@ export default function SallePage() {
                     ))
                   )}
                 </tbody>
-              </table>
-            </div>
+            </DataTable>
           </Card>
 
           {/* 3. Aperçu Plan de salle 2D (Pro/Premium uniquement — préparation L03 sans actions Lot 4) */}
@@ -634,7 +631,7 @@ export default function SallePage() {
                 aria-label="Aperçu du plan de salle 2D"
                 className="mt-4 overflow-x-auto"
               >
-                <div className="relative h-72 min-w-[560px] rounded-[11px] border border-[var(--ros-border)] bg-[var(--ros-bg)]">
+                <div className="relative h-72 min-w-[560px] rounded-[var(--ros-radius-control)] border border-[var(--ros-border)] bg-[var(--ros-bg)]">
                   {visibleTables.map((t, idx) => {
                     const leftPct = Math.min(82, Math.max(4, t.layout2d?.posX ?? (idx % 4) * 23 + 6));
                     const topPct = Math.min(72, Math.max(8, t.layout2d?.posY ?? Math.floor(idx / 4) * 34 + 12));
@@ -642,9 +639,9 @@ export default function SallePage() {
                       <div
                         key={t.id}
                         style={{ left: `${leftPct}%`, top: `${topPct}%` }}
-                        className={`absolute flex w-24 flex-col items-center justify-center rounded-[11px] border px-2 py-2 text-center shadow-[var(--ros-shadow-card)] ${
+                        className={`absolute flex w-24 flex-col items-center justify-center rounded-[var(--ros-radius-control)] border px-2 py-2 text-center shadow-[var(--ros-shadow-card)] ${
                           t.isActive
-                            ? "border-[#CBEAD9] bg-[var(--ros-success-bg)] text-[var(--ros-success)]"
+                            ? "border-[var(--ros-success-border)] bg-[var(--ros-success-bg)] text-[var(--ros-success)]"
                             : "border-[var(--ros-border)] bg-[var(--ros-surface)] text-[var(--ros-text-muted)]"
                         }`}
                       >
@@ -701,9 +698,9 @@ export default function SallePage() {
                     return (
                       <label
                         key={t.id}
-                        className={`inline-flex min-h-[40px] cursor-pointer items-center gap-2 rounded-[11px] border px-3 text-xs font-medium ${
+                        className={`inline-flex min-h-[40px] cursor-pointer items-center gap-2 rounded-[var(--ros-radius-control)] border px-3 text-xs font-medium ${
                           checked
-                            ? "border-[#DCD1FF] bg-[var(--ros-neutral-badge-bg)] text-[var(--ros-neutral-badge-text)]"
+                            ? "border-[var(--ros-neutral-active-border)] bg-[var(--ros-neutral-badge-bg)] text-[var(--ros-neutral-badge-text)]"
                             : "border-[var(--ros-border)] bg-[var(--ros-surface)] text-[var(--ros-ink)]"
                         }`}
                       >
@@ -735,7 +732,7 @@ export default function SallePage() {
                 data.combinations.map((c) => (
                   <div
                     key={c.id}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-[11px] border border-[var(--ros-border)] bg-[var(--ros-bg)] px-3 py-2.5 text-sm"
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--ros-radius-control)] border border-[var(--ros-border)] bg-[var(--ros-bg)] px-3 py-2.5 text-sm"
                   >
                     <div>
                       <strong className="text-[var(--ros-ink)]">{c.name}</strong>{" "}
@@ -762,23 +759,18 @@ export default function SallePage() {
                 onSubmit={handleCreateBlock}
                 className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5 lg:items-end"
               >
-                <div className="flex flex-col gap-1.5">
-                  <label htmlFor="block-table" className="text-sm font-medium text-[var(--ros-ink)]">
-                    Table
-                  </label>
-                  <select
-                    id="block-table"
-                    value={blockTableId}
-                    onChange={(e) => setBlockTableId(e.target.value)}
-                    className="min-h-[42px] w-full max-w-full rounded-[11px] border border-[var(--ros-border)] bg-[var(--ros-surface)] px-3 text-sm text-[var(--ros-ink)]"
-                  >
-                    {data.tables.map((t) => (
-                      <option key={t.id} value={t.id}>
-                        {t.label} ({t.zoneName})
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                <FieldSelect
+                  id="block-table"
+                  label="Table"
+                  value={blockTableId}
+                  onChange={(e) => setBlockTableId(e.target.value)}
+                >
+                  {data.tables.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.label} ({t.zoneName})
+                    </option>
+                  ))}
+                </FieldSelect>
 
                 <FieldInput
                   id="block-date"
@@ -832,7 +824,7 @@ export default function SallePage() {
                 data.occupancyBlocks.map((b) => (
                   <div
                     key={b.id}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-[11px] border border-[var(--ros-border)] bg-[var(--ros-bg)] px-3 py-2.5 text-sm"
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--ros-radius-control)] border border-[var(--ros-border)] bg-[var(--ros-bg)] px-3 py-2.5 text-sm"
                   >
                     <div>
                       <strong className="text-[var(--ros-ink)]">{b.tableLabel}</strong> ·{" "}

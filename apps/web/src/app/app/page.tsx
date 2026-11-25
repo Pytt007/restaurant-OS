@@ -2,7 +2,16 @@
 
 import { AppShellL02 } from "@/components/AppShellL02";
 import type { MeResponseData } from "@ros/contracts";
-import { ActionButton, AlertBanner, Card, FieldInput, NeutralBadge, StatusBadge } from "@ros/ui";
+import {
+  ActionButton,
+  AlertBanner,
+  Card,
+  FieldInput,
+  FieldSelect,
+  getActionButtonClassName,
+  NeutralBadge,
+  StatusBadge,
+} from "@ros/ui";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
@@ -195,34 +204,27 @@ export default function AppWorkspacePage() {
                 </p>
                 <Link
                   href="/app/onboarding"
-                  className="inline-flex min-h-[40px] items-center justify-center rounded-[11px] bg-[var(--ros-brand-primary)] px-4 text-sm font-medium text-white"
+                  className={getActionButtonClassName("primary")}
                 >
                   Créer une organisation et un restaurant
                 </Link>
               </div>
             ) : (
               <div className="mt-3 flex flex-col gap-4">
-                <div>
-                  <label
-                    htmlFor="active-restaurant-select"
-                    className="block text-xs font-medium text-[var(--ros-text-muted)]"
-                  >
-                    Sélectionner l&apos;établissement courant
-                  </label>
-                  <select
-                    id="active-restaurant-select"
-                    value={me.activeRestaurantId ?? ""}
-                    disabled={busy}
-                    onChange={(e) => handleSwitchRestaurant(e.target.value)}
-                    className="mt-1.5 min-h-[42px] w-full rounded-[11px] border border-[var(--ros-border)] bg-[var(--ros-surface)] px-3 text-sm text-[var(--ros-ink)]"
-                  >
-                    {me.restaurants.map((r) => (
-                      <option key={r.id} value={r.id}>
-                        {r.name} ({r.slug}) — {r.roleCode}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                <FieldSelect
+                  id="active-restaurant-select"
+                  label="Sélectionner l'établissement courant"
+                  labelSize="xs"
+                  value={me.activeRestaurantId ?? ""}
+                  disabled={busy}
+                  onChange={(e) => handleSwitchRestaurant(e.target.value)}
+                >
+                  {me.restaurants.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.name} ({r.slug}) — {r.roleCode}
+                    </option>
+                  ))}
+                </FieldSelect>
 
                 {activeRestaurant ? (
                   <form onSubmit={handleUpdateRestaurant} className="flex flex-col gap-3 border-t border-[var(--ros-border)] pt-3">
@@ -285,14 +287,14 @@ export default function AppWorkspacePage() {
                   Ajoutez l&apos;URI dans votre application TOTP puis saisissez un code à 6 chiffres
                   pour finaliser l&apos;activation.
                 </AlertBanner>
-                <div className="rounded-[11px] border border-[var(--ros-border)] bg-[var(--ros-bg)] p-3">
+                <div className="rounded-[var(--ros-radius-control)] border border-[var(--ros-border)] bg-[var(--ros-bg)] p-3">
                   <p className="text-xs font-medium text-[var(--ros-text-muted)]">URI TOTP</p>
                   <code className="mt-1 block break-all text-xs text-[var(--ros-ink)]">
                     {totpSetup.totpURI}
                   </code>
                 </div>
 
-                <div className="rounded-[11px] border border-[var(--ros-border)] bg-[var(--ros-bg)] p-3">
+                <div className="rounded-[var(--ros-radius-control)] border border-[var(--ros-border)] bg-[var(--ros-bg)] p-3">
                   <p className="text-xs font-medium text-[var(--ros-text-muted)]">
                     Codes de secours (usage unique — sauvegardez-les maintenant)
                   </p>

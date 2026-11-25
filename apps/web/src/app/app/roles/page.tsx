@@ -2,7 +2,15 @@
 
 import { AppShellL02 } from "@/components/AppShellL02";
 import type { MeResponseData, PermissionDefinition } from "@ros/contracts";
-import { ActionButton, AlertBanner, Card, FieldInput, NeutralBadge, StatusBadge } from "@ros/ui";
+import {
+  ActionButton,
+  AlertBanner,
+  Card,
+  DataTable,
+  FieldInput,
+  NeutralBadge,
+  StatusBadge,
+} from "@ros/ui";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 
@@ -200,9 +208,9 @@ export default function RolesPage() {
                       key={role.id}
                       type="button"
                       onClick={() => selectRole(role)}
-                      className={`flex w-full items-center justify-between rounded-[11px] border px-3 py-2.5 text-left text-sm transition-colors duration-150 ${
+                      className={`flex w-full items-center justify-between rounded-[var(--ros-radius-control)] border px-3 py-2.5 text-left text-sm transition-colors duration-150 ${
                         selected
-                          ? "border-[#DCD1FF] bg-[var(--ros-neutral-badge-bg)] text-[var(--ros-neutral-badge-text)]"
+                          ? "border-[var(--ros-neutral-active-border)] bg-[var(--ros-neutral-badge-bg)] text-[var(--ros-neutral-badge-text)]"
                           : "border-[var(--ros-border)] bg-[var(--ros-surface)] text-[var(--ros-ink)] hover:bg-[var(--ros-bg)]"
                       }`}
                     >
@@ -266,13 +274,10 @@ export default function RolesPage() {
                   </NeutralBadge>
                 </div>
 
-                <div
-                  role="region"
-                  tabIndex={0}
-                  aria-label="Matrice des permissions délégables"
-                  className="mt-4 overflow-x-auto"
+                <DataTable
+                  ariaLabel="Matrice des permissions délégables"
+                  minWidthClass="min-w-[440px]"
                 >
-                  <table className="w-full min-w-[440px] border-collapse text-left text-sm">
                     <thead>
                       <tr className="border-b border-[var(--ros-border)] text-xs font-medium text-[var(--ros-text-muted)]">
                         <th className="py-2 pr-3">Permission</th>
@@ -308,10 +313,9 @@ export default function RolesPage() {
                         );
                       })}
                     </tbody>
-                  </table>
-                </div>
+                </DataTable>
 
-                <div className="mt-5 rounded-[11px] border border-[#F4DFC1] bg-[var(--ros-pending-bg)] p-4">
+                <div className="mt-5 rounded-[var(--ros-radius-control)] border border-[var(--ros-pending-border)] bg-[var(--ros-pending-bg)] p-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <p className="text-sm font-semibold text-[var(--ros-pending)]">
                       Droits protégés non délégables (DEC-039 &amp; DEC-081)

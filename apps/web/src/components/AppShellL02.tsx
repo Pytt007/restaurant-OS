@@ -1,12 +1,12 @@
 "use client";
 
 import type { MeResponseData } from "@ros/contracts";
-import { ActionButton, NeutralBadge } from "@ros/ui";
+import { ActionButton, AppShell, NeutralBadge, type AppShellNavItem } from "@ros/ui";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 
-const NAV_ITEMS = [
+const NAV_ITEMS: readonly AppShellNavItem[] = [
   { href: "/app", label: "Contexte & Sécurité" },
   { href: "/app/horaires", label: "Horaires & services" },
   { href: "/app/salle", label: "Salle & tables" },
@@ -23,9 +23,8 @@ export interface AppShellL02Props {
 }
 
 /**
- * AppShell consolidé V0.4 (DESIGN_SYSTEM_FIGE_V0_4.md §3 & §4) :
- * - Sidebar fixe desktop (>= 1024px)
- * - Barre horizontale défilante sur tablette & mobile (< 1024px, 0 overflow à 360px)
+ * Adaptateur Next.js mince autour du composant générique `@ros/ui` `AppShell` (P1).
+ * Conserve exactement le rendu V0.4 et tous les imports existants.
  */
 export function AppShellL02({ me, children }: AppShellL02Props) {
   const pathname = usePathname();
@@ -53,44 +52,29 @@ export function AppShellL02({ me, children }: AppShellL02Props) {
   }
 
   return (
-    <div className="min-h-screen bg-[var(--ros-bg)] lg:grid lg:grid-cols-[248px_1fr]">
-      <aside className="border-b border-[var(--ros-border)] bg-[var(--ros-surface)] p-4 lg:flex lg:min-h-screen lg:flex-col lg:border-r lg:border-b-0">
-        <div className="flex items-center justify-between gap-2 lg:flex-col lg:items-start">
-          <div className="flex items-center gap-2">
-            <span className="inline-block h-2.5 w-2.5 rounded-full bg-[var(--ros-brand-primary)]" />
-            <span className="text-base font-semibold text-[var(--ros-ink)]">Restaurant OS</span>
-          </div>
-          {activeRestaurant ? (
-            <NeutralBadge>{activeRestaurant.currentPlanCode.toUpperCase()}</NeutralBadge>
-          ) : (
-            <NeutralBadge>Lot 2 (L02)</NeutralBadge>
-          )}
-        </div>
-
-        <nav
-          aria-label="Navigation principale"
-          className="mt-4 flex gap-2 overflow-x-auto pb-1 lg:flex-col lg:overflow-visible"
+    <AppShell
+      brandName="Restaurant OS"
+      brandBadge={
+        activeRestaurant ? (
+          <NeutralBadge>{activeRestaurant.currentPlanCode.toUpperCase()}</NeutralBadge>
+        ) : (
+          <NeutralBadge>Lot 2 (L02)</NeutralBadge>
+        )
+      }
+      navItems={NAV_ITEMS}
+      activeHref={pathname}
+      renderNavLink={(item, isActive, className) => (
+        <Link
+          key={item.href}
+          href={item.href}
+          aria-current={isActive ? "page" : undefined}
+          className={className}
         >
-          {NAV_ITEMS.map((item) => {
-            const isActive = pathname === item.href;
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                aria-current={isActive ? "page" : undefined}
-                className={`whitespace-nowrap rounded-[11px] px-3 py-2 text-sm font-medium transition-colors duration-150 ${
-                  isActive
-                    ? "bg-[var(--ros-neutral-badge-bg)] text-[var(--ros-neutral-badge-text)]"
-                    : "text-[var(--ros-text-muted)] hover:bg-[var(--ros-bg)] hover:text-[var(--ros-ink)]"
-                }`}
-              >
-                {item.label}
-              </Link>
-            );
-          })}
-        </nav>
-
-        <div className="mt-4 border-t border-[var(--ros-border)] pt-4 lg:mt-auto">
+          {item.label}
+        </Link>
+      )}
+      sidebarFooter={
+        <>
           {activeRestaurant ? (
             <p className="mb-2 truncate text-xs font-medium text-[var(--ros-ink)]">
               {activeRestaurant.name}
@@ -106,12 +90,10 @@ export function AppShellL02({ me, children }: AppShellL02Props) {
           >
             {loggingOut ? "Déconnexion..." : "Déconnexion"}
           </ActionButton>
-        </div>
-      </aside>
-
-      <main className="mx-auto flex w-full max-w-5xl min-w-0 flex-col gap-6 p-4 sm:p-6">
-        {children}
-      </main>
-    </div>
+        </>
+      }
+    >
+      {children}
+    </AppShell>
   );
 }

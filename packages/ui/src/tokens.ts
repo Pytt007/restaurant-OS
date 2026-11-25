@@ -5,6 +5,7 @@ export const ROS_TOKENS_V04 = {
     blue: "#0091FF",
     magenta: "#FF02F0",
     orange: "#FC6D2D",
+    onPrimary: "#FFFFFF",
   },
   surface: {
     bg: "#F8F9FD",
@@ -15,12 +16,27 @@ export const ROS_TOKENS_V04 = {
   },
   status: {
     success: "#14794B",
+    successBg: "#E7F7EF",
+    successBorder: "#CBEAD9",
     pending: "#965000",
+    pendingBg: "#FFF4E5",
+    pendingBorder: "#F4DFC1",
     danger: "#A9354C",
+    dangerBg: "#FDECEE",
+    dangerBorder: "#F5CED6",
+    onDanger: "#FFFFFF",
+  },
+  neutralBadge: {
+    bg: "#F1EDFF",
+    text: "#5E45BD",
+    border: "#EAE3FF",
+    activeBorder: "#DCD1FF",
   },
   radius: {
     card: "17px",
     control: "11px",
+    panel: "12px",
+    icon: "10px",
   },
   breakpointsPx: {
     mobileSmall: 360,
@@ -34,3 +50,4 @@ export const ROS_TOKENS_V04 = {
 } as const;
 
 export type BusinessStatusVariant = "success" | "pending" | "danger";
+export type ActionVariant = "primary" | "secondary" | "danger";

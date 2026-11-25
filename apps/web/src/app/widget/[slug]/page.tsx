@@ -1,7 +1,7 @@
 import { PublicBookingFlow } from "@/components/PublicBookingFlow";
 import { loadPublicRestaurantBySlug } from "@/lib/widget-cors";
 import { AVAILABILITY_POLICY_V42, isWidgetEnabledForPlan } from "@ros/domain";
-import { AlertBanner, Card, NeutralBadge } from "@ros/ui";
+import { AlertBanner, Card, getActionButtonClassName, NeutralBadge } from "@ros/ui";
 import Link from "next/link";
 
 export const dynamic = "force-dynamic";
@@ -58,7 +58,7 @@ export default async function PublicWidgetBookingPage({
               href={`/r/${ctx.slug}`}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex min-h-[40px] items-center justify-center rounded-[11px] bg-[var(--ros-brand-primary)] px-4 py-2 text-sm font-medium text-white transition-colors duration-150 hover:bg-[var(--ros-brand-primary-hover)]"
+              className={getActionButtonClassName("primary")}
             >
               Ouvrir la page de réservation →
             </Link>

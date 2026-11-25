@@ -2,7 +2,16 @@
 
 import { AppShellL02 } from "@/components/AppShellL02";
 import type { MeResponseData } from "@ros/contracts";
-import { ActionButton, AlertBanner, Card, FieldInput, NeutralBadge, StatusBadge } from "@ros/ui";
+import {
+  ActionButton,
+  AlertBanner,
+  Card,
+  DataTable,
+  FieldInput,
+  FieldSelect,
+  NeutralBadge,
+  StatusBadge,
+} from "@ros/ui";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 
@@ -323,18 +332,12 @@ export default function HorairesPage() {
           </div>
 
           <div className="w-full sm:w-64">
-            <label
-              htmlFor="restaurant-timezone"
-              className="mb-1.5 block text-sm font-medium text-[var(--ros-ink)]"
-            >
-              Fuseau horaire IANA
-            </label>
-            <select
+            <FieldSelect
               id="restaurant-timezone"
+              label="Fuseau horaire IANA"
               value={timezone}
               disabled={!canWrite}
               onChange={(e) => setTimezone(e.target.value)}
-              className="min-h-[42px] w-full max-w-full rounded-[11px] border border-[var(--ros-border)] bg-[var(--ros-surface)] px-3 text-sm text-[var(--ros-ink)]"
             >
               {COMMON_TIMEZONES.map((tz) => (
                 <option key={tz} value={tz}>
@@ -344,7 +347,7 @@ export default function HorairesPage() {
               {!COMMON_TIMEZONES.includes(timezone as (typeof COMMON_TIMEZONES)[number]) ? (
                 <option value={timezone}>{timezone}</option>
               ) : null}
-            </select>
+            </FieldSelect>
           </div>
         </div>
       </Card>
@@ -361,23 +364,18 @@ export default function HorairesPage() {
             onSubmit={handleAddServiceDraft}
             className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-6 lg:items-end"
           >
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor="svc-day" className="text-sm font-medium text-[var(--ros-ink)]">
-                Jour
-              </label>
-              <select
-                id="svc-day"
-                value={newWeekday}
-                onChange={(e) => setNewWeekday(Number(e.target.value))}
-                className="min-h-[42px] w-full max-w-full rounded-[11px] border border-[var(--ros-border)] bg-[var(--ros-surface)] px-3 text-sm text-[var(--ros-ink)]"
-              >
-                {WEEKDAY_LABELS.map((label, idx) => (
-                  <option key={label} value={idx}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <FieldSelect
+              id="svc-day"
+              label="Jour"
+              value={newWeekday}
+              onChange={(e) => setNewWeekday(Number(e.target.value))}
+            >
+              {WEEKDAY_LABELS.map((label, idx) => (
+                <option key={label} value={idx}>
+                  {label}
+                </option>
+              ))}
+            </FieldSelect>
 
             <FieldInput
               id="svc-name"
@@ -406,25 +404,20 @@ export default function HorairesPage() {
               onChange={(e) => setNewEnd(e.target.value)}
             />
 
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor="svc-duration" className="text-sm font-medium text-[var(--ros-ink)]">
-                Durée (min)
-              </label>
-              <select
-                id="svc-duration"
-                value={newDuration}
-                onChange={(e) =>
-                  setNewDuration(Number(e.target.value) as 60 | 90 | 120 | 150 | 180)
-                }
-                className="min-h-[42px] w-full max-w-full rounded-[11px] border border-[var(--ros-border)] bg-[var(--ros-surface)] px-3 text-sm text-[var(--ros-ink)]"
-              >
-                {ALLOWED_DURATIONS.map((d) => (
-                  <option key={d} value={d}>
-                    {d} min
-                  </option>
-                ))}
-              </select>
-            </div>
+            <FieldSelect
+              id="svc-duration"
+              label="Durée (min)"
+              value={newDuration}
+              onChange={(e) =>
+                setNewDuration(Number(e.target.value) as 60 | 90 | 120 | 150 | 180)
+              }
+            >
+              {ALLOWED_DURATIONS.map((d) => (
+                <option key={d} value={d}>
+                  {d} min
+                </option>
+              ))}
+            </FieldSelect>
 
             <ActionButton type="submit" variant="secondary">
               + Ajouter
@@ -432,13 +425,7 @@ export default function HorairesPage() {
           </form>
         ) : null}
 
-        <div
-          role="region"
-          tabIndex={0}
-          aria-label="Tableau des services hebdomadaires"
-          className="mt-4 overflow-x-auto"
-        >
-          <table className="w-full min-w-[580px] border-collapse text-left text-sm">
+        <DataTable ariaLabel="Tableau des services hebdomadaires" minWidthClass="min-w-[580px]">
             <thead>
               <tr className="border-b border-[var(--ros-border)] text-xs font-medium text-[var(--ros-text-muted)]">
                 <th className="py-2.5 pr-4">Jour</th>
@@ -513,8 +500,7 @@ export default function HorairesPage() {
                 })
               )}
             </tbody>
-          </table>
-        </div>
+        </DataTable>
       </Card>
 
       <Card>
@@ -536,20 +522,15 @@ export default function HorairesPage() {
               onChange={(e) => setExDate(e.target.value)}
             />
 
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor="ex-mode" className="text-sm font-medium text-[var(--ros-ink)]">
-                Type
-              </label>
-              <select
-                id="ex-mode"
-                value={exClosed ? "closed" : "override"}
-                onChange={(e) => setExClosed(e.target.value === "closed")}
-                className="min-h-[42px] w-full max-w-full rounded-[11px] border border-[var(--ros-border)] bg-[var(--ros-surface)] px-3 text-sm text-[var(--ros-ink)]"
-              >
-                <option value="closed">Fermeture exceptionnelle</option>
-                <option value="override">Horaires modifiés</option>
-              </select>
-            </div>
+            <FieldSelect
+              id="ex-mode"
+              label="Type"
+              value={exClosed ? "closed" : "override"}
+              onChange={(e) => setExClosed(e.target.value === "closed")}
+            >
+              <option value="closed">Fermeture exceptionnelle</option>
+              <option value="override">Horaires modifiés</option>
+            </FieldSelect>
 
             {!exClosed ? (
               <>
@@ -593,7 +574,7 @@ export default function HorairesPage() {
             exceptions.map((ex, idx) => (
               <div
                 key={`${ex.localDate}-${ex.serviceId ?? "all"}-${idx}`}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-[11px] border border-[var(--ros-border)] bg-[var(--ros-bg)] px-3 py-2.5 text-sm"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--ros-radius-control)] border border-[var(--ros-border)] bg-[var(--ros-bg)] px-3 py-2.5 text-sm"
               >
                 <div className="flex flex-wrap items-center gap-2">
                   <strong className="text-[var(--ros-ink)]">{ex.localDate}</strong>
@@ -682,7 +663,7 @@ export default function HorairesPage() {
                 {simSlots.map((slot) => (
                   <div
                     key={`${slot.serviceId}-${slot.startsAt}`}
-                    className="rounded-[11px] border border-[var(--ros-border)] bg-[var(--ros-surface)] p-2.5 text-xs"
+                    className="rounded-[var(--ros-radius-control)] border border-[var(--ros-border)] bg-[var(--ros-surface)] p-2.5 text-xs"
                   >
                     <p className="font-semibold text-[var(--ros-ink)]">
                       {new Date(slot.startsAt).toLocaleTimeString("fr-FR", {

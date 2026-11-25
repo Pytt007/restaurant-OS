@@ -1,7 +1,7 @@
 import { PublicBookingFlow } from "@/components/PublicBookingFlow";
 import { loadPublicRestaurantBySlug } from "@/lib/widget-cors";
 import { AVAILABILITY_POLICY_V42, isWidgetEnabledForPlan } from "@ros/domain";
-import { Card, NeutralBadge } from "@ros/ui";
+import { Card, getActionButtonClassName, NeutralBadge } from "@ros/ui";
 import Link from "next/link";
 
 export const dynamic = "force-dynamic";
@@ -33,10 +33,7 @@ export default async function PublicRestaurantBookingPage({
             Cette adresse de réservation publique ne correspond à aucun établissement actif.
           </p>
           <div className="mt-5">
-            <Link
-              href="/"
-              className="inline-flex min-h-[40px] items-center justify-center rounded-[11px] bg-[var(--ros-brand-primary)] px-4 py-2 text-sm font-medium text-white transition-colors duration-150 hover:bg-[var(--ros-brand-primary-hover)]"
-            >
+            <Link href="/" className={getActionButtonClassName("primary")}>
               Retour à Restaurant OS
             </Link>
           </div>
@@ -105,7 +102,7 @@ export default async function PublicRestaurantBookingPage({
           </div>
         </div>
 
-        <div className="rounded-[17px] border border-[var(--ros-border)] bg-[var(--ros-surface)] p-5 shadow-[var(--ros-shadow-card)]">
+        <Card className="p-5 sm:p-5">
           <p className="text-xs font-medium text-[var(--ros-text-muted)]">
             Politique de réservation de {ctx.name}
           </p>
@@ -133,7 +130,7 @@ export default async function PublicRestaurantBookingPage({
               <span className="font-medium">Aucun</span>
             </li>
           </ul>
-        </div>
+        </Card>
       </section>
 
       <PublicBookingFlow

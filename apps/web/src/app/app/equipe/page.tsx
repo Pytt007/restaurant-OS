@@ -2,7 +2,18 @@
 
 import { AppShellL02 } from "@/components/AppShellL02";
 import type { MeResponseData } from "@ros/contracts";
-import { ActionButton, AlertBanner, Card, FieldInput, NeutralBadge, StatusBadge } from "@ros/ui";
+import {
+  ActionButton,
+  AlertBanner,
+  Card,
+  DataTable,
+  FieldInput,
+  FieldSelect,
+  getActionButtonClassName,
+  NeutralBadge,
+  PageHeader,
+  StatusBadge,
+} from "@ros/ui";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
@@ -230,24 +241,15 @@ export default function EquipePage() {
 
   return (
     <AppShellL02 me={me}>
-      <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-semibold text-[var(--ros-ink)]">
-            Équipe &amp; invitations
-          </h1>
-          <p className="mt-1 text-sm text-[var(--ros-text-muted)]">
-            Gardez le contrôle de l&apos;accès au restaurant et de vos sièges.
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <Link
-            href="/app/roles"
-            className="inline-flex min-h-[40px] items-center rounded-[11px] border border-[var(--ros-border)] bg-[var(--ros-surface)] px-4 text-sm font-medium text-[var(--ros-ink)]"
-          >
+      <PageHeader
+        title="Équipe & invitations"
+        description="Gardez le contrôle de l'accès au restaurant et de vos sièges."
+        actions={
+          <Link href="/app/roles" className={getActionButtonClassName("secondary")}>
             Rôles &amp; permissions
           </Link>
-        </div>
-      </header>
+        }
+      />
 
       {feedback ? <AlertBanner variant={feedback.type}>{feedback.message}</AlertBanner> : null}
 
@@ -323,26 +325,18 @@ export default function EquipePage() {
                   onChange={(e) => setRecipient(e.target.value)}
                   placeholder="collaborateur@exemple.test"
                 />
-                <div className="flex flex-col gap-1.5">
-                  <label
-                    htmlFor="invite-role"
-                    className="text-sm font-medium text-[var(--ros-ink)]"
-                  >
-                    Rôle attribué
-                  </label>
-                  <select
-                    id="invite-role"
-                    value={selectedRoleId}
-                    onChange={(e) => setSelectedRoleId(e.target.value)}
-                    className="min-h-[42px] w-full max-w-full rounded-[11px] border border-[var(--ros-border)] bg-[var(--ros-surface)] px-3 text-sm text-[var(--ros-ink)]"
-                  >
-                    {roles.map((r) => (
-                      <option key={r.id} value={r.id}>
-                        {r.label} {r.isSystem ? "(Standard)" : "(Personnalisé)"}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                <FieldSelect
+                  id="invite-role"
+                  label="Rôle attribué"
+                  value={selectedRoleId}
+                  onChange={(e) => setSelectedRoleId(e.target.value)}
+                >
+                  {roles.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.label} {r.isSystem ? "(Standard)" : "(Personnalisé)"}
+                    </option>
+                  ))}
+                </FieldSelect>
                 <ActionButton
                   type="submit"
                   disabled={busy || !data.seats.canConsumeAdditionalSeat}
@@ -352,7 +346,7 @@ export default function EquipePage() {
               </form>
 
               {lastCreatedToken ? (
-                <div className="mt-4 rounded-[11px] border border-[var(--ros-border)] bg-[var(--ros-bg)] p-3">
+                <div className="mt-4 rounded-[var(--ros-radius-control)] border border-[var(--ros-border)] bg-[var(--ros-bg)] p-3">
                   <p className="text-xs font-medium text-[var(--ros-text-muted)]">
                     Jeton d&apos;acceptation (environnement local uniquement — non conservé en clair)
                   </p>
@@ -366,13 +360,10 @@ export default function EquipePage() {
 
           <Card>
             <h2 className="text-base font-semibold text-[var(--ros-ink)]">Collaborateurs</h2>
-            <div
-              role="region"
-              tabIndex={0}
-              aria-label="Tableau des collaborateurs, défilement horizontal possible sur petit écran"
-              className="mt-4 overflow-x-auto"
+            <DataTable
+              ariaLabel="Tableau des collaborateurs, défilement horizontal possible sur petit écran"
+              minWidthClass="min-w-[560px]"
             >
-              <table className="w-full min-w-[560px] border-collapse text-left text-sm">
                 <thead>
                   <tr className="border-b border-[var(--ros-border)] text-xs font-medium text-[var(--ros-text-muted)]">
                     <th className="py-2.5 pr-4">Utilisateur</th>
@@ -428,8 +419,7 @@ export default function EquipePage() {
                     </tr>
                   ))}
                 </tbody>
-              </table>
-            </div>
+            </DataTable>
           </Card>
 
           <Card>
@@ -437,13 +427,10 @@ export default function EquipePage() {
             {data.invitations.length === 0 ? (
               <p className="mt-3 text-sm text-[var(--ros-text-muted)]">Aucune invitation enregistrée.</p>
             ) : (
-              <div
-                role="region"
-                tabIndex={0}
-                aria-label="Tableau des invitations, défilement horizontal possible sur petit écran"
-                className="mt-4 overflow-x-auto"
+              <DataTable
+                ariaLabel="Tableau des invitations, défilement horizontal possible sur petit écran"
+                minWidthClass="min-w-[540px]"
               >
-                <table className="w-full min-w-[540px] border-collapse text-left text-sm">
                   <thead>
                     <tr className="border-b border-[var(--ros-border)] text-xs font-medium text-[var(--ros-text-muted)]">
                       <th className="py-2.5 pr-4">Destinataire</th>
@@ -493,8 +480,7 @@ export default function EquipePage() {
                       </tr>
                     ))}
                   </tbody>
-                </table>
-              </div>
+              </DataTable>
             )}
           </Card>
 

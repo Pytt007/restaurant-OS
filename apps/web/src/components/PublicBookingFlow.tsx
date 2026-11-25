@@ -1,6 +1,14 @@
 "use client";
 
-import { ActionButton, AlertBanner, Card, FieldInput, NeutralBadge, StatusBadge } from "@ros/ui";
+import {
+  ActionButton,
+  AlertBanner,
+  Card,
+  FieldInput,
+  FieldSelect,
+  NeutralBadge,
+  StatusBadge,
+} from "@ros/ui";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 
 export interface PublicRestaurantSummary {
@@ -400,7 +408,7 @@ export function PublicBookingFlow({
             </div>
           </div>
 
-          <div className="mt-6 rounded-[12px] border border-[var(--ros-border)] bg-[var(--ros-bg)] p-4">
+          <div className="mt-6 rounded-[var(--ros-radius-panel)] border border-[var(--ros-border)] bg-[var(--ros-bg)] p-4">
             <h3 className="text-sm font-semibold text-[var(--ros-ink)]">Récapitulatif</h3>
             <dl className="mt-3 divide-y divide-[var(--ros-border)] text-sm">
               <div className="flex items-center justify-between gap-3 py-2">
@@ -444,7 +452,7 @@ export function PublicBookingFlow({
           </div>
 
           {bookingResult.hasPrivateLink ? (
-            <div className="mt-5 rounded-[12px] border border-[var(--ros-border)] bg-[var(--ros-surface)] p-4">
+            <div className="mt-5 rounded-[var(--ros-radius-panel)] border border-[var(--ros-border)] bg-[var(--ros-surface)] p-4">
               <p className="text-xs font-semibold text-[var(--ros-ink)]">
                 Lien privé de gestion sécurisé (usage personnel)
               </p>
@@ -515,44 +523,35 @@ export function PublicBookingFlow({
               value={date}
               onChange={(e) => setDate(e.target.value)}
             />
-            <div className="flex flex-col gap-1.5">
-              <label
-                htmlFor="pub-party-size"
-                className="text-xs font-medium text-[var(--ros-ink)]"
-              >
-                Personnes
-              </label>
-              <select
-                id="pub-party-size"
-                value={partySize}
-                onChange={(e) => setPartySize(Number(e.target.value))}
-                className="min-h-[40px] w-full rounded-[11px] border border-[var(--ros-border)] bg-[var(--ros-surface)] px-3 py-2 text-sm text-[var(--ros-ink)]"
-              >
-                {Array.from({ length: 12 }, (_, idx) => idx + 1).map((n) => (
-                  <option key={n} value={n}>
-                    {n} personne{n > 1 ? "s" : ""}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor="pub-service" className="text-xs font-medium text-[var(--ros-ink)]">
-                Service
-              </label>
-              <select
-                id="pub-service"
-                value={selectedServiceName}
-                onChange={(e) => setSelectedServiceName(e.target.value)}
-                className="min-h-[40px] w-full rounded-[11px] border border-[var(--ros-border)] bg-[var(--ros-surface)] px-3 py-2 text-sm text-[var(--ros-ink)]"
-              >
-                <option value="all">Tous les services</option>
-                {serviceNames.map((name) => (
-                  <option key={name} value={name}>
-                    {name}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <FieldSelect
+              id="pub-party-size"
+              label="Personnes"
+              labelSize="xs"
+              className="min-h-[40px]"
+              value={partySize}
+              onChange={(e) => setPartySize(Number(e.target.value))}
+            >
+              {Array.from({ length: 12 }, (_, idx) => idx + 1).map((n) => (
+                <option key={n} value={n}>
+                  {n} personne{n > 1 ? "s" : ""}
+                </option>
+              ))}
+            </FieldSelect>
+            <FieldSelect
+              id="pub-service"
+              label="Service"
+              labelSize="xs"
+              className="min-h-[40px]"
+              value={selectedServiceName}
+              onChange={(e) => setSelectedServiceName(e.target.value)}
+            >
+              <option value="all">Tous les services</option>
+              {serviceNames.map((name) => (
+                <option key={name} value={name}>
+                  {name}
+                </option>
+              ))}
+            </FieldSelect>
           </div>
 
           {/* Étape 2 : Créneaux calculés par le serveur (L03) */}
@@ -606,10 +605,10 @@ export function PublicBookingFlow({
                       onClick={() => setSelectedSlot(slot)}
                       className={
                         isSelected
-                          ? "min-h-[40px] rounded-[11px] border border-[var(--ros-brand-primary)] bg-[var(--ros-brand-primary)] px-2 py-2 text-xs font-semibold text-white transition-colors duration-150"
+                          ? "min-h-[40px] rounded-[var(--ros-radius-control)] border border-[var(--ros-brand-primary)] bg-[var(--ros-brand-primary)] px-2 py-2 text-xs font-semibold text-[var(--ros-on-primary)] transition-colors duration-150"
                           : slot.available
-                            ? "min-h-[40px] cursor-pointer rounded-[11px] border border-[var(--ros-border)] bg-[var(--ros-surface)] px-2 py-2 text-xs font-medium text-[var(--ros-ink)] transition-colors duration-150 hover:border-[var(--ros-brand-primary)] hover:bg-[var(--ros-neutral-badge-bg)]"
-                            : "min-h-[40px] cursor-not-allowed rounded-[11px] border border-[var(--ros-border)] bg-[var(--ros-bg)] px-2 py-2 text-xs text-[var(--ros-text-muted)] line-through opacity-55"
+                            ? "min-h-[40px] cursor-pointer rounded-[var(--ros-radius-control)] border border-[var(--ros-border)] bg-[var(--ros-surface)] px-2 py-2 text-xs font-medium text-[var(--ros-ink)] transition-colors duration-150 hover:border-[var(--ros-brand-primary)] hover:bg-[var(--ros-neutral-badge-bg)]"
+                            : "min-h-[40px] cursor-not-allowed rounded-[var(--ros-radius-control)] border border-[var(--ros-border)] bg-[var(--ros-bg)] px-2 py-2 text-xs text-[var(--ros-text-muted)] line-through opacity-55"
                       }
                     >
                       {timeLabel}
@@ -661,7 +660,7 @@ export function PublicBookingFlow({
               />
             </div>
 
-            <p className="mt-3 rounded-[11px] border border-[var(--ros-border)] bg-[var(--ros-bg)] px-3.5 py-2.5 text-xs leading-relaxed text-[var(--ros-text-muted)]">
+            <p className="mt-3 rounded-[var(--ros-radius-control)] border border-[var(--ros-border)] bg-[var(--ros-bg)] px-3.5 py-2.5 text-xs leading-relaxed text-[var(--ros-text-muted)]">
               Vos données servent uniquement à la gestion de cette réservation. Aucun compte client
               n&apos;est requis et aucun acompte n&apos;est prélevé en ligne.
             </p>
@@ -705,23 +704,17 @@ export function PublicBookingFlow({
               onSubmit={handleRecoverySubmit}
               className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3 sm:items-end"
             >
-              <div className="flex flex-col gap-1.5">
-                <label
-                  htmlFor="rec-channel"
-                  className="text-xs font-medium text-[var(--ros-ink)]"
-                >
-                  Canal utilisé
-                </label>
-                <select
-                  id="rec-channel"
-                  value={recoveryChannel}
-                  onChange={(e) => setRecoveryChannel(e.target.value as "phone" | "email")}
-                  className="min-h-[40px] w-full rounded-[11px] border border-[var(--ros-border)] bg-[var(--ros-surface)] px-3 py-2 text-sm text-[var(--ros-ink)]"
-                >
-                  <option value="phone">Téléphone E.164</option>
-                  <option value="email">Adresse e-mail</option>
-                </select>
-              </div>
+              <FieldSelect
+                id="rec-channel"
+                label="Canal utilisé"
+                labelSize="xs"
+                className="min-h-[40px]"
+                value={recoveryChannel}
+                onChange={(e) => setRecoveryChannel(e.target.value as "phone" | "email")}
+              >
+                <option value="phone">Téléphone E.164</option>
+                <option value="email">Adresse e-mail</option>
+              </FieldSelect>
               <FieldInput
                 id="rec-value"
                 label={recoveryChannel === "phone" ? "Téléphone enregistré" : "E-mail enregistré"}

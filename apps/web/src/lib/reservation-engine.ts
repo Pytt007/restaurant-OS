@@ -1,6 +1,10 @@
 import "server-only";
 import { createHash, randomBytes } from "node:crypto";
 import { loadRestaurantAvailabilitySnapshot } from "@/lib/availability-db";
+import {
+  cancelPendingReservationRemindersInTx,
+  enqueueReservationLifecycleNonBlockingInTx,
+} from "@/lib/notification-engine";
 import { generateOpaqueToken, hashToken } from "@/lib/rbac";
 import { syncAndLoadRestaurantSubscriptionInTx } from "@/lib/subscription-engine";
 import type { PoolClient } from "@ros/db";
@@ -213,6 +217,15 @@ export async function cleanupExpiredPendingReservationsInTx(
           `release:expired:${row.id}`,
         ],
       );
+    }
+
+    // NOTIF-006 : stoppe immédiatement tout rappel planifié pour une réservation expirée (non-bloquant)
+    await client.query("SAVEPOINT sp_l10_expire_cancel");
+    try {
+      await cancelPendingReservationRemindersInTx(client, restaurantId, row.id, "reservation_expired");
+      await client.query("RELEASE SAVEPOINT sp_l10_expire_cancel");
+    } catch {
+      await client.query("ROLLBACK TO SAVEPOINT sp_l10_expire_cancel").catch(() => undefined);
     }
   }
 
@@ -830,6 +843,23 @@ export async function createReservationInTransaction(
 
   const summary = (await loadReservationSummaryInTx(client, params.restaurantId, reservationId))!;
 
+  // Enqueue outbox transactionnel non-bloquant + rappel unique (DEC-033, DEC-079, DEC-087, NOTIF-007)
+  await enqueueReservationLifecycleNonBlockingInTx(client, {
+    restaurantId: params.restaurantId,
+    restaurantName: restaurant.name,
+    timezone: restaurant.timezone,
+    reservationId,
+    publicReference,
+    reservationState: initialState,
+    source: params.source,
+    serviceStartUtc: serviceStart,
+    partySize: params.partySize,
+    expiresAtUtc: pendingExpiresAt,
+    customerEmail: customer.email,
+    eventType: initialState === "pending" ? "reservation_pending" : "reservation_confirmed",
+    nowUtc,
+  });
+
   // Stockage idempotence SANS le jeton brut (jamais de secret en clair en base)
   await client.query(
     `INSERT INTO idempotency_keys (
@@ -1073,7 +1103,39 @@ export async function transitionReservationInTransaction(
     ],
   );
 
-  return (await loadReservationSummaryInTx(client, params.restaurantId, current.id))!;
+  const updatedSummary = (await loadReservationSummaryInTx(client, params.restaurantId, current.id))!;
+
+  // Enqueue outbox transactionnel non-bloquant (annulation/refus stoppe tout rappel — NOTIF-006, NOTIF-007)
+  const mappedEventType =
+    params.targetState === "confirmed"
+      ? "reservation_confirmed"
+      : params.targetState === "rejected"
+        ? "reservation_rejected"
+        : params.targetState === "canceled"
+          ? "reservation_canceled"
+          : params.targetState === "expired"
+            ? "reservation_expired"
+            : null;
+  if (mappedEventType) {
+    await enqueueReservationLifecycleNonBlockingInTx(client, {
+      restaurantId: params.restaurantId,
+      restaurantName: restaurant.name,
+      timezone: restaurant.timezone,
+      reservationId: updatedSummary.id,
+      publicReference: updatedSummary.publicReference,
+      reservationState: updatedSummary.state,
+      source: updatedSummary.source,
+      serviceStartUtc: new Date(updatedSummary.startsAt),
+      partySize: updatedSummary.partySize,
+      expiresAtUtc: updatedSummary.expiresAt ? new Date(updatedSummary.expiresAt) : null,
+      customerEmail: updatedSummary.customer.email,
+      eventType: mappedEventType,
+      versionDiscriminator: `v${updatedSummary.version}`,
+      nowUtc,
+    });
+  }
+
+  return updatedSummary;
 }
 
 /**
@@ -1378,7 +1440,27 @@ export async function updateOrReassignReservationInTransaction(
     ],
   );
 
-  return (await loadReservationSummaryInTx(client, params.restaurantId, current.id))!;
+  const updatedSummary = (await loadReservationSummaryInTx(client, params.restaurantId, current.id))!;
+
+  // Enqueue outbox transactionnel non-bloquant lors d'une modification (DEC-079, NOTIF-007)
+  await enqueueReservationLifecycleNonBlockingInTx(client, {
+    restaurantId: params.restaurantId,
+    restaurantName: restaurant.name,
+    timezone: restaurant.timezone,
+    reservationId: updatedSummary.id,
+    publicReference: updatedSummary.publicReference,
+    reservationState: updatedSummary.state,
+    source: updatedSummary.source,
+    serviceStartUtc: new Date(updatedSummary.startsAt),
+    partySize: updatedSummary.partySize,
+    expiresAtUtc: updatedSummary.expiresAt ? new Date(updatedSummary.expiresAt) : null,
+    customerEmail: updatedSummary.customer.email,
+    eventType: "reservation_modified",
+    versionDiscriminator: `v${updatedSummary.version}`,
+    nowUtc,
+  });
+
+  return updatedSummary;
 }
 
 /**

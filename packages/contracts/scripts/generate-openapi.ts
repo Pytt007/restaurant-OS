@@ -3,15 +3,15 @@ import path from "node:path";
 import { API_ERROR_CODES } from "../src/api.ts";
 
 /**
- * Génère la spécification OpenAPI 3.1.0 de /api/v1 (Lots 0 à 9).
+ * Génère la spécification OpenAPI 3.1.0 de /api/v1 (Lots 0 à 10).
  */
 const openapiSpec = {
   openapi: "3.1.0",
   info: {
     title: "Restaurant OS API",
-    version: "1.9.0-l09",
+    version: "1.10.0-l10",
     description:
-      "Contrat REST versionné /api/v1 (Lots 0 à 9 : auth/2FA, tenants RLS, RBAC/invitations/transfert, services/horaires/zones/tables/disponibilités, moteur de réservation transactionnel, site public & widget Pro/Premium CORS/CSP, dashboard opérationnel, calendrier, gestion des réservations, plan de salle 2D, abonnements/cycles/grâce/quotas, commandes, simulateur local Jèko, webhooks HMAC signés, registre de facturation FNE, parcours commerciaux upgrade/downgrade et Super Administration Financière SaaS). Conforme à Restaurant OS V4.2 (DEC-001 à DEC-090).",
+      "Contrat REST versionné /api/v1 (Lots 0 à 10 : auth/2FA, tenants RLS, RBAC/invitations/transfert, services/horaires/zones/tables/disponibilités, moteur de réservation transactionnel, site public & widget Pro/Premium CORS/CSP, dashboard opérationnel, calendrier, gestion des réservations, plan de salle 2D, abonnements/cycles/grâce/quotas, commandes, simulateur local Jèko, webhooks HMAC signés, registre de facturation FNE, parcours commerciaux upgrade/downgrade, Super Administration Financière SaaS, outbox transactionnelle notifications, rappels uniques et simulateur e-mail local). Conforme à Restaurant OS V4.2 (DEC-001 à DEC-090).",
   },
   servers: [{ url: "/api/v1", description: "API v1 locale" }],
   paths: {
@@ -1234,6 +1234,80 @@ const openapiSpec = {
         },
       },
     },
+    "/restaurants/{restaurantId}/notifications": {
+      get: {
+        operationId: "listRestaurantNotifications",
+        summary: "Consulter l'outbox transactionnelle, les rappels uniques, les statistiques et les incidents d'envoi (L10)",
+        description:
+          "Permission `dashboard:read` obligatoire sous transaction FORCE RLS. N'expose jamais de secret ni de jeton privé brut.",
+        "x-required-permissions": ["dashboard:read"],
+        parameters: [
+          { name: "restaurantId", in: "path", required: true, schema: { type: "string", format: "uuid" } },
+          { name: "state", in: "query", required: false, schema: { type: "string" } },
+          { name: "eventType", in: "query", required: false, schema: { type: "string" } },
+          { name: "limit", in: "query", required: false, schema: { type: "integer", minimum: 1, maximum: 100, default: 50 } },
+        ],
+        responses: {
+          "200": {
+            description: "Vue complète outbox, rappels logiques uniques, canaux et incidents techniques",
+            content: { "application/json": { schema: { $ref: "#/components/schemas/NotificationsOverviewResponse" } } },
+          },
+          "400": { description: "Paramètres invalides", content: { "application/json": { schema: { $ref: "#/components/schemas/ApiErrorEnvelope" } } } },
+          "401": { description: "Authentification requise", content: { "application/json": { schema: { $ref: "#/components/schemas/ApiErrorEnvelope" } } } },
+          "403": { description: "Permission dashboard:read requise", content: { "application/json": { schema: { $ref: "#/components/schemas/ApiErrorEnvelope" } } } },
+          "404": { description: "Restaurant introuvable ou hors tenant", content: { "application/json": { schema: { $ref: "#/components/schemas/ApiErrorEnvelope" } } } },
+        },
+      },
+    },
+    "/restaurants/{restaurantId}/notifications/process": {
+      post: {
+        operationId: "processRestaurantNotificationOutbox",
+        summary: "Exécuter un lot du worker local simulateur (leasing atomique FOR UPDATE SKIP LOCKED + réconciliation uncertain — L10)",
+        description:
+          "Permission `schedule:write` ou propriétaire requise. Strictement confiné aux environnements APP_ENV=local|test (fail-closed 503 sinon). Aucun envoi réel Brevo/SMS/WhatsApp.",
+        "x-required-permissions": ["schedule:write"],
+        parameters: [
+          { name: "restaurantId", in: "path", required: true, schema: { type: "string", format: "uuid" } },
+        ],
+        responses: {
+          "200": {
+            description: "Résultat du traitement du lot et des rapprochements fournisseur",
+            content: { "application/json": { schema: { $ref: "#/components/schemas/ProcessNotificationsResponse" } } },
+          },
+          "400": { description: "Corps invalide", content: { "application/json": { schema: { $ref: "#/components/schemas/ApiErrorEnvelope" } } } },
+          "401": { description: "Authentification requise", content: { "application/json": { schema: { $ref: "#/components/schemas/ApiErrorEnvelope" } } } },
+          "403": { description: "Permission schedule:write ou propriétaire requise", content: { "application/json": { schema: { $ref: "#/components/schemas/ApiErrorEnvelope" } } } },
+          "404": { description: "Restaurant introuvable", content: { "application/json": { schema: { $ref: "#/components/schemas/ApiErrorEnvelope" } } } },
+          "503": { description: "Simulateur bloqué hors APP_ENV=local|test (fail-closed)", content: { "application/json": { schema: { $ref: "#/components/schemas/ApiErrorEnvelope" } } } },
+        },
+      },
+    },
+    "/restaurants/{restaurantId}/notifications/reminders/{reservationId}/schedule": {
+      post: {
+        operationId: "scheduleUniqueReservationReminder",
+        summary: "Planifier de manière idempotente l'unique rappel logique d'une réservation (T-24h sinon T-2h sinon aucun — L10, NOTIF-001..003, DEC-033, DEC-087)",
+        "x-required-permissions": ["schedule:write"],
+        parameters: [
+          { name: "restaurantId", in: "path", required: true, schema: { type: "string", format: "uuid" } },
+          { name: "reservationId", in: "path", required: true, schema: { type: "string", format: "uuid" } },
+        ],
+        responses: {
+          "200": {
+            description: "Rejeu idempotent ou réservation non éligible (<2h, annulée, import sans opt-in)",
+            content: { "application/json": { schema: { $ref: "#/components/schemas/ScheduleReminderResponse" } } },
+          },
+          "201": {
+            description: "Intention de rappel unique et tâche outbox associées créées",
+            content: { "application/json": { schema: { $ref: "#/components/schemas/ScheduleReminderResponse" } } },
+          },
+          "400": { description: "Paramètres invalides", content: { "application/json": { schema: { $ref: "#/components/schemas/ApiErrorEnvelope" } } } },
+          "401": { description: "Authentification requise", content: { "application/json": { schema: { $ref: "#/components/schemas/ApiErrorEnvelope" } } } },
+          "403": { description: "Permission insuffisante", content: { "application/json": { schema: { $ref: "#/components/schemas/ApiErrorEnvelope" } } } },
+          "404": { description: "Réservation ou restaurant introuvable", content: { "application/json": { schema: { $ref: "#/components/schemas/ApiErrorEnvelope" } } } },
+          "422": { description: "Canal WhatsApp désactivé par défaut (DEC-071)", content: { "application/json": { schema: { $ref: "#/components/schemas/ApiErrorEnvelope" } } } },
+        },
+      },
+    },
   },
   components: {
     schemas: {
@@ -2031,6 +2105,112 @@ const openapiSpec = {
               resolutions: { type: "array", items: { $ref: "#/components/schemas/FinancialResolutionItem" } },
               restaurants: { type: "array", items: { type: "object", additionalProperties: true } },
               securityNotice: { type: "string" },
+            },
+          },
+          meta: { $ref: "#/components/schemas/ApiMeta" },
+        },
+      },
+      NotificationOutboxItem: {
+        type: "object",
+        required: ["id", "eventKey", "eventType", "entityType", "entityId", "channel", "dueAt", "state", "attempts", "maxAttempts", "payloadRedacted", "attemptHistory"],
+        properties: {
+          id: { type: "string", format: "uuid" },
+          eventKey: { type: "string" },
+          eventType: { type: "string" },
+          entityType: { type: "string" },
+          entityId: { type: "string", format: "uuid" },
+          channel: { type: "string", enum: ["email", "whatsapp"] },
+          recipientMasked: { type: ["string", "null"] },
+          dueAt: { type: "string", format: "date-time" },
+          stopAfterAt: { type: ["string", "null"], format: "date-time" },
+          state: { type: "string", enum: ["pending", "leased", "delivered", "retry_scheduled", "uncertain_reconcile", "failed_exhausted", "canceled", "dead_letter"] },
+          attempts: { type: "integer", minimum: 0, maximum: 3 },
+          maxAttempts: { type: "integer", minimum: 1, maximum: 3 },
+          providerRef: { type: ["string", "null"] },
+          lastErrorCode: { type: ["string", "null"] },
+          reconciliationChecks: { type: "integer", minimum: 0 },
+          payloadRedacted: { type: "object", additionalProperties: true },
+          attemptHistory: { type: "array", items: { type: "object", additionalProperties: true } },
+        },
+      },
+      ReminderIntentItem: {
+        type: "object",
+        required: ["id", "reservationId", "reservationReference", "reminderKind", "dueAt", "serviceStart", "state", "providerChannel", "logicalKey", "attempts", "maxAttempts"],
+        properties: {
+          id: { type: "string", format: "uuid" },
+          reservationId: { type: "string", format: "uuid" },
+          reservationReference: { type: "string" },
+          reservationState: { type: "string" },
+          customerName: { type: "string" },
+          outboxId: { type: ["string", "null"], format: "uuid" },
+          reminderKind: { type: "string", enum: ["t_minus_24h", "t_minus_2h"] },
+          dueAt: { type: "string", format: "date-time" },
+          serviceStart: { type: "string", format: "date-time" },
+          state: { type: "string", enum: ["scheduled", "sent", "uncertain_reconcile", "failed_exhausted", "canceled", "skipped_past_service"] },
+          providerChannel: { type: "string", enum: ["email", "whatsapp"] },
+          logicalKey: { type: "string" },
+          attempts: { type: "integer", minimum: 0, maximum: 3 },
+          maxAttempts: { type: "integer", minimum: 1, maximum: 3 },
+        },
+      },
+      NotificationsOverviewResponse: {
+        type: "object",
+        required: ["data", "meta"],
+        properties: {
+          data: {
+            type: "object",
+            required: ["restaurantId", "restaurantName", "timezone", "channels", "stats", "reminders", "outbox", "incidents", "permissions", "simulatorAllowed"],
+            properties: {
+              restaurantId: { type: "string", format: "uuid" },
+              restaurantName: { type: "string" },
+              timezone: { type: "string" },
+              channels: { type: "object", additionalProperties: true },
+              stats: { type: "object", additionalProperties: true },
+              reminders: { type: "array", items: { $ref: "#/components/schemas/ReminderIntentItem" } },
+              outbox: { type: "array", items: { $ref: "#/components/schemas/NotificationOutboxItem" } },
+              incidents: { type: "array", items: { type: "object", additionalProperties: true } },
+              permissions: { type: "object", additionalProperties: true },
+              simulatorAllowed: { type: "boolean" },
+            },
+          },
+          meta: { $ref: "#/components/schemas/ApiMeta" },
+        },
+      },
+      ProcessNotificationsResponse: {
+        type: "object",
+        required: ["data", "meta"],
+        properties: {
+          data: {
+            type: "object",
+            required: ["workerLeaseOwner", "processedCount", "deliveredCount", "retryScheduledCount", "uncertainCount", "failedExhaustedCount", "canceledOrSkippedCount", "reconciledCount", "results"],
+            properties: {
+              workerLeaseOwner: { type: "string" },
+              processedCount: { type: "integer", minimum: 0 },
+              deliveredCount: { type: "integer", minimum: 0 },
+              retryScheduledCount: { type: "integer", minimum: 0 },
+              uncertainCount: { type: "integer", minimum: 0 },
+              failedExhaustedCount: { type: "integer", minimum: 0 },
+              canceledOrSkippedCount: { type: "integer", minimum: 0 },
+              reconciledCount: { type: "integer", minimum: 0 },
+              results: { type: "array", items: { type: "object", additionalProperties: true } },
+            },
+          },
+          meta: { $ref: "#/components/schemas/ApiMeta" },
+        },
+      },
+      ScheduleReminderResponse: {
+        type: "object",
+        required: ["data", "meta"],
+        properties: {
+          data: {
+            type: "object",
+            required: ["scheduled", "idempotentReplay", "reason", "reminder", "outboxId"],
+            properties: {
+              scheduled: { type: "boolean" },
+              idempotentReplay: { type: "boolean" },
+              reason: { type: "string" },
+              reminder: { anyOf: [{ $ref: "#/components/schemas/ReminderIntentItem" }, { type: "null" }] },
+              outboxId: { type: ["string", "null"], format: "uuid" },
             },
           },
           meta: { $ref: "#/components/schemas/ApiMeta" },

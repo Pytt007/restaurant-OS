@@ -1,4 +1,5 @@
 import "server-only";
+import { sanitizeRequestId } from "@/lib/security-headers";
 import type { ApiErrorCode } from "@ros/contracts";
 import { createLogger } from "@ros/observability";
 import { NextResponse } from "next/server";
@@ -6,13 +7,16 @@ import type { ZodError } from "zod";
 
 const logger = createLogger();
 
+export const MAX_JSON_BODY_BYTES = 256 * 1024; // 256 KiB
+
 export function getRequestId(request: Request): string {
-  return request.headers.get("x-request-id")?.trim() || crypto.randomUUID();
+  return sanitizeRequestId(request.headers.get("x-request-id"));
 }
 
 function baseHeaders(requestId: string): Record<string, string> {
   return {
-    "X-Request-ID": requestId,
+    "X-Request-ID": sanitizeRequestId(requestId),
+    "X-Content-Type-Options": "nosniff",
     "Cache-Control": "no-store, no-cache, must-revalidate",
     "Referrer-Policy": "no-referrer",
   };
@@ -65,9 +69,49 @@ export function apiValidationError(error: ZodError, requestId: string) {
 export async function parseJsonBody(
   request: Request,
   requestId: string,
+  options?: { maxBytes?: number },
 ): Promise<{ ok: true; body: unknown } | { ok: false; response: NextResponse }> {
+  const maxBytes = options?.maxBytes ?? MAX_JSON_BODY_BYTES;
+  const contentLengthHeader = request.headers.get("content-length");
+  if (contentLengthHeader) {
+    const declaredLength = Number(contentLengthHeader);
+    if (Number.isFinite(declaredLength) && declaredLength > maxBytes) {
+      return {
+        ok: false,
+        response: apiError(
+          413,
+          "INVALID_INPUT",
+          "La charge utile dépasse la taille maximale autorisée.",
+          requestId,
+        ),
+      };
+    }
+  }
+
+  let rawText: string;
   try {
-    const body = await request.json();
+    rawText = await request.text();
+  } catch {
+    return {
+      ok: false,
+      response: apiError(400, "INVALID_INPUT", "Corps JSON invalide.", requestId),
+    };
+  }
+
+  if (new TextEncoder().encode(rawText).byteLength > maxBytes) {
+    return {
+      ok: false,
+      response: apiError(
+        413,
+        "INVALID_INPUT",
+        "La charge utile dépasse la taille maximale autorisée.",
+        requestId,
+      ),
+    };
+  }
+
+  try {
+    const body = JSON.parse(rawText) as unknown;
     return { ok: true, body };
   } catch {
     return {

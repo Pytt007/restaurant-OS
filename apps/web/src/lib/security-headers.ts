@@ -25,11 +25,22 @@ export function buildWidgetCspHeader(frameAncestorsDirective: string): string {
   ].join("; ");
 }
 
+export const REQUEST_ID_SAFE_REGEX = /^[a-zA-Z0-9._:-]{1,128}$/;
+
+export function sanitizeRequestId(raw: string | null | undefined): string {
+  const trimmed = raw?.trim();
+  if (trimmed && REQUEST_ID_SAFE_REGEX.test(trimmed)) {
+    return trimmed;
+  }
+  return crypto.randomUUID();
+}
+
 export function buildSecurityHeaders(
   pathname: string,
   requestId: string,
   options?: { widgetFrameAncestors?: string; widgetBlocked?: boolean },
 ): Record<string, string> {
+  const safeRequestId = sanitizeRequestId(requestId);
   const isWidgetRoute = pathname.startsWith("/widget/");
   const isPrivateTokenRoute =
     pathname.startsWith("/r/") ||
@@ -38,11 +49,16 @@ export function buildSecurityHeaders(
     pathname.startsWith("/api/");
 
   const headers: Record<string, string> = {
-    "X-Request-ID": requestId,
+    "X-Request-ID": safeRequestId,
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": isPrivateTokenRoute ? "no-referrer" : "strict-origin-when-cross-origin",
     "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
   };
+
+  const appEnv = process.env.APP_ENV?.trim().toLowerCase();
+  if (appEnv === "production" || appEnv === "staging") {
+    headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains";
+  }
 
   if (isWidgetRoute) {
     const frameDirective =

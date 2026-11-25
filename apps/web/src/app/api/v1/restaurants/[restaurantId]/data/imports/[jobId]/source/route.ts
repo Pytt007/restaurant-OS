@@ -67,7 +67,9 @@ export async function PUT(
         mimeType = fileEntry.type || null;
         bytes = new Uint8Array(await fileEntry.arrayBuffer());
       } else if (contentType.includes("application/json")) {
-        const parsedJson = await parseJsonBody(request, requestId);
+        const parsedJson = await parseJsonBody(request, requestId, {
+          maxBytes: Math.ceil(PORTABILITY_LIMITS_V42.maxFileSizeBytes * 1.45),
+        });
         if (!parsedJson.ok) return parsedJson.response;
         const parsed = uploadImportSourceJsonBodySchema.safeParse(parsedJson.body);
         if (!parsed.success) {

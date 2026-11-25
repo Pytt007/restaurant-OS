@@ -28,10 +28,10 @@ import { JekoProductionBlockedError } from "@ros/providers";
 
 const MIGRATOR_URL =
   process.env.DATABASE_URL_TEST_MIGRATOR ??
-  "postgresql://ros_migrator:local_migrator_dev_only@localhost:5433/restaurant_os_test_l13";
+  "postgresql://ros_migrator:local_migrator_dev_only@localhost:5433/restaurant_os_test";
 const APP_URL =
   process.env.DATABASE_URL_TEST_APP ??
-  "postgresql://ros_app:local_app_dev_only@localhost:5433/restaurant_os_test_l13";
+  "postgresql://ros_app:local_app_dev_only@localhost:5433/restaurant_os_test";
 
 function extractCookies(response: Response): string {
   const anyHeaders = response.headers as unknown as { getSetCookie?: () => string[] };

@@ -19,11 +19,11 @@ const require = createRequire(import.meta.url);
 const { Pool } = require(path.resolve(process.cwd(), "packages/db/node_modules/pg"));
 
 const DOCKER_CONTAINER = process.env.ROS_PG_CONTAINER ?? "ros-postgres-local";
-const SOURCE_DB = "restaurant_os_test_l13";
-const RESTORE_DB = "restaurant_os_restore_check_l13";
 const MIGRATOR_URL =
   process.env.DATABASE_URL_TEST_MIGRATOR ??
-  `postgresql://ros_migrator:local_migrator_dev_only@localhost:5433/${SOURCE_DB}`;
+  "postgresql://ros_migrator:local_migrator_dev_only@localhost:5433/restaurant_os_test";
+const SOURCE_DB = new URL(MIGRATOR_URL).pathname.replace(/^\//, "");
+const RESTORE_DB = "restaurant_os_restore_check_l13";
 const RESTORE_APP_URL = `postgresql://ros_app:local_app_dev_only@localhost:5433/${RESTORE_DB}`;
 const RESTORE_MIGRATOR_URL = `postgresql://ros_migrator:local_migrator_dev_only@localhost:5433/${RESTORE_DB}`;
 const SYSTEM_OWNER_ROLE_ID = "00000000-0000-4000-8000-000000000001";
@@ -49,8 +49,8 @@ function dockerExec(args) {
 }
 
 async function main() {
-  if (!MIGRATOR_URL.includes(SOURCE_DB)) {
-    throw new Error(`Sécurité isolation : la source doit être ${SOURCE_DB}.`);
+  if (!SOURCE_DB.startsWith("restaurant_os_test")) {
+    throw new Error(`Sécurité isolation : la source doit être une base restaurant_os_test* (reçu: ${SOURCE_DB}).`);
   }
 
   const runId = randomUUID().slice(0, 8);

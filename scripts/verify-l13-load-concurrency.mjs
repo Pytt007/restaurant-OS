@@ -21,10 +21,11 @@ const PORT = 3113;
 const BASE_URL = `http://127.0.0.1:${PORT}`;
 const MIGRATOR_URL =
   process.env.DATABASE_URL_TEST_MIGRATOR ??
-  "postgresql://ros_migrator:local_migrator_dev_only@localhost:5433/restaurant_os_test_l13";
+  "postgresql://ros_migrator:local_migrator_dev_only@localhost:5433/restaurant_os_test";
 const APP_URL =
   process.env.DATABASE_URL_TEST_APP ??
-  "postgresql://ros_app:local_app_dev_only@localhost:5433/restaurant_os_test_l13";
+  "postgresql://ros_app:local_app_dev_only@localhost:5433/restaurant_os_test";
+const TARGET_DB = new URL(MIGRATOR_URL).pathname.replace(/^\//, "");
 const SIM_WEBHOOK_SECRET = "local-jeko-simulator-hmac-secret-dev-only";
 const P95_TARGET_MS = 2000;
 
@@ -101,8 +102,8 @@ async function api(pathname, { method = "GET", cookie = "", headers: extra = {},
 }
 
 async function main() {
-  if (!MIGRATOR_URL.includes("restaurant_os_test_l13") || !APP_URL.includes("restaurant_os_test_l13")) {
-    throw new Error("Sécurité isolation : ce harnais L13 doit cibler exclusivement restaurant_os_test_l13.");
+  if (!MIGRATOR_URL.includes("restaurant_os_test") || !APP_URL.includes("restaurant_os_test")) {
+    throw new Error("Sécurité isolation : ce harnais L13 doit cibler exclusivement une base restaurant_os_test*.");
   }
 
   const webDir = path.resolve(process.cwd(), "apps/web");
@@ -141,7 +142,7 @@ async function main() {
 
   try {
     await waitForHealth();
-    console.log(`[L13] Serveur Next.js prêt sur ${BASE_URL} (DB: restaurant_os_test_l13)`);
+    console.log(`[L13] Serveur Next.js prêt sur ${BASE_URL} (DB: ${TARGET_DB})`);
 
     // --- Préparation du propriétaire + organisation ---
     const su = await api("/api/auth/sign-up/email", {
@@ -606,7 +607,7 @@ async function main() {
     const summary = {
       status: "PASS",
       port: PORT,
-      database: "restaurant_os_test_l13",
+      database: TARGET_DB,
       scenarios: {
         availability100: { ...availStats, http200: avail200, http5xx: avail5xx, targetP95Ms: P95_TARGET_MS },
         reservations30SingleTable: {

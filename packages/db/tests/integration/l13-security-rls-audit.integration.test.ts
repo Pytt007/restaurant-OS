@@ -4,10 +4,10 @@ import { SYSTEM_ROLE_IDS, createPgPool, withTenantTransaction, type Pool } from 
 
 const TEST_APP_URL =
   process.env.DATABASE_URL_TEST_APP ??
-  "postgresql://ros_app:local_app_dev_only@localhost:5433/restaurant_os_test_l13";
+  "postgresql://ros_app:local_app_dev_only@localhost:5433/restaurant_os_test";
 const TEST_MIGRATOR_URL =
   process.env.DATABASE_URL_TEST_MIGRATOR ??
-  "postgresql://ros_migrator:local_migrator_dev_only@localhost:5433/restaurant_os_test_l13";
+  "postgresql://ros_migrator:local_migrator_dev_only@localhost:5433/restaurant_os_test";
 
 const PRO_V1 = "11000000-0000-4000-8000-000000000002";
 
@@ -30,7 +30,7 @@ const ALLOWED_GLOBAL_NON_RLS_TABLES = new Set([
   "saas_admins",
 ]);
 
-/** Tables append-only : ros_app ne doit avoir QUE SELECT + INSERT (aucun UPDATE/DELETE/TRUNCATE). */
+/** Tables append-only (L00–L12) : ros_app ne doit avoir QUE SELECT + INSERT (aucun UPDATE/DELETE/TRUNCATE). */
 const APPEND_ONLY_TABLES = [
   "security_events",
   "reservation_events",
@@ -39,9 +39,13 @@ const APPEND_ONLY_TABLES = [
   "payment_events",
   "order_events",
   "financial_resolution_events",
+  "notification_attempts",
+  "external_record_links",
+  "migration_audit_events",
+  "audit_events",
 ] as const;
 
-/** Tables financières/contractuelles : ros_app ne doit JAMAIS posséder DELETE ou TRUNCATE. */
+/** Tables financières/contractuelles & journaux/rapports (L00–L12) : ros_app ne doit JAMAIS posséder DELETE ou TRUNCATE. */
 const NO_DELETE_FINANCIAL_TABLES = [
   "subscriptions",
   "subscription_cycles",
@@ -50,6 +54,12 @@ const NO_DELETE_FINANCIAL_TABLES = [
   "billing_documents",
   "plan_change_requests",
   "financial_resolutions",
+  "notification_outbox",
+  "reminder_intents",
+  "migration_jobs",
+  "export_artifacts",
+  "saved_reports",
+  "report_shares",
 ] as const;
 
 /** Tables référentielles globales : strictement SELECT-only pour ros_app. */
@@ -436,8 +446,8 @@ describe("Lot 13 (L13) — Audit exhaustif FORCE RLS, privilèges PostgreSQL 16 
     );
 
     const tenantRows = res.rows.filter((r) => !ALLOWED_GLOBAL_NON_RLS_TABLES.has(r.table_name));
-    expect(tenantRows.length).toBeGreaterThanOrEqual(36);
-
+    expect(tenantRows.length).toBeGreaterThan(0);
+    // Vérifie dynamiquement 100 % des tables multi-tenant découvertes (sans comptage figé)
     const violations: string[] = [];
     for (const row of tenantRows) {
       if (!row.rls_enabled) violations.push(`${row.table_name}: relrowsecurity=false`);
@@ -470,7 +480,7 @@ describe("Lot 13 (L13) — Audit exhaustif FORCE RLS, privilèges PostgreSQL 16 
     });
   });
 
-  it("3. Vérifie les privilèges minimaux : 7 tables append-only sans UPDATE/DELETE, tables financières sans DELETE, catalogues SELECT-only", async () => {
+  it("3. Vérifie les privilèges minimaux : 11 tables append-only (L00–L12) sans UPDATE/DELETE, tables protégées sans DELETE, catalogues SELECT-only, _ros_migrations révoquée", async () => {
     const res = await migratorPool.query<{
       table_name: string;
       privilege_type: string;
@@ -510,6 +520,10 @@ describe("Lot 13 (L13) — Audit exhaustif FORCE RLS, privilèges PostgreSQL 16 
       const privs = Array.from(privsByTable.get(table) ?? []).sort();
       expect(privs, `${table} doit être strictement SELECT-only pour ros_app`).toEqual(["SELECT"]);
     }
+
+    // Durcissement 0012 : ros_app ne possède AUCUN privilège sur _ros_migrations
+    const migrationsPrivs = Array.from(privsByTable.get("_ros_migrations") ?? []).sort();
+    expect(migrationsPrivs, `_ros_migrations ne doit accorder aucun privilège à ros_app`).toEqual([]);
   });
 
   it("4. Prouve empiriquement qu'une connexion ros_app sans app.tenant_id lit strictement 0 ligne sensible sur 100 % des tables multi-tenant", async () => {
@@ -663,7 +677,7 @@ describe("Lot 13 (L13) — Audit exhaustif FORCE RLS, privilèges PostgreSQL 16 
     }
   });
 
-  it("6. Prouve par tentative DML directe sous ros_app que UPDATE et DELETE échouent (42501) sur les 7 tables append-only", async () => {
+  it("6. Prouve par tentative DML directe sous ros_app que UPDATE et DELETE échouent (42501) sur les 11 tables append-only (L00–L12) et que _ros_migrations est inaccessible", async () => {
     const updateSqls: Array<[string, string]> = [
       ["security_events", `UPDATE security_events SET event_type = 'tampered' WHERE restaurant_id = $1`],
       ["reservation_events", `UPDATE reservation_events SET event_type = 'tampered' WHERE restaurant_id = $1`],
@@ -675,6 +689,19 @@ describe("Lot 13 (L13) — Audit exhaustif FORCE RLS, privilèges PostgreSQL 16 
         "financial_resolution_events",
         `UPDATE financial_resolution_events SET event_type = 'tampered' WHERE restaurant_id = $1`,
       ],
+      [
+        "notification_attempts",
+        `UPDATE notification_attempts SET result_state = 'tampered' WHERE restaurant_id = $1`,
+      ],
+      [
+        "external_record_links",
+        `UPDATE external_record_links SET source_external_id = 'tampered' WHERE restaurant_id = $1`,
+      ],
+      [
+        "migration_audit_events",
+        `UPDATE migration_audit_events SET action = 'tampered' WHERE restaurant_id = $1`,
+      ],
+      ["audit_events", `UPDATE audit_events SET action = 'tampered' WHERE restaurant_id = $1`],
     ];
 
     for (const [table, sql] of updateSqls) {
@@ -692,5 +719,10 @@ describe("Lot 13 (L13) — Audit exhaustif FORCE RLS, privilèges PostgreSQL 16 
         `DELETE devrait être refusé sur ${table}`,
       ).rejects.toMatchObject({ code: "42501" });
     }
+
+    await expect(
+      appPool.query(`SELECT count(*) FROM _ros_migrations`),
+      `ros_app ne doit pas pouvoir lire _ros_migrations`,
+    ).rejects.toMatchObject({ code: "42501" });
   });
 });

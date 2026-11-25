@@ -2,12 +2,12 @@
 
 - **Lot** : `L14` — Conformité ivoirienne, prérequis externes et préparation production
 - **Référentiels sources** : `10_Backlog_pour_agents.md §2 (L14)`, `11_Conformite_couts_risques.md`, `14_GO_NO_GO.md (§A–F)`, `06_Matrice_RBAC_et_securite.md (§5–§8)`, `08_Paiement_notifications_et_taches.md (§1–§3, §8–§9)`, `17_Portabilite_et_migration.md`, `DEC-010`, `DEC-060`, `DEC-061`, `DEC-071`, `DEC-074`, `DEC-075`, `DEC-076`, `DEC-077`, `DEC-078`, `DEC-081..090`
-- **Base technique auditée** : commit `b28e78d` (Lots `L00`–`L09` intégrés ; Lots `L10`–`L12` en développement parallèle ; `L13` et portabilité `M0`–`M5` non encore exécutés)
+- **Base technique auditée** : branche `main` intégrant l'ensemble des Lots **L00 à L14** en local (`12` migrations SQL `0001`–`0012`, `58` tables, `48/48` tables multi-tenant `FORCE RLS`, `11/11` tables append-only, OpenAPI 3.1 `1.12.0-l12`, L10 notifications/outbox/simulateur e-mail local, L11 portabilité `MIG-001..030`, L12 CRM/rapports/audit/super-admin, L13 charge `p95=1045.6 ms` et restore local `2.75 s`)
 - **Date d'audit documentaire et technique local** : 25 novembre 2026
 
 > [!CAUTION]
 > **RÈGLE ABSOLUE DE VERDICT (NO-GO COMMERCIALISATION)**
-> Aucun fournisseur externe (Jèko, Brevo, WhatsApp, FNE DGI, Neon, Cloudflare Workers/R2) n'est activé ni contractualisé. Aucun déploiement n'a été effectué. Toute exigence juridique, fiscale, contractuelle, tarifaire ou capacitaire dépendant d'un tiers externe est classée **`BLOCKED_EXTERNAL_PROOF_REQUIRED`**. Le statut local technique `TECHNICAL_LOCAL_READY` (contrôles automatisés sur `b28e78d`) **ne constitue en aucun cas** un feu vert de commercialisation ni une certification juridique ou fiscale.
+> Aucun fournisseur externe (Jèko, Brevo, WhatsApp, FNE DGI, Neon, Cloudflare Workers/R2) n'est activé ni contractualisé. Aucun déploiement n'a été effectué. Toute exigence juridique, fiscale, contractuelle, tarifaire ou capacitaire dépendant d'un tiers externe est classée **`BLOCKED_EXTERNAL_PROOF_REQUIRED`**. Le statut local technique `TECHNICAL_LOCAL_READY` (contrôles automatisés sur `L00`–`L14` intégrés en local) **ne constitue en aucun cas** un feu vert de staging, de production ni de commercialisation, ni une certification juridique ou fiscale.
 
 ---
 
@@ -20,8 +20,8 @@
 | `EXT-03` | Protection des données personnelles CI — Loi n° 2013-450 (ARTCI), qualification, transferts hors CI, durées de conservation | `DEC-074`, `DEC-077`, `06_Matrice §6` | `BLOCKED_EXTERNAL_PROOF_REQUIRED` | **NO-GO immédiat** |
 | `EXT-04` | Approbation formelle des tarifs commerciaux, devise, fiscalité, CGU/CGV et lancement simultané des 3 formules | `DEC-010`, `DEC-075`, `DEC-076` | `BLOCKED_EXTERNAL_PROOF_REQUIRED` | **NO-GO immédiat** |
 | `EXT-05` | Fournisseurs techniques (Brevo SPF/DKIM/DMARC, WhatsApp, Neon, Cloudflare Workers/Hyperdrive/R2), quotas contractuels et budget réel | `DEC-061`, `DEC-071`, `ADR-013`, `ADR-014` | `BLOCKED_EXTERNAL_PROOF_REQUIRED` | **NO-GO immédiat** |
-| `EXT-06` | Preuve RPO ≤ 24 h / RTO ≤ 4 h sur base cible, tests de charge L13 et organisation humaine du support / double contrôle admin (`>= 2` admins SaaS) | `DEC-067`, `DEC-078`, `14_GO_NO_GO §C` | `BLOCKED_EXTERNAL_PROOF_REQUIRED` | **NO-GO immédiat** |
-| `EXT-07` | Portabilité V4.2 (`M0`–`M5`) : implémentation, tests `MIG-001..030`, coûts cloud réels et validation juridique des transferts | `DEC-081..090`, `14_GO_NO_GO §F` | `BLOCKED_EXTERNAL_PROOF_REQUIRED` | **Requis avant lancement complet V4.2** |
+| `EXT-06` | Preuve RPO ≤ 24 h / RTO ≤ 4 h sur base cible Neon (exercice local L13 = `2.75 s` uniquement) et organisation humaine du support / double contrôle admin (`>= 2` admins SaaS réels) | `DEC-067`, `DEC-078`, `14_GO_NO_GO §C` | `BLOCKED_EXTERNAL_PROOF_REQUIRED` | **NO-GO immédiat** |
+| `EXT-07` | Portabilité V4.2 (implémentée et testée localement en L11 `MIG-001..030`) : validation Workers/R2 128 Mo, coûts cloud réels et validation juridique ARTCI des transferts | `DEC-081..090`, `14_GO_NO_GO §F` | `BLOCKED_EXTERNAL_PROOF_REQUIRED` | **Requis avant lancement complet V4.2** |
 
 ---
 
@@ -145,24 +145,24 @@ Variables manquantes bloquantes : mix réel Starter/Pro/Premium, taux de convers
 
 ---
 
-## 3. Matrice `14_GO_NO_GO.md` (§A à §F) — État Factuel au Commit `b28e78d`
+## 3. Matrice `14_GO_NO_GO.md` (§A à §F) — État Factuel Post-Intégration `L00`–`L14`
 
 ### §A — État documentaire et d'avancement d'ingénierie
 
-| Contrôle (`14_GO_NO_GO §A`) | État pré-dev (V4.2) | État factuel à `b28e78d` | Preuve / action restante |
+| Contrôle (`14_GO_NO_GO §A`) | État pré-dev (V4.2) | État factuel (`L00`–`L14` intégrés local) | Preuve / action restante |
 |---|---|---|---|
 | Vision et périmètre | Spécifiés | Confirmé en conception (`DEC-075`) | Validation formelle propriétaire sur exclusion acomptes clients |
-| Registre `DEC-001..090` | Documenté | **90/90 intacts** (vérifié par script L14) | Maintenir intégrité après fusion L10–L12 |
-| Matrice Starter/Pro/Premium | Spécifiée | Implémentée en DB & domaine (`L07`–`L09`) ; prix `NULL` | `BLOCKED_EXTERNAL_PROOF_REQUIRED` (`DEC-076`) |
+| Registre `DEC-001..090` | Documenté | **90/90 intacts** (vérifié par script L14) | Maintenu intact sur l'ensemble `L00`–`L14` |
+| Matrice Starter/Pro/Premium | Spécifiée | Implémentée en DB & domaine (`L07`–`L12`) ; prix `NULL` | `BLOCKED_EXTERNAL_PROOF_REQUIRED` (`DEC-076`) |
 | Architecture et ADR | Cible documentée | Spikes A/B/C & `ADR-012..014` passés en local (`workerd` + PG16) | À prouver sur cible Neon + Cloudflare Hyperdrive + Workers réel |
-| Dictionnaire de données | Logique documentée | 8 migrations SQL (`0001`–`0008`), 46 tables, 36 tables `FORCE RLS` | Migrations L10–L12 et M0–M5 restantes |
-| API | Contrats métiers | OpenAPI généré (`docs/openapi/openapi.v1.json`) pour L00–L09 | Mettre à jour après L10–L12 et M0–M5 |
-| Machines à états | Décrites | Réservations (L04), abonnements (L07), commandes (L08), plan changes (L09) testés localement | Notifications/outbox/rappels (L10) et jobs portabilité (M0–M5) restants |
-| RBAC, RLS, sécurité | Conception | `ros_app` `NOBYPASSRLS`, trigger anti-escalade `DEC-039`, tests 2 tenants L01–L09 | Audit sécurité indépendant L13 + tests L10–L12 |
-| UX / Design System V0.4 | 19 maquettes | 15/15 tokens V0.4 figés vérifiés ; écrans L02–L09 vérifiés Playwright local | Écrans L10–L12, M4 et tests utilisateurs finaux |
-| Paiements / notifications | Documentés | Simulateur local Jèko fail-closed (L08–L09) ; L10 outbox/emails en cours | `BLOCKED_EXTERNAL_PROOF_REQUIRED` (Jèko réel, Brevo, WhatsApp) |
-| Backlog agents | Loti | L00–L09 livrés ; L10, L12, L14 en cours | Fusion L10–L12, puis L13 (QA charge/restore), M0–M5, L15 |
-| Plan de tests | Critères définis | Suites unitaires, intégration PG/RLS, `workerd` et Playwright L00–L09 | Re-validation globale post-L10–L12 + L13 + `MIG-001..030` |
+| Dictionnaire de données | Logique documentée | **12 migrations SQL (`0001`–`0012`)**, **58 tables**, **48/48 tables `FORCE RLS`**, **11/11 append-only**, `_ros_migrations` révoquée | Rejeu migrations sur Neon staging |
+| API | Contrats métiers | OpenAPI 3.1 consolidé **`1.12.0-l12`** (`docs/openapi/openapi.v1.json`) couvrant L00–L12 | Gel contrat avant recette staging |
+| Machines à états | Décrites | Réservations (L04), abonnements (L07), commandes (L08), plan changes (L09), outbox/rappels (L10), portabilité (L11), rapports/audit (L12) testés localement | Recette fonctionnelle complète |
+| RBAC, RLS, sécurité | Conception | `ros_app` `NOBYPASSRLS`, trigger `DEC-039`, audit dynamique `48/48` FORCE RLS + `L13` HTTP/CORS/CSP/SQLi/DoS verts | Audit sécurité sur cible cloud + WAF Cloudflare |
+| UX / Design System V0.4 | 19 maquettes | 15/15 tokens V0.4 figés vérifiés ; écrans `L02`–`L12` vérifiés Playwright `360/390/768/1440 px` | Recette UX utilisateur final |
+| Paiements / notifications | Documentés | Simulateurs locaux Jèko (L08–L09) et e-mail (L10) confinés fail-closed (`503` hors `local`/`test`) ; 0 appel live | `BLOCKED_EXTERNAL_PROOF_REQUIRED` (Jèko réel, Brevo, WhatsApp) |
+| Backlog agents | Loti | `L00`–`L14` intégrés et vérifiés en local | Clôture `EXT-01..EXT-07` + validation staging avant `L15` |
+| Plan de tests | Critères définis | Suites unitaires, PG16 L00–L13, `NOTIF-001..007`, `MIG-001..030`, `REPORT-001..005`, `AUDIT-001..002`, `L13` charge & backup/restore verts en local | Rejeu sur cible staging Neon + Workers |
 | Avis juridique / fiscal | Non validé | **Non validé** | `BLOCKED_EXTERNAL_PROOF_REQUIRED` (ARTCI, FNE DGI, contrats) |
 | Budget et prix | Non finalisés | **Non finalisés** | `BLOCKED_EXTERNAL_PROOF_REQUIRED` (devis réels + approbation prix) |
 
@@ -221,10 +221,9 @@ Conformément à la gouvernance projet : aucun déploiement cloud, aucune ouvert
 ### §F — Gate supplémentaire V4.2 — Portabilité avant lancement (`DEC-081..090`)
 
 - [x] Modèle fonctionnel import/export défini (`17_Portabilite_et_migration.md`).
-- [x] Rôles (`data:import`, `data:import:commit`, `data:export`, `data:export:download` protégés en migration `0002`), API, schéma logique, maquettes statiques et tests `MIG-001..030` documentés ; port `ObjectStoragePort` / `LocalObjectStorage` abstrait (`ADR-013`).
-- [ ] `PENDING_M0_M5` — Implémentation et test de la lecture CSV/XLSX (plafond 10 Mo / 20 000 lignes, anti-ZIP bomb, neutralisation formules CSV).
-- [ ] `PENDING_M0_M5` — Tests transactionnels anti-double-réservation et quota Starter sur imports futurs (`DEC-084`, `DEC-085`).
-- [ ] `PENDING_M0_M5` — Tests RBAC, PII, consentements marketing non inférés et protection des ZIP exportés (lien 15 min, purge ≤ 24 h).
+- [x] Rôles (`data:import`, `data:import:commit`, `data:export`, `data:export:download` protégés en migration `0002`), API, schéma (`0010`), UI (`/app/import`, `/app/export`), et tests `MIG-001..030` livrés et vérifiés localement en L11 (y compris `workerd` PKZIP).
+- [x] Lecture CSV/XLSX bornée (`<= 10 Mo` / `<= 20 000` lignes, anti-ZIP bomb, rejet `.xlsm`/macros, neutralisation formules CSV) testée localement en L11.
+- [x] Tests transactionnels anti-double-réservation, quota Starter sur imports futurs (`DEC-084`, `DEC-085`), RBAC, PII, consentements marketing non inférés, lien 15 min et purge ≤ 24 h passés localement en L11.
 - [ ] `BLOCKED_EXTERNAL_PROOF_REQUIRED` — Tests import/export en charge sur cible Cloudflare Workers (128 Mo RAM) + R2 et coûts vérifiés.
 - [ ] `BLOCKED_EXTERNAL_PROOF_REQUIRED` — Vérification juridique des traitements et de la portabilité des données des restaurants (ARTCI / contrats).
 

@@ -94,14 +94,14 @@ const EXTERNAL_GATES_INVENTORY = [
   },
   {
     id: "EXT-06",
-    domain: "Continuité RPO <= 24h / RTO <= 4h mesurée sur cible Neon, tests charge L13 et >= 2 admins SaaS habilités (DEC-067)",
+    domain: "Continuité RPO <= 24h / RTO <= 4h mesurée sur cible Neon (exercice local L13 = 2.75 s ; cible cloud non exécutée) et >= 2 admins SaaS réels habilités (DEC-067)",
     decisions: ["DEC-067", "DEC-078"],
     status: "BLOCKED_EXTERNAL_PROOF_REQUIRED",
     blockingCommercialLaunch: true,
   },
   {
     id: "EXT-07",
-    domain: "Portabilité V4.2 (M0-M5) — Implémentation, tests MIG-001..030, coûts cloud et conformité juridique",
+    domain: "Portabilité V4.2 (L11 implémenté et testé localement MIG-001..030) — Validation sur cible Cloudflare Workers/R2 128 Mo, coûts cloud réels et validation juridique ARTCI des transferts",
     decisions: ["DEC-081", "DEC-082", "DEC-083", "DEC-084", "DEC-085", "DEC-086", "DEC-087", "DEC-088", "DEC-089", "DEC-090"],
     status: "BLOCKED_EXTERNAL_PROOF_REQUIRED",
     blockingCommercialLaunch: true,
@@ -260,6 +260,7 @@ function listSourceFiles(dir, acc = []) {
 export function checkZeroLiveProviderUrls(root = DEFAULT_ROOT) {
   const targetDirs = [
     path.join(root, "apps", "web", "src"),
+    path.join(root, "apps", "worker", "src"),
     path.join(root, "packages", "providers", "src"),
   ];
 
@@ -484,7 +485,7 @@ export async function checkDatabaseCompliance(root = DEFAULT_ROOT, connectionStr
   const dbUrl =
     connectionString ??
     process.env.DATABASE_URL_TEST_MIGRATOR ??
-    "postgresql://ros_migrator:local_migrator_dev_only@localhost:5433/restaurant_os_test_l14";
+    "postgresql://ros_migrator:local_migrator_dev_only@localhost:5433/restaurant_os_test";
 
   const pg = loadPgModule(root);
   const client = new pg.Client({ connectionString: dbUrl, connectionTimeoutMillis: 5000 });
@@ -546,34 +547,66 @@ export async function checkDatabaseCompliance(root = DEFAULT_ROOT, connectionStr
       dbConstraintPresent: bdConstraintRes.rows.length === 1,
     };
 
-    // 3. Privilèges minimaux ros_app & FORCE RLS
+    // 3. Privilèges minimaux ros_app & FORCE RLS dynamique sur 100 % des tables multi-tenant
+    const ALLOWED_GLOBAL_NON_RLS_TABLES = new Set([
+      "_ros_migrations",
+      "auth_user",
+      "auth_session",
+      "auth_account",
+      "auth_verification",
+      "auth_two_factor",
+      "permission_catalog",
+      "plans",
+      "plan_versions",
+      "saas_admins",
+    ]);
     const roleRes = await client.query(`
       SELECT rolname, rolsuper, rolbypassrls
       FROM pg_roles
       WHERE rolname = 'ros_app'
     `);
-    const rlsRes = await client.query(`
-      SELECT count(*)::int AS forced_rls_tables
+    const allTablesRes = await client.query(`
+      SELECT c.relname AS table_name,
+             c.relrowsecurity AS rls_enabled,
+             c.relforcerowsecurity AS force_rls
       FROM pg_class c
       JOIN pg_namespace n ON n.oid = c.relnamespace
       WHERE n.nspname = 'public'
         AND c.relkind = 'r'
-        AND c.relforcerowsecurity = true
+      ORDER BY c.relname
+    `);
+    const migPrivRes = await client.query(`
+      SELECT count(*)::int AS cnt
+      FROM information_schema.role_table_grants
+      WHERE table_schema = 'public'
+        AND table_name = '_ros_migrations'
+        AND grantee = 'ros_app'
     `);
     const rosApp = roleRes.rows[0];
-    const forcedRlsTables = rlsRes.rows[0]?.forced_rls_tables ?? 0;
+    const tenantTables = allTablesRes.rows.filter(
+      (r) => !ALLOWED_GLOBAL_NON_RLS_TABLES.has(r.table_name),
+    );
+    const missingForceRlsTables = tenantTables
+      .filter((r) => !r.rls_enabled || !r.force_rls)
+      .map((r) => r.table_name);
+    const rosAppMigrationsPrivCount = migPrivRes.rows[0]?.cnt ?? 0;
     const securityBaselineCheck = {
       status:
         Boolean(rosApp) &&
         rosApp.rolsuper === false &&
         rosApp.rolbypassrls === false &&
-        forcedRlsTables >= 36
+        tenantTables.length > 0 &&
+        missingForceRlsTables.length === 0 &&
+        rosAppMigrationsPrivCount === 0
           ? "PASS"
           : "FAIL",
       rosAppPresent: Boolean(rosApp),
       rosAppSuperuser: rosApp?.rolsuper ?? null,
       rosAppBypassRls: rosApp?.rolbypassrls ?? null,
-      forcedRlsTables,
+      totalPublicTables: allTablesRes.rows.length,
+      forcedRlsTables: tenantTables.length - missingForceRlsTables.length,
+      missingForceRlsTables,
+      rosAppMigrationsPrivCount,
     };
 
     return {
@@ -654,7 +687,16 @@ export async function runL14ReadinessAudit(options = {}) {
       commercialLaunchAllowed: false,
       failingTechnicalChecks: failingChecks,
       blockedExternalGateCount: EXTERNAL_GATES_INVENTORY.length,
-      revalidationRequiredAfterMerge: ["L10", "L11", "L12", "L13", "M0-M5"],
+      integratedScopeVerifiedLocally: "L00-L14",
+      externalPreconditionsPending: [
+        "EXT-01 (Jèko marchand/sandbox)",
+        "EXT-02 (FNE DGI CI)",
+        "EXT-03 (ARTCI Loi 2013-450)",
+        "EXT-04 (Tarifs DEC-076 & CGU/CGV)",
+        "EXT-05 (Brevo/Neon/Cloudflare/R2 & budget)",
+        "EXT-06 (RPO/RTO cible Neon & >= 2 admins réels)",
+        "EXT-07 (Portabilité Workers/R2 128 Mo & juridique)",
+      ],
     },
   };
 }

@@ -2,7 +2,7 @@
 
 - **Lot** : `L14` — Préparation exploitation & continuité opérationnelle
 - **Références** : `DEC-067`, `DEC-074`, `DEC-077`, `DEC-078`, `06_Matrice_RBAC_et_securite.md (§5–§8)`, `08_Paiement_notifications_et_taches.md (§2–§9)`, `11_Conformite_couts_risques.md`, `14_GO_NO_GO.md (§C–§D)`
-- **Portée technique vérifiée** : commit `b28e78d` (`L00`–`L09`) ; sections explicitement annotées pour les extensions post-fusion `L10`–`L12` et `M0`–`M5`.
+- **Portée technique vérifiée** : branche `main` intégrant `L00`–`L14` en local (`12` migrations `0001`–`0012`, `48/48` tables multi-tenant `FORCE RLS`, `11/11` tables append-only, exercice local `pg_dump`/`pg_restore` L13 mesuré à `2.75 s`). Les preuves sur infrastructure cible cloud (Neon + Cloudflare Workers/R2 + Brevo + Jèko + FNE + ARTCI) restent `BLOCKED_EXTERNAL_PROOF_REQUIRED`.
 
 > [!IMPORTANT]
 > Ce runbook définit les procédures opérationnelles cibles de staging et de production. Les objectifs `RPO ≤ 24 h` et `RTO ≤ 4 h` (`DEC-078`), l'organisation humaine (≥ 2 administrateurs SaaS habilités pour `DEC-067`, astreinte/support) et la notification réglementaire ARTCI demeurent **`BLOCKED_EXTERNAL_PROOF_REQUIRED`** tant que les exercices réels sur l'infrastructure cible (Neon + Cloudflare Workers) et la validation juridique ne sont pas réalisés et signés.
@@ -72,9 +72,9 @@
    - **Voie Neon PITR** : créer une branche/instance de restauration au timestamp `T_restore` vérifié.
    - **Voie dump logique** : créer une base vierge, restaurer les rôles (`ros_migrator`, `ros_app` avec `NOSUPERUSER NOBYPASSRLS`), exécuter `pg_restore --clean --if-exists --no-owner` sous `ros_migrator`.
 3. **Vérification obligatoire des invariants métier et sécurité (AVANT toute réouverture du trafic)** :
-   - [ ] Table `_ros_migrations` cohérente avec la version applicative déployée.
+   - [ ] Table `_ros_migrations` cohérente avec la version applicative déployée (`0001`–`0012`) et **0 privilège** accordé à `ros_app` (`42501`).
    - [ ] Rôle `ros_app` vérifié : `rolsuper = false` et `rolbypassrls = false`.
-   - [ ] `FORCE ROW LEVEL SECURITY` actif sur l'ensemble des tables multi-tenant (`36` tables à `b28e78d`, à mettre à jour post-L10–L12).
+   - [ ] `FORCE ROW LEVEL SECURITY` actif sur **100 %** des tables multi-tenant découvertes dynamiquement (`48/48` à l'issue de `L00`–`L14`).
    - [ ] Catalogue `plan_versions` cohérent (`price_approved` / `price_amount` conformes aux décisions approuvées).
    - [ ] Contraintes d'intégrité vérifiées :
      - Zéro chevauchement dans `reservation_table_allocations` (`EXCLUDE USING gist`) ;

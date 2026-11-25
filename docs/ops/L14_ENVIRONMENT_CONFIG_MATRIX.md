@@ -50,10 +50,14 @@
 | `MAILPIT_SMTP_HOST` / `MAILPIT_SMTP_PORT` | Non | `.env.example`, `infra/docker/docker-compose.yml` | Capture SMTP locale (`localhost:1025`). **Strictement `local` uniquement.** |
 | `DATABASE_URL_TEST_MIGRATOR` / `DATABASE_URL_TEST_APP` | Local/Test | `apps/web/tests/integration/*`, `packages/db/tests/integration/*`, `scripts/verify-l14-readiness-audit.mjs` | Bases PostgreSQL isolées pour tests automatisés (`restaurant_os_test*`). **Jamais définies en `staging`/`production`.** |
 
-### 1.3 État de `apps/worker` au commit `b28e78d`
+### 1.3 État de `apps/worker` & extensions post-intégration `L10`–`L13`
 
-- `apps/worker/src/index.ts` est le squelette Lot 0 (`runWorkerHealthTick`) et ne lit actuellement aucune variable `process.env`.
-- **Action post-fusion `L10` et `M0`–`M3`** : recenser ici les variables qui seront ajoutées au worker asynchrone (ex. `DATABASE_URL_APP`, `EMAIL_PROVIDER`, `WORKER_LEASE_SECONDS`, secrets Brevo/R2) et étendre `packages/config/src/env.ts` en conséquence.
+- `apps/worker/src/index.ts` inclut désormais le traitement de lot outbox L10 (`runNotificationOutboxWorkerTick`) avec leasing atomique `FOR UPDATE SKIP LOCKED`, réconciliation `uncertain` (`DEC-056`) et confinement strict sur le simulateur e-mail local (`LocalEmailSimulator`, 0 appel réseau externe Brevo/WhatsApp/SMS).
+- **Garde-fous L10–L13 intégrés** :
+  - `apps/web/src/lib/api-response.ts` : plafond `MAX_JSON_BODY_BYTES = 256 KiB` par défaut (`413`), avec dérogation explicite `<= 10 Mo` sur `PUT /api/v1/restaurants/{id}/data/imports/{jobId}/source` (`DEC-089`).
+  - `apps/web/src/lib/security-headers.ts` : `sanitizeRequestId` et `Strict-Transport-Security` (HSTS) activé en `staging` / `production`.
+  - `apps/web/src/lib/auth.ts` : `resolveTrustedAuthOrigins` confinant `localhost`/`127.0.0.1` à `local`/`test`.
+  - `packages/db/migrations/0012_l13_security_hardening_privileges.sql` : `REVOKE ALL ON TABLE _ros_migrations FROM ros_app;`.
 
 ---
 

@@ -64,94 +64,95 @@ export async function GET(
             return { kind: "forbidden" as const };
           }
 
-          const [restRes, zonesRes, tablesRes, combosRes, comboMembersRes, blocksRes] =
-            await Promise.all([
-              client.query<{
-                id: string;
-                name: string;
-                timezone: string;
-                current_plan_code: PlanCode;
-              }>(
-                `SELECT id, name, timezone, current_plan_code FROM restaurants WHERE id = $1`,
-                [restaurantId],
-              ),
-              client.query<{
-                id: string;
-                name: string;
-                is_active: boolean;
-                sort_order: number;
-              }>(
-                `SELECT id, name, is_active, sort_order
-                 FROM zones
-                 WHERE restaurant_id = $1
-                 ORDER BY sort_order ASC, name ASC`,
-                [restaurantId],
-              ),
-              client.query<{
-                id: string;
-                zone_id: string;
-                zone_name: string;
-                zone_is_active: boolean;
-                label: string;
-                min_capacity: number;
-                max_capacity: number;
-                is_active: boolean;
-                pos_x: string | null;
-                pos_y: string | null;
-                width: string | null;
-                height: string | null;
-                rotation: string | null;
-              }>(
-                `SELECT t.id, t.zone_id, z.name AS zone_name, z.is_active AS zone_is_active,
-                        t.label, t.min_capacity, t.max_capacity, t.is_active,
-                        t.pos_x::text, t.pos_y::text, t.width::text, t.height::text, t.rotation::text
-                 FROM dining_tables t
-                 INNER JOIN zones z ON z.id = t.zone_id AND z.restaurant_id = t.restaurant_id
-                 WHERE t.restaurant_id = $1
-                 ORDER BY z.sort_order ASC, t.label ASC`,
-                [restaurantId],
-              ),
-              client.query<{
-                id: string;
-                name: string;
-                min_capacity: number;
-                total_capacity: number;
-                is_active: boolean;
-              }>(
-                `SELECT id, name, min_capacity, total_capacity, is_active
-                 FROM table_combinations
-                 WHERE restaurant_id = $1
-                 ORDER BY name ASC`,
-                [restaurantId],
-              ),
-              client.query<{ combination_id: string; table_id: string; table_label: string }>(
-                `SELECT m.combination_id, m.table_id, t.label AS table_label
-                 FROM table_combination_members m
-                 INNER JOIN dining_tables t ON t.id = m.table_id AND t.restaurant_id = m.restaurant_id
-                 WHERE m.restaurant_id = $1
-                 ORDER BY t.label ASC`,
-                [restaurantId],
-              ),
-              client.query<{
-                id: string;
-                table_id: string;
-                table_label: string;
-                starts_at: Date;
-                ends_at: Date;
-                reason: string;
-                block_kind: string;
-                active: boolean;
-              }>(
-                `SELECT b.id, b.table_id, t.label AS table_label,
-                        lower(b.period) AS starts_at, upper(b.period) AS ends_at,
-                        b.reason, b.block_kind, b.active
-                 FROM occupancy_blocks b
-                 INNER JOIN dining_tables t ON t.id = b.table_id AND t.restaurant_id = b.restaurant_id
-                 WHERE b.restaurant_id = $1 AND b.active = true
-                 ORDER BY lower(b.period) ASC`,
-                [restaurantId],
-              ),
-            ]);
+          const restRes = await client.query<{
+            id: string;
+            name: string;
+            timezone: string;
+            current_plan_code: PlanCode;
+          }>(
+            `SELECT id, name, timezone, current_plan_code FROM restaurants WHERE id = $1`,
+            [restaurantId],
+          );
+          const zonesRes = await client.query<{
+            id: string;
+            name: string;
+            is_active: boolean;
+            sort_order: number;
+          }>(
+            `SELECT id, name, is_active, sort_order
+             FROM zones
+             WHERE restaurant_id = $1
+             ORDER BY sort_order ASC, name ASC`,
+            [restaurantId],
+          );
+          const tablesRes = await client.query<{
+            id: string;
+            zone_id: string;
+            zone_name: string;
+            zone_is_active: boolean;
+            label: string;
+            min_capacity: number;
+            max_capacity: number;
+            is_active: boolean;
+            pos_x: string | null;
+            pos_y: string | null;
+            width: string | null;
+            height: string | null;
+            rotation: string | null;
+          }>(
+            `SELECT t.id, t.zone_id, z.name AS zone_name, z.is_active AS zone_is_active,
+                    t.label, t.min_capacity, t.max_capacity, t.is_active,
+                    t.pos_x::text, t.pos_y::text, t.width::text, t.height::text, t.rotation::text
+             FROM dining_tables t
+             INNER JOIN zones z ON z.id = t.zone_id AND z.restaurant_id = t.restaurant_id
+             WHERE t.restaurant_id = $1
+             ORDER BY z.sort_order ASC, t.label ASC`,
+            [restaurantId],
+          );
+          const combosRes = await client.query<{
+            id: string;
+            name: string;
+            min_capacity: number;
+            total_capacity: number;
+            is_active: boolean;
+          }>(
+            `SELECT id, name, min_capacity, total_capacity, is_active
+             FROM table_combinations
+             WHERE restaurant_id = $1
+             ORDER BY name ASC`,
+            [restaurantId],
+          );
+          const comboMembersRes = await client.query<{
+            combination_id: string;
+            table_id: string;
+            table_label: string;
+          }>(
+            `SELECT m.combination_id, m.table_id, t.label AS table_label
+             FROM table_combination_members m
+             INNER JOIN dining_tables t ON t.id = m.table_id AND t.restaurant_id = m.restaurant_id
+             WHERE m.restaurant_id = $1
+             ORDER BY t.label ASC`,
+            [restaurantId],
+          );
+          const blocksRes = await client.query<{
+            id: string;
+            table_id: string;
+            table_label: string;
+            starts_at: Date;
+            ends_at: Date;
+            reason: string;
+            block_kind: string;
+            active: boolean;
+          }>(
+            `SELECT b.id, b.table_id, t.label AS table_label,
+                    lower(b.period) AS starts_at, upper(b.period) AS ends_at,
+                    b.reason, b.block_kind, b.active
+             FROM occupancy_blocks b
+             INNER JOIN dining_tables t ON t.id = b.table_id AND t.restaurant_id = b.restaurant_id
+             WHERE b.restaurant_id = $1 AND b.active = true
+             ORDER BY lower(b.period) ASC`,
+            [restaurantId],
+          );
 
           const rest = restRes.rows[0];
           if (!rest) return { kind: "not_found" as const };

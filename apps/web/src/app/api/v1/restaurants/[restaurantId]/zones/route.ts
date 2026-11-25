@@ -48,30 +48,28 @@ export async function GET(
             return { kind: "forbidden" as const };
           }
 
-          const [restRes, zonesRes] = await Promise.all([
-            client.query<{ current_plan_code: PlanCode }>(
-              `SELECT current_plan_code FROM restaurants WHERE id = $1`,
-              [restaurantId],
-            ),
-            client.query<{
-              id: string;
-              name: string;
-              is_active: boolean;
-              sort_order: number;
-              tables_count: number;
-              active_tables_count: number;
-            }>(
-              `SELECT z.id, z.name, z.is_active, z.sort_order,
-                      count(t.id)::int AS tables_count,
-                      count(t.id) FILTER (WHERE t.is_active = true)::int AS active_tables_count
-               FROM zones z
-               LEFT JOIN dining_tables t ON t.zone_id = z.id AND t.restaurant_id = z.restaurant_id
-               WHERE z.restaurant_id = $1
-               GROUP BY z.id
-               ORDER BY z.sort_order ASC, z.name ASC`,
-              [restaurantId],
-            ),
-          ]);
+          const restRes = await client.query<{ current_plan_code: PlanCode }>(
+            `SELECT current_plan_code FROM restaurants WHERE id = $1`,
+            [restaurantId],
+          );
+          const zonesRes = await client.query<{
+            id: string;
+            name: string;
+            is_active: boolean;
+            sort_order: number;
+            tables_count: number;
+            active_tables_count: number;
+          }>(
+            `SELECT z.id, z.name, z.is_active, z.sort_order,
+                    count(t.id)::int AS tables_count,
+                    count(t.id) FILTER (WHERE t.is_active = true)::int AS active_tables_count
+             FROM zones z
+             LEFT JOIN dining_tables t ON t.zone_id = z.id AND t.restaurant_id = z.restaurant_id
+             WHERE z.restaurant_id = $1
+             GROUP BY z.id
+             ORDER BY z.sort_order ASC, z.name ASC`,
+            [restaurantId],
+          );
 
           const planCode = restRes.rows[0]?.current_plan_code ?? "pro";
           const ent = PLAN_ENTITLEMENTS_V42[planCode];

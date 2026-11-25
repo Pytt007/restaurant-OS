@@ -10,6 +10,7 @@ const NAV_ITEMS = [
   { href: "/app", label: "Contexte & Sécurité" },
   { href: "/app/horaires", label: "Horaires & services" },
   { href: "/app/salle", label: "Salle & tables" },
+  { href: "/app/reservations", label: "Moteur réservations" },
   { href: "/app/equipe", label: "Équipe & sièges" },
   { href: "/app/roles", label: "Rôles & permissions" },
   { href: "/app/transfert-propriete", label: "Transfert propriété" },

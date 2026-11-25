@@ -72,6 +72,9 @@ export const scheduleExceptionInputSchema = z
 
 export const putSchedulesBodySchema = z.object({
   timezone: z.string().trim().min(1).max(64).optional(),
+  confirmationMode: z.enum(["auto", "manual"]).optional(),
+  pendingTtlMinutes: z.union([z.literal(15), z.literal(30), z.literal(60), z.literal(120)]).optional(),
+  selfCancelCutoffHours: z.union([z.literal(0), z.literal(2), z.literal(6), z.literal(24)]).optional(),
   services: z.array(serviceScheduleInputSchema).max(56),
   exceptions: z.array(scheduleExceptionInputSchema).max(200).default([]),
 });

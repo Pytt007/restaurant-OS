@@ -50,45 +50,52 @@ export async function GET(
             return { kind: "forbidden" as const };
           }
 
-          const [restRes, schedRes, excRes] = await Promise.all([
-            client.query<{ id: string; name: string; timezone: string; current_plan_code: string }>(
-              `SELECT id, name, timezone, current_plan_code FROM restaurants WHERE id = $1`,
-              [restaurantId],
-            ),
-            client.query<{
-              id: string;
-              weekday: number;
-              service_name: string;
-              local_start: string;
-              local_end: string;
-              duration_minutes: number;
-              slot_step_minutes: number;
-              is_active: boolean;
-            }>(
-              `SELECT id, weekday, service_name, local_start::text, local_end::text,
-                      duration_minutes, slot_step_minutes, is_active
-               FROM service_schedules
-               WHERE restaurant_id = $1
-               ORDER BY weekday ASC, local_start ASC, service_name ASC`,
-              [restaurantId],
-            ),
-            client.query<{
-              id: string;
-              local_date: string;
-              service_id: string | null;
-              closed: boolean;
-              override_start: string | null;
-              override_end: string | null;
-              reason: string | null;
-            }>(
-              `SELECT id, local_date::text AS local_date, service_id, closed,
-                      override_start::text, override_end::text, reason
-               FROM schedule_exceptions
-               WHERE restaurant_id = $1
-               ORDER BY local_date ASC, service_id NULLS FIRST`,
-              [restaurantId],
-            ),
-          ]);
+          const restRes = await client.query<{
+            id: string;
+            name: string;
+            timezone: string;
+            current_plan_code: string;
+            confirmation_mode: "auto" | "manual";
+            pending_ttl_minutes: number;
+            self_cancel_cutoff_hours: number;
+          }>(
+            `SELECT id, name, timezone, current_plan_code, confirmation_mode, pending_ttl_minutes, self_cancel_cutoff_hours
+             FROM restaurants WHERE id = $1`,
+            [restaurantId],
+          );
+          const schedRes = await client.query<{
+            id: string;
+            weekday: number;
+            service_name: string;
+            local_start: string;
+            local_end: string;
+            duration_minutes: number;
+            slot_step_minutes: number;
+            is_active: boolean;
+          }>(
+            `SELECT id, weekday, service_name, local_start::text, local_end::text,
+                    duration_minutes, slot_step_minutes, is_active
+             FROM service_schedules
+             WHERE restaurant_id = $1
+             ORDER BY weekday ASC, local_start ASC, service_name ASC`,
+            [restaurantId],
+          );
+          const excRes = await client.query<{
+            id: string;
+            local_date: string;
+            service_id: string | null;
+            closed: boolean;
+            override_start: string | null;
+            override_end: string | null;
+            reason: string | null;
+          }>(
+            `SELECT id, local_date::text AS local_date, service_id, closed,
+                    override_start::text, override_end::text, reason
+             FROM schedule_exceptions
+             WHERE restaurant_id = $1
+             ORDER BY local_date ASC, service_id NULLS FIRST`,
+            [restaurantId],
+          );
 
           const rest = restRes.rows[0];
           if (!rest) return { kind: "not_found" as const };
@@ -101,6 +108,11 @@ export async function GET(
                 name: rest.name,
                 timezone: rest.timezone,
                 planCode: rest.current_plan_code,
+              },
+              reservationPolicy: {
+                confirmationMode: rest.confirmation_mode,
+                pendingTtlMinutes: Number(rest.pending_ttl_minutes),
+                selfCancelCutoffHours: Number(rest.self_cancel_cutoff_hours),
               },
               policy: AVAILABILITY_POLICY_V42,
               canWrite: actorHasPermission(actor, "schedule:write"),
@@ -195,10 +207,27 @@ export async function PUT(
 
           await client.query(`SELECT id FROM restaurants WHERE id = $1 FOR UPDATE`, [restaurantId]);
 
-          if (parsed.data.timezone) {
+          if (
+            parsed.data.timezone ||
+            parsed.data.confirmationMode ||
+            parsed.data.pendingTtlMinutes !== undefined ||
+            parsed.data.selfCancelCutoffHours !== undefined
+          ) {
             await client.query(
-              `UPDATE restaurants SET timezone = $2, updated_at = now() WHERE id = $1`,
-              [restaurantId, parsed.data.timezone.trim()],
+              `UPDATE restaurants
+               SET timezone = COALESCE($2, timezone),
+                   confirmation_mode = COALESCE($3, confirmation_mode),
+                   pending_ttl_minutes = COALESCE($4, pending_ttl_minutes),
+                   self_cancel_cutoff_hours = COALESCE($5, self_cancel_cutoff_hours),
+                   updated_at = now()
+               WHERE id = $1`,
+              [
+                restaurantId,
+                parsed.data.timezone ? parsed.data.timezone.trim() : null,
+                parsed.data.confirmationMode ?? null,
+                parsed.data.pendingTtlMinutes ?? null,
+                parsed.data.selfCancelCutoffHours ?? null,
+              ],
             );
           }
 
@@ -318,49 +347,59 @@ export async function PUT(
             ],
           );
 
-          const [restRes, schedRes, excRes] = await Promise.all([
-            client.query<{ timezone: string }>(`SELECT timezone FROM restaurants WHERE id = $1`, [
-              restaurantId,
-            ]),
-            client.query<{
-              id: string;
-              weekday: number;
-              service_name: string;
-              local_start: string;
-              local_end: string;
-              duration_minutes: number;
-              slot_step_minutes: number;
-              is_active: boolean;
-            }>(
-              `SELECT id, weekday, service_name, local_start::text, local_end::text,
-                      duration_minutes, slot_step_minutes, is_active
-               FROM service_schedules
-               WHERE restaurant_id = $1
-               ORDER BY weekday ASC, local_start ASC`,
-              [restaurantId],
-            ),
-            client.query<{
-              id: string;
-              local_date: string;
-              service_id: string | null;
-              closed: boolean;
-              override_start: string | null;
-              override_end: string | null;
-              reason: string | null;
-            }>(
-              `SELECT id, local_date::text AS local_date, service_id, closed,
-                      override_start::text, override_end::text, reason
-               FROM schedule_exceptions
-               WHERE restaurant_id = $1
-               ORDER BY local_date ASC`,
-              [restaurantId],
-            ),
-          ]);
+          const restRes = await client.query<{
+            timezone: string;
+            confirmation_mode: "auto" | "manual";
+            pending_ttl_minutes: number;
+            self_cancel_cutoff_hours: number;
+          }>(
+            `SELECT timezone, confirmation_mode, pending_ttl_minutes, self_cancel_cutoff_hours
+             FROM restaurants WHERE id = $1`,
+            [restaurantId],
+          );
+          const schedRes = await client.query<{
+            id: string;
+            weekday: number;
+            service_name: string;
+            local_start: string;
+            local_end: string;
+            duration_minutes: number;
+            slot_step_minutes: number;
+            is_active: boolean;
+          }>(
+            `SELECT id, weekday, service_name, local_start::text, local_end::text,
+                    duration_minutes, slot_step_minutes, is_active
+             FROM service_schedules
+             WHERE restaurant_id = $1
+             ORDER BY weekday ASC, local_start ASC`,
+            [restaurantId],
+          );
+          const excRes = await client.query<{
+            id: string;
+            local_date: string;
+            service_id: string | null;
+            closed: boolean;
+            override_start: string | null;
+            override_end: string | null;
+            reason: string | null;
+          }>(
+            `SELECT id, local_date::text AS local_date, service_id, closed,
+                    override_start::text, override_end::text, reason
+             FROM schedule_exceptions
+             WHERE restaurant_id = $1
+             ORDER BY local_date ASC`,
+            [restaurantId],
+          );
 
           return {
             kind: "ok" as const,
             data: {
               timezone: restRes.rows[0]?.timezone ?? AVAILABILITY_POLICY_V42.defaultTimeZone,
+              reservationPolicy: {
+                confirmationMode: restRes.rows[0]?.confirmation_mode ?? "auto",
+                pendingTtlMinutes: Number(restRes.rows[0]?.pending_ttl_minutes ?? 30),
+                selfCancelCutoffHours: Number(restRes.rows[0]?.self_cancel_cutoff_hours ?? 2),
+              },
               policy: AVAILABILITY_POLICY_V42,
               services: schedRes.rows.map((r) => {
                 const start = r.local_start.slice(0, 5);

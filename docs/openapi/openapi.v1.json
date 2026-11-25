@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Restaurant OS API",
-    "version": "1.3.0-l03",
-    "description": "Contrat REST versionné /api/v1 (Lots 0, 1, 2 & 3 : auth/2FA, tenants RLS, RBAC/invitations/transfert, services/horaires/exceptions, zones, tables, combinaisons explicites, blocs d'occupation [début, fin) & moteur de disponibilité). Conforme à Restaurant OS V4.2 (DEC-001 à DEC-090)."
+    "version": "1.4.0-l04",
+    "description": "Contrat REST versionné /api/v1 (Lots 0, 1, 2, 3 & 4 : auth/2FA, tenants RLS, RBAC/invitations/transfert, services/horaires/zones/tables/disponibilités & moteur de réservation transactionnel, pending, quota Starter, liens privés et récupération double preuve). Conforme à Restaurant OS V4.2 (DEC-001 à DEC-090)."
   },
   "servers": [
     {
@@ -632,6 +632,228 @@
           },
           "404": {
             "description": "Établissement introuvable"
+          }
+        }
+      }
+    },
+    "/public/restaurants/{slug}/reservations": {
+      "post": {
+        "operationId": "createPublicReservation",
+        "summary": "Créer une réservation sans compte client avec allocation atomique, quota Starter, Idempotency-Key et lien privé SHA-256 (L04, RES-001..003, QUOTA-001)",
+        "responses": {
+          "201": {
+            "description": "Réservation créée"
+          },
+          "409": {
+            "description": "Conflit table ou idempotence"
+          },
+          "422": {
+            "description": "Règle métier ou quota Starter atteint"
+          }
+        }
+      }
+    },
+    "/public/reservations/{reference}": {
+      "get": {
+        "operationId": "getPublicReservationByToken",
+        "summary": "Consulter une réservation via jeton privé unique (L04, DEC-069)",
+        "responses": {
+          "200": {
+            "description": "Détails minimisés"
+          },
+          "404": {
+            "description": "Inconnu"
+          },
+          "410": {
+            "description": "Lien révoqué ou expiré"
+          }
+        }
+      }
+    },
+    "/public/reservations/{reference}/cancel": {
+      "post": {
+        "operationId": "cancelPublicReservationByToken",
+        "summary": "Annuler une réservation via lien privé selon seuil 0/2/6/24h inclusif (L04, RES-004, RES-005, QUOTA-003)",
+        "responses": {
+          "200": {
+            "description": "Réservation annulée"
+          },
+          "410": {
+            "description": "Lien expiré/révoqué"
+          },
+          "422": {
+            "description": "Hors délai d'annulation"
+          }
+        }
+      }
+    },
+    "/public/reservations/recovery-requests": {
+      "post": {
+        "operationId": "requestPrivateLinkRecovery",
+        "summary": "Déposer une demande générique de récupération sans révéler l'existence d'une réservation (L04, DEC-038, SEC-007)",
+        "responses": {
+          "202": {
+            "description": "Accusé de réception générique"
+          }
+        }
+      }
+    },
+    "/restaurants/{restaurantId}/reservations": {
+      "get": {
+        "operationId": "listRestaurantReservations",
+        "summary": "Lister les réservations du restaurant et le solde de quota Starter (L04)",
+        "responses": {
+          "200": {
+            "description": "Liste des réservations"
+          }
+        }
+      },
+      "post": {
+        "operationId": "createStaffReservation",
+        "summary": "Créer une réservation côté staff avec Idempotency-Key, allocation atomique et quota Starter (L04)",
+        "responses": {
+          "201": {
+            "description": "Réservation créée"
+          },
+          "409": {
+            "description": "Conflit occupation/idempotence"
+          }
+        }
+      }
+    },
+    "/restaurants/{restaurantId}/reservations/{reservationId}": {
+      "get": {
+        "operationId": "getRestaurantReservation",
+        "summary": "Lire le détail et l'historique append-only d'une réservation (L04)",
+        "responses": {
+          "200": {
+            "description": "Détail réservation"
+          }
+        }
+      },
+      "patch": {
+        "operationId": "updateRestaurantReservation",
+        "summary": "Modifier horaire/couverts/table avec expectedVersion et préservation d'ancien hold en cas d'échec (L04, RES-009)",
+        "responses": {
+          "200": {
+            "description": "Réservation modifiée"
+          },
+          "409": {
+            "description": "Conflit version ou occupation"
+          }
+        }
+      }
+    },
+    "/restaurants/{restaurantId}/reservations/{reservationId}/confirm": {
+      "post": {
+        "operationId": "confirmReservation",
+        "summary": "Confirmer une réservation pending avant expires_at (exclusif) avec expectedVersion (L04, RES-007)",
+        "responses": {
+          "200": {
+            "description": "Confirmée"
+          },
+          "409": {
+            "description": "Conflit version"
+          },
+          "422": {
+            "description": "Expirée ou état invalide"
+          }
+        }
+      }
+    },
+    "/restaurants/{restaurantId}/reservations/{reservationId}/reject": {
+      "post": {
+        "operationId": "rejectReservation",
+        "summary": "Refuser une réservation pending et libérer allocation + réserve Starter (L04, QUOTA-002)",
+        "responses": {
+          "200": {
+            "description": "Refusée"
+          }
+        }
+      }
+    },
+    "/restaurants/{restaurantId}/reservations/{reservationId}/cancel": {
+      "post": {
+        "operationId": "cancelRestaurantReservation",
+        "summary": "Annuler une réservation côté staff : libère tables, conserve unité Starter consommée (L04, QUOTA-003)",
+        "responses": {
+          "200": {
+            "description": "Annulée"
+          }
+        }
+      }
+    },
+    "/restaurants/{restaurantId}/reservations/{reservationId}/check-in": {
+      "post": {
+        "operationId": "checkInReservation",
+        "summary": "Enregistrer l'arrivée du client (confirmed -> checked_in) (L04)",
+        "responses": {
+          "200": {
+            "description": "Arrivée enregistrée"
+          }
+        }
+      }
+    },
+    "/restaurants/{restaurantId}/reservations/{reservationId}/seat": {
+      "post": {
+        "operationId": "seatReservation",
+        "summary": "Placer à table (checked_in -> seated) avec réaffectation optionnelle contrôlée (L04)",
+        "responses": {
+          "200": {
+            "description": "Placé à table"
+          }
+        }
+      }
+    },
+    "/restaurants/{restaurantId}/reservations/{reservationId}/complete": {
+      "post": {
+        "operationId": "completeReservation",
+        "summary": "Clôturer le service (seated/confirmed -> completed) (L04)",
+        "responses": {
+          "200": {
+            "description": "Terminée"
+          }
+        }
+      }
+    },
+    "/restaurants/{restaurantId}/reservations/{reservationId}/no-show": {
+      "post": {
+        "operationId": "markReservationNoShow",
+        "summary": "Marquer non présentation (confirmed/checked_in -> no_show) (L04)",
+        "responses": {
+          "200": {
+            "description": "No-show enregistré"
+          }
+        }
+      }
+    },
+    "/restaurants/{restaurantId}/reservations/{reservationId}/reassign": {
+      "post": {
+        "operationId": "reassignReservation",
+        "summary": "Réaffecter atomiquement zone/table avec SAVEPOINT préservant l'ancien hold en cas de conflit (L04, RES-009)",
+        "responses": {
+          "200": {
+            "description": "Réaffectée"
+          },
+          "409": {
+            "description": "Conflit version ou occupation"
+          }
+        }
+      }
+    },
+    "/restaurants/{restaurantId}/reservations/{reservationId}/reissue-link": {
+      "post": {
+        "operationId": "reissueReservationLink",
+        "summary": "Réémettre atomiquement un nouveau lien privé après double vérification canal + preuve secondaire (L04, SEC-007..009)",
+        "responses": {
+          "200": {
+            "description": "Nouveau lien émis, ancien 410 immédiat"
+          },
+          "403": {
+            "description": "Preuve insuffisante"
+          },
+          "409": {
+            "description": "Conflit version/idempotence"
           }
         }
       }

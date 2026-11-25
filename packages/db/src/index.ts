@@ -200,3 +200,33 @@ export async function withPublicSlugLookup<T>(
     client.release();
   }
 }
+
+/**
+ * Résout en lecture seule un jeton privé de réservation par son hash SHA-256 (L04 — DEC-069).
+ * Aucune autre ligne n'est visible sous ros_app (anti-énumération).
+ */
+export async function withReservationTokenLookup<T>(
+  pool: Pool,
+  tokenHash: string,
+  fn: (client: PoolClient, db: RosDatabase) => Promise<T>,
+): Promise<T> {
+  if (!/^[a-f0-9]{64}$/i.test(tokenHash)) {
+    throw new Error("Hash de jeton de réservation invalide.");
+  }
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN READ ONLY");
+    await client.query("SELECT set_config('app.tenant_id', '', true)");
+    await client.query("SELECT set_config('app.user_id', '', true)");
+    await client.query("SELECT set_config('app.reservation_token_hash', $1, true)", [tokenHash]);
+    const db = drizzle(client, { schema });
+    const result = await fn(client, db);
+    await client.query("COMMIT");
+    return result;
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => undefined);
+    throw error;
+  } finally {
+    client.release();
+  }
+}

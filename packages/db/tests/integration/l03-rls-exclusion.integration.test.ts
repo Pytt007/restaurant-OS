@@ -107,37 +107,27 @@ describe("L03 PostgreSQL 16 — FORCE RLS 7 tables, FK composées & exclusion Gi
   afterAll(async () => {
     const c = await migratorPool.connect();
     try {
-      await c.query("BEGIN");
-      for (const t of [
-        "occupancy_blocks",
-        "table_combination_members",
-        "table_combinations",
-        "dining_tables",
-        "zones",
-        "schedule_exceptions",
-        "service_schedules",
-        "restaurants",
-        "organizations",
-      ]) {
-        await c.query(`ALTER TABLE ${t} NO FORCE ROW LEVEL SECURITY`);
+      for (const [uid, rid, oid] of [
+        [userA, restA, orgA],
+        [userB, restB, orgB],
+      ] as const) {
+        await c.query("BEGIN");
+        await c.query("SELECT set_config('app.tenant_id', $1, true)", [rid]);
+        await c.query("SELECT set_config('app.user_id', $1, true)", [uid]);
+        await c.query(`DELETE FROM occupancy_blocks WHERE restaurant_id = $1`, [rid]);
+        await c.query(`DELETE FROM table_combination_members WHERE restaurant_id = $1`, [rid]);
+        await c.query(`DELETE FROM table_combinations WHERE restaurant_id = $1`, [rid]);
+        await c.query(`DELETE FROM dining_tables WHERE restaurant_id = $1`, [rid]);
+        await c.query(`DELETE FROM zones WHERE restaurant_id = $1`, [rid]);
+        await c.query(`DELETE FROM schedule_exceptions WHERE restaurant_id = $1`, [rid]);
+        await c.query(`DELETE FROM service_schedules WHERE restaurant_id = $1`, [rid]);
+        await c.query(`DELETE FROM restaurants WHERE id = $1`, [rid]);
+        await c.query(`DELETE FROM organizations WHERE id = $1`, [oid]);
+        await c.query(`DELETE FROM auth_user WHERE id = $1`, [uid]);
+        await c.query("COMMIT");
       }
-      await c.query(`DELETE FROM restaurants WHERE id = ANY($1::uuid[])`, [[restA, restB]]);
-      await c.query(`DELETE FROM organizations WHERE id = ANY($1::uuid[])`, [[orgA, orgB]]);
-      await c.query(`DELETE FROM auth_user WHERE id = ANY($1::text[])`, [[userA, userB]]);
-      for (const t of [
-        "occupancy_blocks",
-        "table_combination_members",
-        "table_combinations",
-        "dining_tables",
-        "zones",
-        "schedule_exceptions",
-        "service_schedules",
-        "restaurants",
-        "organizations",
-      ]) {
-        await c.query(`ALTER TABLE ${t} FORCE ROW LEVEL SECURITY`);
-      }
-      await c.query("COMMIT");
+    } catch {
+      await c.query("ROLLBACK").catch(() => undefined);
     } finally {
       c.release();
       await appPool.end();

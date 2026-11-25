@@ -3,6 +3,33 @@ import { createPgPool, type Pool } from "@ros/db";
 
 const DEFAULT_LOCAL_APP_DB_URL =
   "postgresql://ros_app:local_app_dev_only@127.0.0.1:5433/restaurant_os_local";
+const NODE_SHARED_POOL_MAX = 20;
+
+const globalForPgPools = globalThis as unknown as {
+  __rosNodeAppPools?: Map<string, Pool>;
+};
+
+function isCloudflareWorkersRuntime(): boolean {
+  const g = globalThis as unknown as {
+    WebSocketPair?: unknown;
+    navigator?: { userAgent?: string };
+  };
+  return (
+    g.navigator?.userAgent === "Cloudflare-Workers" || typeof g.WebSocketPair !== "undefined"
+  );
+}
+
+function getOrCreateNodeSharedPool(connectionString: string): Pool {
+  if (!globalForPgPools.__rosNodeAppPools) {
+    globalForPgPools.__rosNodeAppPools = new Map<string, Pool>();
+  }
+  const existing = globalForPgPools.__rosNodeAppPools.get(connectionString);
+  if (existing) return existing;
+
+  const pool = createPgPool(connectionString, NODE_SHARED_POOL_MAX);
+  globalForPgPools.__rosNodeAppPools.set(connectionString, pool);
+  return pool;
+}
 
 export function resolveAppDatabaseUrl(): string {
   const configured = process.env.DATABASE_URL_APP?.trim();
@@ -16,16 +43,25 @@ export function resolveAppDatabaseUrl(): string {
 }
 
 /**
- * Exécute une opération serveur avec un pool PostgreSQL dédié à la requête HTTP (rôle `ros_app`).
- * La fermeture systématique en `finally` garantit la compatibilité totale avec Cloudflare Workers
- * (`workerd` interdit la réutilisation d'une socket TCP entre deux requêtes distinctes) ainsi que
- * l'absence totale de fuite de contexte SQL.
+ * Exécute une opération serveur sur PostgreSQL (rôle `ros_app`, FORCE RLS).
+ * - Sous Cloudflare Workers (`workerd`) ou tests Vitest isolés : pool éphémère fermé en `finally`
+ *   (`workerd` interdit la réutilisation de sockets TCP entre requêtes ; Hyperdrive/PgBouncer mutualise en amont).
+ * - Sous serveur Node.js persistant (`next start`) : pool borné partagé (`max=20`) évitant
+ *   la saturation `max_connections` (53300) sous pics >= 100 requêtes concurrentes.
+ *   Toute transaction utilise `SET LOCAL` (purgé automatiquement au COMMIT/ROLLBACK — zéro fuite RLS).
  */
 export async function withAppPool<T>(fn: (pool: Pool) => Promise<T>): Promise<T> {
-  const pool = createPgPool(resolveAppDatabaseUrl(), 2);
-  try {
-    return await fn(pool);
-  } finally {
-    await pool.end().catch(() => undefined);
+  const connectionString = resolveAppDatabaseUrl();
+
+  if (isCloudflareWorkersRuntime() || process.env.VITEST === "true") {
+    const pool = createPgPool(connectionString, 2);
+    try {
+      return await fn(pool);
+    } finally {
+      await pool.end().catch(() => undefined);
+    }
   }
+
+  const sharedPool = getOrCreateNodeSharedPool(connectionString);
+  return fn(sharedPool);
 }

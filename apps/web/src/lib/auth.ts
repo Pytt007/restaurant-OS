@@ -17,7 +17,16 @@ export function resolveAuthSecret(): string {
   throw new Error("BETTER_AUTH_SECRET (>= 32 caractères) est obligatoire hors local/test.");
 }
 
+function isLocalOrTestEnv(): boolean {
+  const appEnv = process.env.APP_ENV?.trim().toLowerCase() ?? "local";
+  return appEnv === "local" || appEnv === "test";
+}
+
 export function resolveBaseUrl(request?: Request): string {
+  const configured = process.env.BETTER_AUTH_URL?.trim() || process.env.APP_URL?.trim();
+  if (!isLocalOrTestEnv() && configured) {
+    return configured;
+  }
   if (request) {
     try {
       const origin = new URL(request.url).origin;
@@ -26,24 +35,32 @@ export function resolveBaseUrl(request?: Request): string {
       // fallback
     }
   }
-  return process.env.BETTER_AUTH_URL ?? "http://localhost:3000";
+  return configured ?? "http://localhost:3000";
 }
 
-export function createAuthForPool(pool: Pool, baseURL: string) {
-  const db = createDrizzleDb(pool);
-  const trustedOrigins = Array.from(
-    new Set(
-      [
+export function resolveTrustedAuthOrigins(baseURL: string): string[] {
+  const localOrigins = isLocalOrTestEnv()
+    ? [
         baseURL,
-        process.env.BETTER_AUTH_URL,
-        process.env.APP_URL,
         "http://localhost:3000",
         "http://127.0.0.1:3000",
         "http://localhost:8788",
         "http://127.0.0.1:8788",
-      ].filter((v): v is string => Boolean(v)),
+      ]
+    : [];
+
+  return Array.from(
+    new Set(
+      [process.env.BETTER_AUTH_URL?.trim(), process.env.APP_URL?.trim(), ...localOrigins].filter(
+        (v): v is string => Boolean(v),
+      ),
     ),
   );
+}
+
+export function createAuthForPool(pool: Pool, baseURL: string) {
+  const db = createDrizzleDb(pool);
+  const trustedOrigins = resolveTrustedAuthOrigins(baseURL);
 
   return betterAuth({
     appName: "Restaurant OS",

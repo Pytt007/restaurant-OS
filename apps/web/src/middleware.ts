@@ -1,6 +1,6 @@
 import { isSafeFrameAncestorsDirective } from "@ros/domain";
 import { NextResponse, type NextRequest } from "next/server";
-import { buildSecurityHeaders } from "./lib/security-headers";
+import { buildSecurityHeaders, sanitizeRequestId } from "./lib/security-headers";
 
 const WIDGET_SLUG_RE = /^\/widget\/([a-z0-9][a-z0-9-]{1,78}[a-z0-9])(?:\/)?$/i;
 
@@ -30,7 +30,7 @@ function resolveTrustedInternalOrigin(request: NextRequest): string | null {
 }
 
 export async function middleware(request: NextRequest) {
-  const requestId = request.headers.get("x-request-id") ?? crypto.randomUUID();
+  const requestId = sanitizeRequestId(request.headers.get("x-request-id"));
   const pathname = request.nextUrl.pathname;
   const response = NextResponse.next();
 

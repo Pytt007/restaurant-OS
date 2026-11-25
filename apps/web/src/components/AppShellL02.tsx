@@ -15,6 +15,8 @@ const NAV_ITEMS: readonly AppShellNavItem[] = [
   { href: "/app/equipe", label: "Équipe & sièges" },
   { href: "/app/roles", label: "Rôles & permissions" },
   { href: "/app/abonnement", label: "Abonnement" },
+  { href: "/app/import", label: "Import données" },
+  { href: "/app/export", label: "Export portabilité" },
   { href: "/app/transfert-propriete", label: "Transfert propriété" },
   { href: "/app", label: "Contexte & Sécurité" },
   { href: "/app/onboarding", label: "Nouvelle org / resto" },

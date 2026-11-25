@@ -1234,6 +1234,218 @@ const openapiSpec = {
         },
       },
     },
+    "/restaurants/{restaurantId}/data/imports": {
+      get: {
+        operationId: "listDataImportJobs",
+        summary: "Lister l'historique des jobs d'import de portabilité du restaurant (L11 — DEC-081, DEC-082)",
+        "x-required-permissions": ["data:import"],
+        parameters: [
+          { name: "restaurantId", in: "path", required: true, schema: { type: "string", format: "uuid" } },
+        ],
+        responses: {
+          "200": { description: "Liste des jobs d'import" },
+          "401": { description: "AUTH_REQUIRED" },
+          "403": { description: "DATA_PORTABILITY_FORBIDDEN (propriétaire principal uniquement)" },
+          "404": { description: "NOT_FOUND" },
+        },
+      },
+      post: {
+        operationId: "createDataImportJob",
+        summary: "Créer un job d'import CSV/XLSX privé (étape 1/6, L11 — DEC-081, DEC-082, DEC-089)",
+        "x-required-permissions": ["data:import"],
+        parameters: [
+          { name: "restaurantId", in: "path", required: true, schema: { type: "string", format: "uuid" } },
+        ],
+        responses: {
+          "201": { description: "Job d'import créé" },
+          "400": { description: "INVALID_INPUT" },
+          "401": { description: "AUTH_REQUIRED" },
+          "403": { description: "DATA_PORTABILITY_FORBIDDEN" },
+          "404": { description: "NOT_FOUND" },
+        },
+      },
+    },
+    "/restaurants/{restaurantId}/data/imports/{jobId}": {
+      get: {
+        operationId: "getDataImportJob",
+        summary: "Consulter le statut, le mapping, la prévisualisation et le compte rendu d'un job d'import (L11 — 04_Contrats §K)",
+        "x-required-permissions": ["data:import"],
+        parameters: [
+          { name: "restaurantId", in: "path", required: true, schema: { type: "string", format: "uuid" } },
+          { name: "jobId", in: "path", required: true, schema: { type: "string", format: "uuid" } },
+        ],
+        responses: {
+          "200": { description: "Détail du job d'import" },
+          "403": { description: "DATA_PORTABILITY_FORBIDDEN" },
+          "404": { description: "NOT_FOUND" },
+        },
+      },
+    },
+    "/restaurants/{restaurantId}/data/imports/{jobId}/source": {
+      put: {
+        operationId: "uploadDataImportSource",
+        summary: "Téléverser et scanner un fichier CSV UTF-8 ou XLSX sans macro (<= 10 Mo, <= 20 000 lignes, L11 — MIG-003, MIG-004, MIG-028)",
+        "x-required-permissions": ["data:import"],
+        parameters: [
+          { name: "restaurantId", in: "path", required: true, schema: { type: "string", format: "uuid" } },
+          { name: "jobId", in: "path", required: true, schema: { type: "string", format: "uuid" } },
+        ],
+        responses: {
+          "200": { description: "Source validée et analysée" },
+          "400": { description: "INVALID_FILE_FORMAT" },
+          "403": { description: "DATA_PORTABILITY_FORBIDDEN" },
+          "413": { description: "FILE_TOO_LARGE" },
+        },
+      },
+    },
+    "/restaurants/{restaurantId}/data/imports/{jobId}/mapping": {
+      put: {
+        operationId: "putDataImportMapping",
+        summary: "Définir la correspondance en liste blanche des colonnes, du type de données et du fuseau source (L11 — DEC-083, MIG-005)",
+        "x-required-permissions": ["data:import"],
+        parameters: [
+          { name: "restaurantId", in: "path", required: true, schema: { type: "string", format: "uuid" } },
+          { name: "jobId", in: "path", required: true, schema: { type: "string", format: "uuid" } },
+        ],
+        responses: {
+          "200": { description: "Mapping enregistré" },
+          "403": { description: "DATA_PORTABILITY_FORBIDDEN" },
+          "422": { description: "INVALID_MAPPING" },
+        },
+      },
+    },
+    "/restaurants/{restaurantId}/data/imports/{jobId}/preview": {
+      post: {
+        operationId: "previewDataImportJob",
+        summary: "Exécuter un dry-run sans écriture métier et générer previewVersion (L11 — DEC-083, DEC-084, DEC-085)",
+        "x-required-permissions": ["data:import"],
+        parameters: [
+          { name: "restaurantId", in: "path", required: true, schema: { type: "string", format: "uuid" } },
+          { name: "jobId", in: "path", required: true, schema: { type: "string", format: "uuid" } },
+        ],
+        responses: {
+          "200": { description: "Prévisualisation calculée avec previewVersion" },
+          "403": { description: "DATA_PORTABILITY_FORBIDDEN" },
+          "422": { description: "INVALID_MAPPING" },
+        },
+      },
+    },
+    "/restaurants/{restaurantId}/data/imports/{jobId}/commit": {
+      post: {
+        operationId: "commitDataImportJob",
+        summary: "Valider atomiquement le sous-ensemble explicitement confirmé avec Idempotency-Key + previewVersion (L11 — DEC-084..087, 0 validation partielle silencieuse)",
+        "x-required-permissions": ["data:import:commit"],
+        parameters: [
+          { name: "restaurantId", in: "path", required: true, schema: { type: "string", format: "uuid" } },
+          { name: "jobId", in: "path", required: true, schema: { type: "string", format: "uuid" } },
+          { name: "Idempotency-Key", in: "header", required: true, schema: { type: "string", minLength: 4, maxLength: 128 } },
+        ],
+        responses: {
+          "200": { description: "Lot importé atomiquement (0 notification auto)" },
+          "403": { description: "DATA_PORTABILITY_FORBIDDEN" },
+          "409": { description: "IMPORT_PREVIEW_STALE / STARTER_QUOTA_EXCEEDED / OCCUPANCY_CONFLICT / CONFLICT" },
+          "422": { description: "INVALID_ROW / BUSINESS_RULE" },
+        },
+      },
+    },
+    "/restaurants/{restaurantId}/data/imports/{jobId}/results": {
+      get: {
+        operationId: "listDataImportResults",
+        summary: "Paginer le rapport ligne à ligne expurgé d'un job d'import (L11 — DEC-090)",
+        "x-required-permissions": ["data:import"],
+        parameters: [
+          { name: "restaurantId", in: "path", required: true, schema: { type: "string", format: "uuid" } },
+          { name: "jobId", in: "path", required: true, schema: { type: "string", format: "uuid" } },
+          { name: "cursor", in: "query", required: false, schema: { type: "string" } },
+          { name: "limit", in: "query", required: false, schema: { type: "integer", minimum: 1, maximum: 200, default: 50 } },
+        ],
+        responses: {
+          "200": { description: "Page de résultats ligne à ligne expurgés" },
+          "403": { description: "DATA_PORTABILITY_FORBIDDEN" },
+          "404": { description: "NOT_FOUND" },
+        },
+      },
+    },
+    "/restaurants/{restaurantId}/data/exports": {
+      get: {
+        operationId: "listDataExportJobs",
+        summary: "Lister les exports de portabilité ZIP du restaurant (toutes formules y compris Starter & restricted, L11 — DEC-081)",
+        "x-required-permissions": ["data:export"],
+        parameters: [
+          { name: "restaurantId", in: "path", required: true, schema: { type: "string", format: "uuid" } },
+        ],
+        responses: {
+          "200": { description: "Historique des archives ZIP" },
+          "403": { description: "DATA_PORTABILITY_FORBIDDEN" },
+          "404": { description: "NOT_FOUND" },
+        },
+      },
+      post: {
+        operationId: "createDataExportJob",
+        summary: "Générer une archive ZIP de portabilité (manifest.json + 8 CSV UTF-8 neutralisés, 0 secret, L11 — DEC-081, DEC-088)",
+        "x-required-permissions": ["data:export"],
+        parameters: [
+          { name: "restaurantId", in: "path", required: true, schema: { type: "string", format: "uuid" } },
+        ],
+        responses: {
+          "201": { description: "Archive ZIP générée et prête" },
+          "403": { description: "DATA_PORTABILITY_FORBIDDEN" },
+          "404": { description: "NOT_FOUND" },
+        },
+      },
+    },
+    "/restaurants/{restaurantId}/data/exports/{jobId}": {
+      get: {
+        operationId: "getDataExportJob",
+        summary: "Consulter le statut, la durée de disponibilité et le manifeste d'un export ZIP (L11 — DEC-088, DEC-089)",
+        "x-required-permissions": ["data:export"],
+        parameters: [
+          { name: "restaurantId", in: "path", required: true, schema: { type: "string", format: "uuid" } },
+          { name: "jobId", in: "path", required: true, schema: { type: "string", format: "uuid" } },
+        ],
+        responses: {
+          "200": { description: "Métadonnées de l'export ZIP" },
+          "403": { description: "DATA_PORTABILITY_FORBIDDEN" },
+          "404": { description: "NOT_FOUND" },
+        },
+      },
+    },
+    "/restaurants/{restaurantId}/data/exports/{jobId}/download-link": {
+      post: {
+        operationId: "createDataExportDownloadLink",
+        summary: "Générer un lien éphémère de téléchargement (15 min) audité pour le propriétaire (L11 — DEC-089, MIG-023)",
+        "x-required-permissions": ["data:export:download"],
+        parameters: [
+          { name: "restaurantId", in: "path", required: true, schema: { type: "string", format: "uuid" } },
+          { name: "jobId", in: "path", required: true, schema: { type: "string", format: "uuid" } },
+        ],
+        responses: {
+          "200": { description: "Lien éphémère 15 minutes émis" },
+          "403": { description: "DATA_PORTABILITY_FORBIDDEN" },
+          "404": { description: "NOT_FOUND" },
+          "410": { description: "ARTIFACT_EXPIRED" },
+        },
+      },
+    },
+    "/restaurants/{restaurantId}/data/exports/{jobId}/download": {
+      get: {
+        operationId: "downloadDataExportArtifact",
+        summary: "Télécharger l'archive ZIP en vérifiant session propriétaire + hash SHA-256 du jeton éphémère (L11 — MIG-023, MIG-027)",
+        "x-required-permissions": ["data:export:download"],
+        parameters: [
+          { name: "restaurantId", in: "path", required: true, schema: { type: "string", format: "uuid" } },
+          { name: "jobId", in: "path", required: true, schema: { type: "string", format: "uuid" } },
+          { name: "token", in: "query", required: false, schema: { type: "string" } },
+        ],
+        responses: {
+          "200": { description: "Flux binaire application/zip" },
+          "401": { description: "AUTH_REQUIRED" },
+          "403": { description: "DATA_PORTABILITY_FORBIDDEN" },
+          "404": { description: "NOT_FOUND" },
+          "410": { description: "ARTIFACT_EXPIRED" },
+        },
+      },
+    },
   },
   components: {
     schemas: {

@@ -6,9 +6,11 @@ import {
   logServerError,
   parseJsonBody,
 } from "@/lib/api-response";
+import { recordAuditEventInTx } from "@/lib/audit-engine";
 import { getAuthenticatedContext } from "@/lib/auth";
 import { withAppPool } from "@/lib/db-request";
 import { actorHasPermission, resolveTenantActor } from "@/lib/rbac";
+import { reconcileReportLifecycleInTx } from "@/lib/reports-engine";
 import { updateCustomRoleBodySchema } from "@ros/contracts";
 import { withTenantTransaction } from "@ros/db";
 import { validateCustomRolePermissions } from "@ros/domain";
@@ -131,6 +133,19 @@ export async function PATCH(
              VALUES ($1, $2, 'custom_role_updated', 'medium', 'success', $3::jsonb)`,
             [restaurantId, authCtx.user.id, JSON.stringify({ roleId, requestId })],
           );
+
+          // L12 (REPORT-005 / AUDIT-001) : révocation immédiate des partages si report:read retiré du rôle + audit Premium
+          await reconcileReportLifecycleInTx(client, restaurantId);
+          await recordAuditEventInTx(client, {
+            restaurantId,
+            actorUserId: authCtx.user.id,
+            actorKind: actor.isPrimaryOwner ? "owner" : "staff",
+            eventFamily: "permissions",
+            action: "custom_role_updated",
+            objectKind: "role",
+            objectId: roleId,
+            diff: { roleCode: existing.code, label: nextLabel, permissionsCount: nextPermissions.length, requestId },
+          });
 
           return {
             kind: "ok" as const,

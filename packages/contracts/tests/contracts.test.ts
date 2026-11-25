@@ -42,7 +42,7 @@ describe("@ros/contracts — invariants RBAC et codes d'erreur V4.2", () => {
     };
 
     expect(spec.openapi).toBe("3.1.0");
-    expect(spec.info.version).toBe("1.10.0-l10");
+    expect(spec.info.version).toBe("1.12.0-l12");
 
     const dashGet = spec.paths["/restaurants/{restaurantId}/dashboard"]?.get;
     expect(dashGet).toBeDefined();
@@ -209,5 +209,23 @@ describe("@ros/contracts — invariants RBAC et codes d'erreur V4.2", () => {
     expect(spec.components.schemas).toHaveProperty("NotificationsOverviewResponse");
     expect(spec.components.schemas).toHaveProperty("ProcessNotificationsResponse");
     expect(spec.components.schemas).toHaveProperty("ScheduleReminderResponse");
+
+    // Contrats L11 — Portabilité Import/Export (DEC-081..090)
+    expect(spec.paths["/restaurants/{restaurantId}/data/imports"]?.get?.["x-required-permissions"]).toEqual(["data:import"]);
+    expect(spec.paths["/restaurants/{restaurantId}/data/imports"]?.post?.["x-required-permissions"]).toEqual(["data:import"]);
+    expect(spec.paths["/restaurants/{restaurantId}/data/imports/{jobId}/preview"]?.post?.["x-required-permissions"]).toEqual(["data:import"]);
+    expect(spec.paths["/restaurants/{restaurantId}/data/imports/{jobId}/commit"]?.post?.["x-required-permissions"]).toEqual(["data:import:commit"]);
+    expect(spec.paths["/restaurants/{restaurantId}/data/exports"]?.post?.["x-required-permissions"]).toEqual(["data:export"]);
+    expect(spec.paths["/restaurants/{restaurantId}/data/exports/{jobId}/download-link"]?.post?.["x-required-permissions"]).toEqual(["data:export:download"]);
+
+    // Contrats L12 — CRM, Rapports Premium, Audit & Super Administration
+    expect(spec.paths["/restaurants/{restaurantId}/customers"]?.get?.["x-required-permissions"]).toEqual(["customer:read"]);
+    expect(spec.paths["/restaurants/{restaurantId}/reports"]?.get?.["x-required-permissions"]).toEqual(["report:read"]);
+    expect(spec.paths["/restaurants/{restaurantId}/reports/{reportId}/shares"]?.post?.["x-required-permissions"]).toEqual(["report:share"]);
+    expect(spec.paths["/restaurants/{restaurantId}/reports/{reportId}/export"]?.post?.["x-required-permissions"]).toEqual(["report:export"]);
+    expect(spec.paths["/restaurants/{restaurantId}/audit"]?.get?.["x-required-permissions"]).toEqual(["audit:read"]);
+    expect(spec.paths["/admin/organizations"]?.get?.["x-required-permissions"]).toEqual(["saas_admin"]);
+    expect(spec.paths["/admin/restaurants"]?.get?.["x-required-permissions"]).toEqual(["saas_admin"]);
+    expect(spec.paths["/admin/incidents"]?.get?.["x-required-permissions"]).toEqual(["saas_admin"]);
   });
 });

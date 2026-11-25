@@ -1,7 +1,9 @@
 import { apiError, apiSuccess, getRequestId, logServerError } from "@/lib/api-response";
+import { recordAuditEventInTx } from "@/lib/audit-engine";
 import { getAuthenticatedContext } from "@/lib/auth";
 import { withAppPool } from "@/lib/db-request";
 import { actorHasPermission, resolveTenantActor } from "@/lib/rbac";
+import { reconcileReportLifecycleInTx } from "@/lib/reports-engine";
 import { withTenantTransaction } from "@ros/db";
 import { z } from "zod";
 
@@ -70,6 +72,19 @@ export async function POST(
              VALUES ($1, $2, 'member_suspended', 'medium', 'success', $3::jsonb)`,
             [restaurantId, authCtx.user.id, JSON.stringify({ memberId, requestId })],
           );
+
+          // L12 : bascule immédiate des rapports créés par le membre en historical_readonly + révocation partages + audit Premium
+          await reconcileReportLifecycleInTx(client, restaurantId);
+          await recordAuditEventInTx(client, {
+            restaurantId,
+            actorUserId: authCtx.user.id,
+            actorKind: actor.isPrimaryOwner ? "owner" : "staff",
+            eventFamily: "staff",
+            action: "member_suspended",
+            objectKind: "membership",
+            objectId: memberId,
+            diff: { targetUserId: target.user_id, previousStatus: target.status, nextStatus: "suspended", requestId },
+          });
 
           return { kind: "ok" as const };
         },

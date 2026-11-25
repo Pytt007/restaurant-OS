@@ -1,0 +1,463 @@
+"use client";
+
+import type {
+  DashboardResponseData,
+  MeResponseData,
+  OperationalReservationItem,
+  ReservationEventDto,
+} from "@ros/contracts";
+
+export class ApiClientError extends Error {
+  readonly status: number;
+  readonly code: string;
+
+  constructor(status: number, code: string, message: string) {
+    super(message);
+    this.name = "ApiClientError";
+    this.status = status;
+    this.code = code;
+  }
+}
+
+interface ApiEnvelope<T> {
+  data?: T;
+  error?: {
+    code?: string;
+    message?: string;
+  };
+}
+
+/**
+ * Client HTTP centralisé Restaurant OS (architecture Phase P1 / Lot 6).
+ * Isole tous les appels `fetch()` hors des composants de page, impose `cache: "no-store"`
+ * et normalise toutes les enveloppes `{ data, error }`.
+ */
+export async function apiRequest<T>(
+  path: string,
+  options?: {
+    method?: "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
+    body?: unknown;
+    idempotencyKey?: string;
+  },
+): Promise<T> {
+  const headers: Record<string, string> = {};
+  if (options?.body !== undefined) {
+    headers["content-type"] = "application/json";
+  }
+  if (options?.idempotencyKey) {
+    headers["idempotency-key"] = options.idempotencyKey;
+  }
+
+  const init: RequestInit = {
+    method: options?.method ?? "GET",
+    cache: "no-store",
+    headers,
+  };
+  if (options?.body !== undefined) {
+    init.body = JSON.stringify(options.body);
+  }
+  const res = await fetch(path, init);
+
+  const json = (await res.json().catch(() => ({}))) as ApiEnvelope<T>;
+  if (!res.ok || json.data === undefined) {
+    throw new ApiClientError(
+      res.status,
+      json.error?.code ?? "HTTP_ERROR",
+      json.error?.message ?? `Erreur serveur (${res.status}).`,
+    );
+  }
+  return json.data;
+}
+
+export async function fetchMe(): Promise<MeResponseData> {
+  return apiRequest<MeResponseData>("/api/v1/me");
+}
+
+export async function fetchDashboard(
+  restaurantId: string,
+  params?: { date?: string | undefined; serviceId?: string | undefined; range?: "day" | "week" | undefined },
+): Promise<DashboardResponseData> {
+  const search = new URLSearchParams();
+  if (params?.date) search.set("date", params.date);
+  if (params?.serviceId) search.set("serviceId", params.serviceId);
+  if (params?.range) search.set("range", params.range);
+  const qs = search.toString();
+  return apiRequest<DashboardResponseData>(
+    `/api/v1/restaurants/${restaurantId}/dashboard${qs ? `?${qs}` : ""}`,
+  );
+}
+
+export interface ReservationsListPayload {
+  restaurant: {
+    id: string;
+    name: string;
+    timezone: string;
+    planCode: "starter" | "pro" | "premium";
+    confirmationMode: "auto" | "manual";
+    pendingTtlMinutes: number;
+    selfCancelCutoffHours: number;
+  };
+  quota: {
+    planCode: "starter" | "pro" | "premium";
+    maxPerCycle: number | null;
+    usedUnits: number;
+    remainingUnits: number | null;
+    cycleKey: string;
+  };
+  actorPermissions: string[];
+  reservations: OperationalReservationItem[];
+}
+
+export async function fetchReservationsList(
+  restaurantId: string,
+  params?: {
+    date?: string | undefined;
+    dateFrom?: string | undefined;
+    dateTo?: string | undefined;
+    serviceId?: string | undefined;
+    zoneId?: string | undefined;
+    state?: string | undefined;
+    search?: string | undefined;
+    limit?: number | undefined;
+  },
+): Promise<ReservationsListPayload> {
+  const search = new URLSearchParams();
+  if (params?.date) search.set("date", params.date);
+  if (params?.dateFrom) search.set("dateFrom", params.dateFrom);
+  if (params?.dateTo) search.set("dateTo", params.dateTo);
+  if (params?.serviceId) search.set("serviceId", params.serviceId);
+  if (params?.zoneId) search.set("zoneId", params.zoneId);
+  if (params?.state && params.state !== "all") search.set("state", params.state);
+  if (params?.search?.trim()) search.set("search", params.search.trim());
+  if (params?.limit) search.set("limit", String(params.limit));
+  const qs = search.toString();
+  return apiRequest<ReservationsListPayload>(
+    `/api/v1/restaurants/${restaurantId}/reservations${qs ? `?${qs}` : ""}`,
+  );
+}
+
+export interface ReservationDetailPayload {
+  reservation: OperationalReservationItem;
+  events: ReservationEventDto[];
+}
+
+export async function fetchReservationDetail(
+  restaurantId: string,
+  reservationId: string,
+): Promise<ReservationDetailPayload> {
+  return apiRequest<ReservationDetailPayload>(
+    `/api/v1/restaurants/${restaurantId}/reservations/${reservationId}`,
+  );
+}
+
+export async function createStaffReservation(
+  restaurantId: string,
+  payload: {
+    name: string;
+    phone?: string;
+    email?: string;
+    notes?: string;
+    partySize: number;
+    startsAt: string;
+    preferredZoneId?: string;
+    preferredTableId?: string;
+  },
+): Promise<{ reservation: OperationalReservationItem; privateToken?: string }> {
+  return apiRequest<{ reservation: OperationalReservationItem; privateToken?: string }>(
+    `/api/v1/restaurants/${restaurantId}/reservations`,
+    {
+      method: "POST",
+      idempotencyKey: crypto.randomUUID(),
+      body: {
+        ...payload,
+        source: "staff",
+      },
+    },
+  );
+}
+
+export type ReservationTransitionAction =
+  | "confirm"
+  | "reject"
+  | "cancel"
+  | "check-in"
+  | "seat"
+  | "complete"
+  | "no-show";
+
+export async function transitionReservation(
+  restaurantId: string,
+  reservationId: string,
+  action: ReservationTransitionAction,
+  body: { expectedVersion: number; reason?: string | undefined; tableId?: string | undefined },
+): Promise<OperationalReservationItem> {
+  return apiRequest<OperationalReservationItem>(
+    `/api/v1/restaurants/${restaurantId}/reservations/${reservationId}/${action}`,
+    {
+      method: "POST",
+      body,
+    },
+  );
+}
+
+export async function reassignReservation(
+  restaurantId: string,
+  reservationId: string,
+  body: {
+    expectedVersion: number;
+    destinationZoneId?: string | undefined;
+    tableId?: string | undefined;
+  },
+): Promise<OperationalReservationItem> {
+  return apiRequest<OperationalReservationItem>(
+    `/api/v1/restaurants/${restaurantId}/reservations/${reservationId}/reassign`,
+    {
+      method: "POST",
+      body,
+    },
+  );
+}
+
+export async function patchReservation(
+  restaurantId: string,
+  reservationId: string,
+  body: {
+    expectedVersion: number;
+    startsAt?: string | undefined;
+    partySize?: number | undefined;
+    preferredZoneId?: string | undefined;
+    preferredTableId?: string | undefined;
+    notes?: string | null | undefined;
+  },
+): Promise<OperationalReservationItem> {
+  return apiRequest<OperationalReservationItem>(
+    `/api/v1/restaurants/${restaurantId}/reservations/${reservationId}`,
+    {
+      method: "PATCH",
+      body,
+    },
+  );
+}
+
+export interface SchedulesSummaryPayload {
+  restaurant: {
+    id: string;
+    name: string;
+    timezone: string;
+    planCode: "starter" | "pro" | "premium";
+  };
+  services: Array<{
+    id: string;
+    weekday: number;
+    serviceName: string;
+    localStart: string;
+    localEnd: string;
+    crossesMidnight: boolean;
+    durationMinutes: number;
+    slotStepMinutes: number;
+    isActive: boolean;
+  }>;
+}
+
+export async function fetchSchedulesSummary(
+  restaurantId: string,
+): Promise<SchedulesSummaryPayload> {
+  return apiRequest<SchedulesSummaryPayload>(
+    `/api/v1/restaurants/${restaurantId}/schedules`,
+  );
+}
+
+export interface FloorOccupancyReservationSummary {
+  id: string;
+  publicReference: string;
+  customerName: string;
+  partySize: number;
+  startsAt: string;
+  endsAt: string;
+  localStartTime: string;
+  localEndTime: string;
+  state: OperationalReservationItem["state"];
+  version: number;
+  tableIds: string[];
+  tableLabels: string[];
+  expiresAt: string | null;
+}
+
+export interface FloorPayload {
+  restaurant: {
+    id: string;
+    name: string;
+    timezone: string;
+    planCode: "starter" | "pro" | "premium";
+  };
+  entitlements: {
+    maxActiveZones: number | null;
+    floorPlan2D: boolean;
+  };
+  permissions: {
+    canWriteTables: boolean;
+    canWriteZones: boolean;
+    canReadReservations?: boolean;
+    canReassign?: boolean;
+    canSeat?: boolean;
+    actorPermissions?: string[];
+  };
+  zones: Array<{
+    id: string;
+    name: string;
+    isActive: boolean;
+    sortOrder: number;
+  }>;
+  tables: Array<{
+    id: string;
+    zoneId: string;
+    zoneName: string;
+    zoneIsActive: boolean;
+    label: string;
+    minCapacity: number;
+    maxCapacity: number;
+    isActive: boolean;
+    layout2d: {
+      posX: number | null;
+      posY: number | null;
+      width: number | null;
+      height: number | null;
+      rotation: number | null;
+    } | null;
+  }>;
+  combinations: Array<{
+    id: string;
+    name: string;
+    minCapacity: number;
+    totalCapacity: number;
+    isActive: boolean;
+    tableIds: string[];
+    tableLabels: string[];
+  }>;
+  occupancyBlocks: Array<{
+    id: string;
+    tableId: string;
+    tableLabel: string;
+    startsAt: string;
+    endsAt: string;
+    reason: string;
+    blockKind: string;
+    active: boolean;
+  }>;
+  occupancy?: {
+    date: string;
+    timeZone: string;
+    serviceId: string | null;
+    serviceName: string | null;
+    time: string | null;
+    windowStartUtc: string;
+    windowEndUtc: string;
+    crossesMidnight: boolean;
+    services: Array<{
+      id: string;
+      serviceName: string;
+      localStart: string;
+      localEnd: string;
+      crossesMidnight: boolean;
+    }>;
+    tableStatuses: Record<
+      string,
+      {
+        status: "inactive" | "blocked" | "occupied" | "pending" | "free";
+        overlappingReservationCount: number;
+        block: {
+          id: string;
+          startsAt: string;
+          endsAt: string;
+          reason: string;
+        } | null;
+        reservation: FloorOccupancyReservationSummary | null;
+      }
+    >;
+    activeReservations: FloorOccupancyReservationSummary[];
+  };
+}
+
+export async function fetchTablesFloor(
+  restaurantId: string,
+  params?: {
+    includeOccupancy?: boolean | undefined;
+    date?: string | undefined;
+    serviceId?: string | undefined;
+    time?: string | undefined;
+  },
+): Promise<FloorPayload> {
+  const search = new URLSearchParams();
+  if (params?.includeOccupancy) search.set("includeOccupancy", "true");
+  if (params?.date) search.set("date", params.date);
+  if (params?.serviceId) search.set("serviceId", params.serviceId);
+  if (params?.time) search.set("time", params.time);
+  const qs = search.toString();
+  return apiRequest<FloorPayload>(
+    `/api/v1/restaurants/${restaurantId}/tables${qs ? `?${qs}` : ""}`,
+  );
+}
+
+export async function createZone(restaurantId: string, name: string) {
+  return apiRequest(`/api/v1/restaurants/${restaurantId}/zones`, {
+    method: "POST",
+    body: { name, isActive: true },
+  });
+}
+
+export async function toggleZoneActive(restaurantId: string, zoneId: string, isActive: boolean) {
+  return apiRequest(`/api/v1/restaurants/${restaurantId}/zones/${zoneId}`, {
+    method: "PATCH",
+    body: { isActive },
+  });
+}
+
+export async function createDiningTable(restaurantId: string, body: Record<string, unknown>) {
+  return apiRequest(`/api/v1/restaurants/${restaurantId}/tables`, {
+    method: "POST",
+    body,
+  });
+}
+
+export async function updateDiningTable(
+  restaurantId: string,
+  tableId: string,
+  body: Record<string, unknown>,
+) {
+  return apiRequest(`/api/v1/restaurants/${restaurantId}/tables/${tableId}`, {
+    method: "PATCH",
+    body,
+  });
+}
+
+export async function createTableCombination(
+  restaurantId: string,
+  body: {
+    name: string;
+    tableIds: string[];
+    minCapacity: number;
+    totalCapacity: number;
+    isActive: boolean;
+  },
+) {
+  return apiRequest(`/api/v1/restaurants/${restaurantId}/table-combinations`, {
+    method: "POST",
+    body,
+  });
+}
+
+export async function createOccupancyBlock(
+  restaurantId: string,
+  body: { tableId: string; startsAt: string; endsAt: string; reason: string },
+) {
+  return apiRequest(`/api/v1/restaurants/${restaurantId}/occupancy-blocks`, {
+    method: "POST",
+    body,
+  });
+}
+
+export async function releaseOccupancyBlock(restaurantId: string, blockId: string) {
+  return apiRequest(`/api/v1/restaurants/${restaurantId}/occupancy-blocks/${blockId}`, {
+    method: "DELETE",
+  });
+}

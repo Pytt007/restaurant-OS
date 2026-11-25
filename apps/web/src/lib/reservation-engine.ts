@@ -926,6 +926,7 @@ export async function transitionReservationInTransaction(
     await swapReservationTablesInTx(client, {
       restaurantId: params.restaurantId,
       reservationId: current.id,
+      timeZone: restaurant.timezone,
       partySize: Number(current.party_size),
       serviceStart: new Date(current.service_start),
       serviceEnd: new Date(current.service_end),
@@ -1031,6 +1032,7 @@ async function swapReservationTablesInTx(
   params: {
     restaurantId: string;
     reservationId: string;
+    timeZone: string;
     partySize: number;
     serviceStart: Date;
     serviceEnd: Date;
@@ -1038,7 +1040,7 @@ async function swapReservationTablesInTx(
     targetTableId?: string | undefined;
   },
 ): Promise<string[]> {
-  const localDate = utcToLocalDateString(params.serviceStart, "UTC");
+  const localDate = utcToLocalDateString(params.serviceStart, params.timeZone);
   const snapshot = await loadRestaurantAvailabilitySnapshot(client, params.restaurantId, localDate);
   if (!snapshot) {
     throw new ReservationEngineError(404, "NOT_FOUND", "Établissement introuvable.");
@@ -1261,6 +1263,7 @@ export async function updateOrReassignReservationInTransaction(
     await swapReservationTablesInTx(client, {
       restaurantId: params.restaurantId,
       reservationId: current.id,
+      timeZone: restaurant.timezone,
       partySize: nextPartySize,
       serviceStart: nextStart,
       serviceEnd: nextEnd,

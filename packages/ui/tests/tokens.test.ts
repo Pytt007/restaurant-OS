@@ -8,12 +8,15 @@ import {
   AppShell,
   Card,
   DataTable,
+  EmptyState,
   FieldInput,
   FieldSelect,
   getActionButtonClassName,
   NeutralBadge,
   PageHeader,
+  ProgressBar,
   ROS_TOKENS_V04,
+  SegmentedTabs,
   StatCard,
   StatusBadge,
 } from "../src/index";
@@ -63,6 +66,9 @@ describe("ROS_TOKENS_V04 & @ros/ui — fidélité Design System Figé V0.4", () 
       StatCard,
       DataTable,
       AppShell,
+      SegmentedTabs,
+      EmptyState,
+      ProgressBar,
     ]) {
       expect(typeof fn).toBe("function");
     }

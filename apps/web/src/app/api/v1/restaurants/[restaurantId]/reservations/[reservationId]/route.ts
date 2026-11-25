@@ -60,9 +60,10 @@ export async function GET(
             from_state: string | null;
             to_state: string;
             event_type: string;
+            metadata_redacted: Record<string, unknown> | null;
             occurred_at: Date;
           }>(
-            `SELECT id, actor_kind, from_state, to_state, event_type, occurred_at
+            `SELECT id, actor_kind, from_state, to_state, event_type, metadata_redacted, occurred_at
              FROM reservation_events
              WHERE restaurant_id = $1 AND reservation_id = $2
              ORDER BY occurred_at ASC`,
@@ -79,6 +80,7 @@ export async function GET(
                 fromState: e.from_state,
                 toState: e.to_state,
                 eventType: e.event_type,
+                metadataRedacted: e.metadata_redacted ?? {},
                 occurredAt: new Date(e.occurred_at).toISOString(),
               })),
             },

@@ -9,17 +9,44 @@ import {
 import { getAuthenticatedContext } from "@/lib/auth";
 import { withAppPool } from "@/lib/db-request";
 import { actorHasPermission, resolveTenantActor } from "@/lib/rbac";
-import { createTableBodySchema } from "@ros/contracts";
+import { cleanupExpiredPendingReservationsInTx } from "@/lib/reservation-engine";
+import { createTableBodySchema, tablesOccupancyQuerySchema } from "@ros/contracts";
 import { withTenantTransaction } from "@ros/db";
 import {
   PLAN_ENTITLEMENTS_V42,
+  addDaysToLocalDate,
   canUseFloorPlan2D,
+  computeFloorPlanTableStatuses,
+  localDateTimeToUtc,
   normalizeEntityName,
+  resolveEffectiveServiceWindows,
+  resolveOperationalDateWindow,
+  utcToLocalDateString,
+  utcToLocalTimeString,
+  type AllowedDurationMinutes,
+  type DiningTableSpec,
+  type OperationalBlockRecord,
+  type OperationalReservationRecord,
   type PlanCode,
+  type ReservationState,
+  type ScheduleExceptionRule,
+  type ServiceScheduleRule,
 } from "@ros/domain";
 import { z } from "zod";
 
 const uuidSchema = z.string().uuid();
+
+function formatPgTime(raw: string): string {
+  return raw.slice(0, 5);
+}
+
+function formatPgDate(raw: Date | string): string {
+  if (typeof raw === "string") return raw.slice(0, 10);
+  const y = String(raw.getUTCFullYear()).padStart(4, "0");
+  const m = String(raw.getUTCMonth() + 1).padStart(2, "0");
+  const d = String(raw.getUTCDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
 
 function hasFloorPlan2DCoords(input: {
   posX?: number | null | undefined;
@@ -48,6 +75,22 @@ export async function GET(
       return apiError(400, "INVALID_INPUT", "Identifiant de restaurant invalide.", requestId);
     }
 
+    const url = new URL(request.url);
+    const parsedQuery = tablesOccupancyQuerySchema.safeParse({
+      includeOccupancy: url.searchParams.get("includeOccupancy") || undefined,
+      date: url.searchParams.get("date") || undefined,
+      serviceId: url.searchParams.get("serviceId") || undefined,
+      time: url.searchParams.get("time") || undefined,
+    });
+    if (!parsedQuery.success) {
+      return apiValidationError(parsedQuery.error, requestId);
+    }
+
+    const wantOccupancy =
+      parsedQuery.data.includeOccupancy === "true" ||
+      parsedQuery.data.includeOccupancy === "1" ||
+      Boolean(parsedQuery.data.date);
+
     return await withAppPool(async (pool) => {
       const authCtx = await getAuthenticatedContext(pool, request);
       if (!authCtx) {
@@ -62,6 +105,11 @@ export async function GET(
           if (!actor) return { kind: "not_found" as const };
           if (!actorHasPermission(actor, "table:read")) {
             return { kind: "forbidden" as const };
+          }
+
+          const nowUtc = new Date();
+          if (wantOccupancy) {
+            await cleanupExpiredPendingReservationsInTx(client, restaurantId, nowUtc);
           }
 
           const restRes = await client.query<{
@@ -165,6 +213,346 @@ export async function GET(
             membersByCombo.set(row.combination_id, list);
           }
 
+          const canReadReservations = actorHasPermission(actor, "reservation:read");
+          const canReassign = actorHasPermission(actor, "reservation:reassign");
+          const canSeat = actorHasPermission(actor, "reservation:seat");
+
+          let occupancyPayload:
+            | {
+                date: string;
+                timeZone: string;
+                serviceId: string | null;
+                serviceName: string | null;
+                time: string | null;
+                windowStartUtc: string;
+                windowEndUtc: string;
+                crossesMidnight: boolean;
+                services: Array<{
+                  id: string;
+                  serviceName: string;
+                  localStart: string;
+                  localEnd: string;
+                  crossesMidnight: boolean;
+                }>;
+                tableStatuses: Record<
+                  string,
+                  {
+                    status: "inactive" | "blocked" | "occupied" | "pending" | "free";
+                    overlappingReservationCount: number;
+                    block: {
+                      id: string;
+                      startsAt: string;
+                      endsAt: string;
+                      reason: string;
+                    } | null;
+                    reservation: {
+                      id: string;
+                      publicReference: string;
+                      customerName: string;
+                      partySize: number;
+                      startsAt: string;
+                      endsAt: string;
+                      localStartTime: string;
+                      localEndTime: string;
+                      state: ReservationState;
+                      version: number;
+                      tableIds: string[];
+                      tableLabels: string[];
+                      expiresAt: string | null;
+                    } | null;
+                  }
+                >;
+                activeReservations: Array<{
+                  id: string;
+                  publicReference: string;
+                  customerName: string;
+                  partySize: number;
+                  startsAt: string;
+                  endsAt: string;
+                  localStartTime: string;
+                  localEndTime: string;
+                  state: ReservationState;
+                  version: number;
+                  tableIds: string[];
+                  tableLabels: string[];
+                  expiresAt: string | null;
+                }>;
+              }
+            | undefined;
+
+          if (wantOccupancy) {
+            const targetDate =
+              parsedQuery.data.date ?? utcToLocalDateString(nowUtc, rest.timezone);
+            const schedRes = await client.query<{
+              id: string;
+              weekday: number;
+              service_name: string;
+              local_start: string;
+              local_end: string;
+              duration_minutes: AllowedDurationMinutes;
+              slot_step_minutes: number;
+              is_active: boolean;
+            }>(
+              `SELECT id, weekday, service_name, local_start::text, local_end::text,
+                      duration_minutes, slot_step_minutes, is_active
+               FROM service_schedules
+               WHERE restaurant_id = $1 AND is_active = true
+               ORDER BY weekday ASC, local_start ASC`,
+              [restaurantId],
+            );
+            const excRes = await client.query<{
+              id: string;
+              local_date: Date | string;
+              service_id: string | null;
+              closed: boolean;
+              override_start: string | null;
+              override_end: string | null;
+              reason: string | null;
+            }>(
+              `SELECT id, local_date::text AS local_date, service_id, closed,
+                      override_start::text, override_end::text, reason
+               FROM schedule_exceptions
+               WHERE restaurant_id = $1
+                 AND local_date BETWEEN ($2::date - interval '1 day')::date AND ($2::date + interval '1 day')::date`,
+              [restaurantId, targetDate],
+            );
+
+            const schedules: ServiceScheduleRule[] = schedRes.rows.map((r) => ({
+              id: r.id,
+              weekday: Number(r.weekday),
+              serviceName: r.service_name,
+              localStart: formatPgTime(r.local_start),
+              localEnd: formatPgTime(r.local_end),
+              durationMinutes: r.duration_minutes,
+              slotStepMinutes: Number(r.slot_step_minutes),
+              isActive: r.is_active,
+            }));
+            const exceptions: ScheduleExceptionRule[] = excRes.rows.map((r) => ({
+              id: r.id,
+              localDate: formatPgDate(r.local_date),
+              serviceId: r.service_id,
+              closed: r.closed,
+              overrideStart: r.override_start ? formatPgTime(r.override_start) : null,
+              overrideEnd: r.override_end ? formatPgTime(r.override_end) : null,
+              reason: r.reason,
+            }));
+
+            const dayWindows = resolveEffectiveServiceWindows(
+              targetDate,
+              rest.timezone,
+              schedules,
+              exceptions,
+            );
+            const selectedServiceWin = parsedQuery.data.serviceId
+              ? dayWindows.find((w) => w.serviceId === parsedQuery.data.serviceId) ?? null
+              : null;
+
+            const opWin = resolveOperationalDateWindow({
+              localDate: targetDate,
+              range: "day",
+              timeZone: rest.timezone,
+              schedules,
+              exceptions,
+              serviceId: parsedQuery.data.serviceId ?? null,
+            });
+
+            let windowStartUtc = selectedServiceWin
+              ? selectedServiceWin.windowStartUtc
+              : opWin.queryStartUtc;
+            let windowEndUtc = selectedServiceWin
+              ? selectedServiceWin.windowEndUtc
+              : opWin.queryEndUtc;
+
+            // Si un horaire local spécifique HH:MM est demandé (ex. 19:30), vérifie l'occupation exacte [t, t + 15min)
+            if (parsedQuery.data.time) {
+              let probeStart = localDateTimeToUtc(targetDate, parsedQuery.data.time, rest.timezone);
+              // Si service nocturne et heure demandée avant l'ouverture du service (ex. 00:30 pour 20:00->02:00) -> J+1
+              if (
+                selectedServiceWin?.crossesMidnight &&
+                probeStart.getTime() < selectedServiceWin.windowStartUtc.getTime()
+              ) {
+                probeStart = localDateTimeToUtc(
+                  addDaysToLocalDate(targetDate, 1),
+                  parsedQuery.data.time,
+                  rest.timezone,
+                );
+              }
+              windowStartUtc = probeStart;
+              windowEndUtc = new Date(probeStart.getTime() + 15 * 60 * 1000);
+            }
+
+            const resRows = await client.query<{
+              id: string;
+              public_reference: string;
+              customer_name: string;
+              party_size: number;
+              service_id: string | null;
+              service_name: string;
+              service_start: Date;
+              service_end: Date;
+              state: ReservationState;
+              expires_at: Date | null;
+              version: number;
+            }>(
+              `SELECT r.id, r.public_reference, c.name AS customer_name, r.party_size,
+                      r.service_id, r.service_name, r.service_start, r.service_end,
+                      r.state, r.expires_at, r.version
+               FROM reservations r
+               INNER JOIN customers c ON c.id = r.customer_id AND c.restaurant_id = r.restaurant_id
+               WHERE r.restaurant_id = $1
+                 AND r.state IN ('pending', 'confirmed', 'checked_in', 'seated')
+                 AND r.service_start < $3::timestamptz
+                 AND r.service_end > $2::timestamptz
+               ORDER BY r.service_start ASC`,
+              [restaurantId, windowStartUtc.toISOString(), windowEndUtc.toISOString()],
+            );
+
+            const resIds = resRows.rows.map((r) => r.id);
+            const allocByRes = new Map<string, Array<{ tableId: string; label: string }>>();
+            if (resIds.length > 0) {
+              const allocRes = await client.query<{
+                reservation_id: string;
+                table_id: string;
+                label: string;
+              }>(
+                `SELECT a.reservation_id, a.table_id, t.label
+                 FROM reservation_table_allocations a
+                 INNER JOIN dining_tables t ON t.id = a.table_id AND t.restaurant_id = a.restaurant_id
+                 WHERE a.restaurant_id = $1 AND a.reservation_id = ANY($2::uuid[]) AND a.active = true
+                 ORDER BY t.label ASC`,
+                [restaurantId, resIds],
+              );
+              for (const row of allocRes.rows) {
+                const arr = allocByRes.get(row.reservation_id) ?? [];
+                arr.push({ tableId: row.table_id, label: row.label });
+                allocByRes.set(row.reservation_id, arr);
+              }
+            }
+
+            const opReservations: OperationalReservationRecord[] = resRows.rows.map((r) => {
+              const allocs = allocByRes.get(r.id) ?? [];
+              return {
+                id: r.id,
+                publicReference: r.public_reference,
+                customerName: r.customer_name,
+                partySize: Number(r.party_size),
+                serviceId: r.service_id,
+                serviceName: r.service_name,
+                startsAtUtc: new Date(r.service_start),
+                endsAtUtc: new Date(r.service_end),
+                state: r.state,
+                expiresAtUtc: r.expires_at ? new Date(r.expires_at) : null,
+                version: Number(r.version),
+                tableIds: allocs.map((a) => a.tableId),
+                tableLabels: allocs.map((a) => a.label),
+              };
+            });
+
+            const domainTables: DiningTableSpec[] = tablesRes.rows.map((t) => ({
+              id: t.id,
+              zoneId: t.zone_id,
+              label: t.label,
+              minCapacity: Number(t.min_capacity),
+              maxCapacity: Number(t.max_capacity),
+              isActive: t.is_active,
+              zoneIsActive: t.zone_is_active,
+            }));
+
+            const domainBlocks: OperationalBlockRecord[] = blocksRes.rows.map((b) => ({
+              id: b.id,
+              tableId: b.table_id,
+              startsAtUtc: new Date(b.starts_at),
+              endsAtUtc: new Date(b.ends_at),
+              reason: b.reason,
+              blockKind: b.block_kind,
+            }));
+
+            const computedStatuses = computeFloorPlanTableStatuses({
+              tables: domainTables,
+              reservations: opReservations,
+              occupancyBlocks: domainBlocks,
+              windowStartUtc,
+              windowEndUtc,
+            });
+
+            const resMap = new Map(opReservations.map((r) => [r.id, r]));
+            const blockMap = new Map(domainBlocks.map((b) => [b.id, b]));
+            const tableStatuses: NonNullable<typeof occupancyPayload>["tableStatuses"] = {};
+
+            for (const st of computedStatuses) {
+              const blk = st.blockId ? blockMap.get(st.blockId) ?? null : null;
+              const resObj =
+                canReadReservations && st.reservationId
+                  ? resMap.get(st.reservationId) ?? null
+                  : null;
+              tableStatuses[st.tableId] = {
+                status: st.status,
+                overlappingReservationCount: st.overlappingReservationCount,
+                block: blk
+                  ? {
+                      id: blk.id,
+                      startsAt: blk.startsAtUtc.toISOString(),
+                      endsAt: blk.endsAtUtc.toISOString(),
+                      reason: blk.reason,
+                    }
+                  : null,
+                reservation: resObj
+                  ? {
+                      id: resObj.id,
+                      publicReference: resObj.publicReference,
+                      customerName: resObj.customerName,
+                      partySize: resObj.partySize,
+                      startsAt: resObj.startsAtUtc.toISOString(),
+                      endsAt: resObj.endsAtUtc.toISOString(),
+                      localStartTime: utcToLocalTimeString(resObj.startsAtUtc, rest.timezone),
+                      localEndTime: utcToLocalTimeString(resObj.endsAtUtc, rest.timezone),
+                      state: resObj.state,
+                      version: resObj.version,
+                      tableIds: resObj.tableIds,
+                      tableLabels: resObj.tableLabels,
+                      expiresAt: resObj.expiresAtUtc ? resObj.expiresAtUtc.toISOString() : null,
+                    }
+                  : null,
+              };
+            }
+
+            occupancyPayload = {
+              date: targetDate,
+              timeZone: rest.timezone,
+              serviceId: selectedServiceWin?.serviceId ?? null,
+              serviceName: selectedServiceWin?.serviceName ?? null,
+              time: parsedQuery.data.time ?? null,
+              windowStartUtc: windowStartUtc.toISOString(),
+              windowEndUtc: windowEndUtc.toISOString(),
+              crossesMidnight: selectedServiceWin?.crossesMidnight ?? opWin.crossesMidnight,
+              services: dayWindows.map((w) => ({
+                id: w.serviceId,
+                serviceName: w.serviceName,
+                localStart: utcToLocalTimeString(w.windowStartUtc, rest.timezone),
+                localEnd: utcToLocalTimeString(w.windowEndUtc, rest.timezone),
+                crossesMidnight: w.crossesMidnight,
+              })),
+              tableStatuses,
+              activeReservations: canReadReservations
+                ? opReservations.map((r) => ({
+                    id: r.id,
+                    publicReference: r.publicReference,
+                    customerName: r.customerName,
+                    partySize: r.partySize,
+                    startsAt: r.startsAtUtc.toISOString(),
+                    endsAt: r.endsAtUtc.toISOString(),
+                    localStartTime: utcToLocalTimeString(r.startsAtUtc, rest.timezone),
+                    localEndTime: utcToLocalTimeString(r.endsAtUtc, rest.timezone),
+                    state: r.state,
+                    version: r.version,
+                    tableIds: r.tableIds,
+                    tableLabels: r.tableLabels,
+                    expiresAt: r.expiresAtUtc ? r.expiresAtUtc.toISOString() : null,
+                  }))
+                : [],
+            };
+          }
+
           return {
             kind: "ok" as const,
             data: {
@@ -181,6 +569,10 @@ export async function GET(
               permissions: {
                 canWriteTables: actorHasPermission(actor, "table:write"),
                 canWriteZones: actorHasPermission(actor, "zone:write"),
+                canReadReservations,
+                canReassign,
+                canSeat,
+                actorPermissions: Array.from(actor.permissions),
               },
               zones: zonesRes.rows.map((zRow) => ({
                 id: zRow.id,
@@ -230,10 +622,11 @@ export async function GET(
                 blockKind: bRow.block_kind,
                 active: bRow.active,
               })),
+              ...(occupancyPayload ? { occupancy: occupancyPayload } : {}),
             },
           };
         },
-        { userId: authCtx.user.id, readOnly: true },
+        { userId: authCtx.user.id, readOnly: !wantOccupancy },
       );
 
       if (outcome.kind === "not_found") {

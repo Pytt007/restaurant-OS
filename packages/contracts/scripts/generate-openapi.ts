@@ -3,15 +3,15 @@ import path from "node:path";
 import { API_ERROR_CODES } from "../src/api.ts";
 
 /**
- * Génère la spécification OpenAPI 3.1.0 de /api/v1 (Lot 0 + Lot 1 L01).
+ * Génère la spécification OpenAPI 3.1.0 de /api/v1 (Lots 0 à 6).
  */
 const openapiSpec = {
   openapi: "3.1.0",
   info: {
     title: "Restaurant OS API",
-    version: "1.5.0-l05",
+    version: "1.6.0-l06",
     description:
-      "Contrat REST versionné /api/v1 (Lots 0 à 5 : auth/2FA, tenants RLS, RBAC/invitations/transfert, services/horaires/zones/tables/disponibilités, moteur de réservation transactionnel & site public, liens privés sécurisés et widget Pro/Premium CORS/CSP). Conforme à Restaurant OS V4.2 (DEC-001 à DEC-090).",
+      "Contrat REST versionné /api/v1 (Lots 0 à 6 : auth/2FA, tenants RLS, RBAC/invitations/transfert, services/horaires/zones/tables/disponibilités, moteur de réservation transactionnel, site public & widget Pro/Premium CORS/CSP, dashboard opérationnel, calendrier, gestion des réservations et plan de salle 2D). Conforme à Restaurant OS V4.2 (DEC-001 à DEC-090).",
   },
   servers: [{ url: "/api/v1", description: "API v1 locale" }],
   paths: {
@@ -307,11 +307,143 @@ const openapiSpec = {
         responses: { "200": { description: "Zone mise à jour" }, "403": { description: "zone:write requis ou limite Starter" } },
       },
     },
+    "/restaurants/{restaurantId}/dashboard": {
+      get: {
+        operationId: "getRestaurantDashboard",
+        summary:
+          "Consulter les indicateurs opérationnels réels du dashboard (KPIs V4.2, flux horaire/journalier, occupation des tables et prochaines arrivées — L06)",
+        description:
+          "Permission serveur `dashboard:read` obligatoire sous transaction PostgreSQL FORCE RLS. Nettoie inline les demandes pending expirées, respecte le fuseau IANA et les services traversant minuit. Minimisation PII : si l'acteur ne détient pas `reservation:read`, `upcomingArrivals` est vide et aucune identité client n'est exposée.",
+        "x-required-permissions": ["dashboard:read"],
+        "x-optional-permissions": ["reservation:read", "reservation:create", "table:read"],
+        parameters: [
+          {
+            name: "restaurantId",
+            in: "path",
+            required: true,
+            schema: { type: "string", format: "uuid" },
+          },
+          {
+            name: "date",
+            in: "query",
+            required: false,
+            description: "Date locale de référence (YYYY-MM-DD, défaut = date locale courante du restaurant).",
+            schema: { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}$" },
+          },
+          {
+            name: "serviceId",
+            in: "query",
+            required: false,
+            description: "Filtre optionnel sur un service spécifique.",
+            schema: { type: "string", format: "uuid" },
+          },
+          {
+            name: "range",
+            in: "query",
+            required: false,
+            description: "Granularité de la période opérationnelle : journée (`day`) ou semaine lundi-dimanche (`week`).",
+            schema: { type: "string", enum: ["day", "week"], default: "day" },
+          },
+        ],
+        responses: {
+          "200": {
+            description: "Indicateurs opérationnels calculés en direct depuis PostgreSQL",
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/DashboardResponse" },
+              },
+            },
+          },
+          "400": {
+            description: "Paramètre de chemin ou de requête invalide (INVALID_INPUT)",
+            content: { "application/json": { schema: { $ref: "#/components/schemas/ApiErrorEnvelope" } } },
+          },
+          "401": {
+            description: "Session absente ou invalide (AUTH_REQUIRED)",
+            content: { "application/json": { schema: { $ref: "#/components/schemas/ApiErrorEnvelope" } } },
+          },
+          "403": {
+            description: "Permission `dashboard:read` manquante (FORBIDDEN)",
+            content: { "application/json": { schema: { $ref: "#/components/schemas/ApiErrorEnvelope" } } },
+          },
+          "404": {
+            description: "Restaurant introuvable ou hors périmètre tenant (NOT_FOUND)",
+            content: { "application/json": { schema: { $ref: "#/components/schemas/ApiErrorEnvelope" } } },
+          },
+        },
+      },
+    },
     "/restaurants/{restaurantId}/tables": {
       get: {
         operationId: "listTablesAndFloorConfig",
-        summary: "Lister tables, coordonnées 2D Pro/Premium, combinaisons explicites et blocs d'occupation (L03)",
-        responses: { "200": { description: "Configuration de salle" } },
+        summary:
+          "Lister tables, coordonnées 2D Pro/Premium, combinaisons explicites, blocs d'occupation et (L06) occupation opérationnelle en direct",
+        description:
+          "Permission serveur `table:read` obligatoire sous transaction FORCE RLS. Starter expose uniquement la vue liste (`floorPlan2D: false`, `layout2d: null`). Si `includeOccupancy=true` ou `date` est fourni, calcule le statut réel (`free`, `pending`, `occupied`, `blocked`, `inactive`) sur `[début, fin)`. Minimisation PII : si l'acteur n'a pas `reservation:read`, les coordonnées client sont omises (`reservation: null`, `activeReservations: []`).",
+        "x-required-permissions": ["table:read"],
+        "x-optional-permissions": ["table:write", "zone:write", "reservation:read", "reservation:reassign", "reservation:seat"],
+        parameters: [
+          {
+            name: "restaurantId",
+            in: "path",
+            required: true,
+            schema: { type: "string", format: "uuid" },
+          },
+          {
+            name: "includeOccupancy",
+            in: "query",
+            required: false,
+            description: "Inclut le calcul d'occupation opérationnelle L06 (`true` ou `1`).",
+            schema: { type: "string", enum: ["true", "1", "false", "0"] },
+          },
+          {
+            name: "date",
+            in: "query",
+            required: false,
+            description: "Date locale de service (YYYY-MM-DD) ; active implicitement le calcul d'occupation.",
+            schema: { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}$" },
+          },
+          {
+            name: "serviceId",
+            in: "query",
+            required: false,
+            description: "Filtre d'occupation sur un service précis (gère les passages à minuit).",
+            schema: { type: "string", format: "uuid" },
+          },
+          {
+            name: "time",
+            in: "query",
+            required: false,
+            description: "Créneau local précis `HH:MM` pour sonder l'occupation sur `[t, t + 15 min)`.",
+            schema: { type: "string", pattern: "^([01]\\d|2[0-3]):[0-5]\\d$" },
+          },
+        ],
+        responses: {
+          "200": {
+            description: "Configuration de salle et occupation opérationnelle optionnelle",
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/TablesFloorResponse" },
+              },
+            },
+          },
+          "400": {
+            description: "Identifiant ou paramètre de requête invalide (INVALID_INPUT)",
+            content: { "application/json": { schema: { $ref: "#/components/schemas/ApiErrorEnvelope" } } },
+          },
+          "401": {
+            description: "Session absente (AUTH_REQUIRED)",
+            content: { "application/json": { schema: { $ref: "#/components/schemas/ApiErrorEnvelope" } } },
+          },
+          "403": {
+            description: "Permission `table:read` requise (FORBIDDEN)",
+            content: { "application/json": { schema: { $ref: "#/components/schemas/ApiErrorEnvelope" } } },
+          },
+          "404": {
+            description: "Restaurant introuvable ou hors périmètre tenant (NOT_FOUND)",
+            content: { "application/json": { schema: { $ref: "#/components/schemas/ApiErrorEnvelope" } } },
+          },
+        },
       },
       post: {
         operationId: "createDiningTable",
@@ -425,24 +557,174 @@ const openapiSpec = {
     "/restaurants/{restaurantId}/reservations": {
       get: {
         operationId: "listRestaurantReservations",
-        summary: "Lister les réservations du restaurant et le solde de quota Starter (L04)",
-        responses: { "200": { description: "Liste des réservations" } },
+        summary:
+          "Lister et filtrer les réservations du restaurant (date, plage semaine, service, zone, statut, recherche) et le quota Starter (L04 / L06)",
+        description:
+          "Permission serveur `reservation:read` obligatoire sous transaction FORCE RLS. Nettoie inline les demandes pending expirées. Respecte le fuseau IANA et les services traversant minuit lorsque `date` est fourni.",
+        "x-required-permissions": ["reservation:read"],
+        parameters: [
+          {
+            name: "restaurantId",
+            in: "path",
+            required: true,
+            schema: { type: "string", format: "uuid" },
+          },
+          {
+            name: "date",
+            in: "query",
+            required: false,
+            description: "Journée opérationnelle locale (YYYY-MM-DD, inclut les services nocturnes traversant minuit).",
+            schema: { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}$" },
+          },
+          {
+            name: "dateFrom",
+            in: "query",
+            required: false,
+            description: "Borne locale de début (YYYY-MM-DD, vue semaine calendrier).",
+            schema: { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}$" },
+          },
+          {
+            name: "dateTo",
+            in: "query",
+            required: false,
+            description: "Borne locale de fin inclusive (YYYY-MM-DD, vue semaine calendrier).",
+            schema: { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}$" },
+          },
+          {
+            name: "serviceId",
+            in: "query",
+            required: false,
+            schema: { type: "string", format: "uuid" },
+          },
+          {
+            name: "zoneId",
+            in: "query",
+            required: false,
+            description: "Filtre sur les réservations allouées à au moins une table de la zone.",
+            schema: { type: "string", format: "uuid" },
+          },
+          {
+            name: "state",
+            in: "query",
+            required: false,
+            description: "Filtre sur un état précis, `active` (pending/confirmed/checked_in/seated) ou `all`.",
+            schema: {
+              type: "string",
+              enum: [
+                "all",
+                "active",
+                "pending",
+                "confirmed",
+                "rejected",
+                "expired",
+                "canceled",
+                "checked_in",
+                "seated",
+                "completed",
+                "no_show",
+              ],
+            },
+          },
+          {
+            name: "search",
+            in: "query",
+            required: false,
+            description: "Recherche insensible à la casse sur référence publique, nom, téléphone ou e-mail client.",
+            schema: { type: "string", maxLength: 120 },
+          },
+          {
+            name: "limit",
+            in: "query",
+            required: false,
+            schema: { type: "integer", minimum: 1, maximum: 200, default: 50 },
+          },
+        ],
+        responses: {
+          "200": {
+            description: "Liste filtrée des réservations, quota Starter et permissions acteur",
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/ReservationsListResponse" },
+              },
+            },
+          },
+          "400": {
+            description: "Paramètres de filtrage invalides (INVALID_INPUT)",
+            content: { "application/json": { schema: { $ref: "#/components/schemas/ApiErrorEnvelope" } } },
+          },
+          "401": {
+            description: "Session absente (AUTH_REQUIRED)",
+            content: { "application/json": { schema: { $ref: "#/components/schemas/ApiErrorEnvelope" } } },
+          },
+          "403": {
+            description: "Permission `reservation:read` requise (FORBIDDEN)",
+            content: { "application/json": { schema: { $ref: "#/components/schemas/ApiErrorEnvelope" } } },
+          },
+          "404": {
+            description: "Restaurant introuvable ou hors périmètre tenant (NOT_FOUND)",
+            content: { "application/json": { schema: { $ref: "#/components/schemas/ApiErrorEnvelope" } } },
+          },
+        },
       },
       post: {
         operationId: "createStaffReservation",
         summary: "Créer une réservation côté staff avec Idempotency-Key, allocation atomique et quota Starter (L04)",
+        "x-required-permissions": ["reservation:create"],
         responses: { "201": { description: "Réservation créée" }, "409": { description: "Conflit occupation/idempotence" } },
       },
     },
     "/restaurants/{restaurantId}/reservations/{reservationId}": {
       get: {
         operationId: "getRestaurantReservation",
-        summary: "Lire le détail et l'historique append-only d'une réservation (L04)",
-        responses: { "200": { description: "Détail réservation" } },
+        summary: "Lire le détail complet et l'historique append-only des événements expurgés d'une réservation (L04 / L06)",
+        description:
+          "Permission serveur `reservation:read` obligatoire sous transaction FORCE RLS. N'expose jamais de jeton privé en clair ni son hash SHA-256.",
+        "x-required-permissions": ["reservation:read"],
+        parameters: [
+          {
+            name: "restaurantId",
+            in: "path",
+            required: true,
+            schema: { type: "string", format: "uuid" },
+          },
+          {
+            name: "reservationId",
+            in: "path",
+            required: true,
+            schema: { type: "string", format: "uuid" },
+          },
+        ],
+        responses: {
+          "200": {
+            description: "Détail de la réservation et historique chronologique `events` avec `metadataRedacted`",
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/ReservationDetailResponse" },
+              },
+            },
+          },
+          "400": {
+            description: "Identifiants invalides (INVALID_INPUT)",
+            content: { "application/json": { schema: { $ref: "#/components/schemas/ApiErrorEnvelope" } } },
+          },
+          "401": {
+            description: "Session absente (AUTH_REQUIRED)",
+            content: { "application/json": { schema: { $ref: "#/components/schemas/ApiErrorEnvelope" } } },
+          },
+          "403": {
+            description: "Permission `reservation:read` requise (FORBIDDEN)",
+            content: { "application/json": { schema: { $ref: "#/components/schemas/ApiErrorEnvelope" } } },
+          },
+          "404": {
+            description: "Réservation ou restaurant inaccessible (NOT_FOUND)",
+            content: { "application/json": { schema: { $ref: "#/components/schemas/ApiErrorEnvelope" } } },
+          },
+        },
       },
       patch: {
         operationId: "updateRestaurantReservation",
         summary: "Modifier horaire/couverts/table avec expectedVersion et préservation d'ancien hold en cas d'échec (L04, RES-009)",
+        "x-required-permissions": ["reservation:update"],
         responses: { "200": { description: "Réservation modifiée" }, "409": { description: "Conflit version ou occupation" } },
       },
     },
@@ -543,6 +825,375 @@ const openapiSpec = {
               },
             },
           },
+        },
+      },
+      ReservationState: {
+        type: "string",
+        enum: [
+          "pending",
+          "confirmed",
+          "rejected",
+          "expired",
+          "canceled",
+          "checked_in",
+          "seated",
+          "completed",
+          "no_show",
+        ],
+      },
+      ReservationItem: {
+        type: "object",
+        required: [
+          "id",
+          "publicReference",
+          "restaurantId",
+          "customer",
+          "partySize",
+          "serviceName",
+          "startsAt",
+          "endsAt",
+          "durationMinutes",
+          "state",
+          "confirmationMode",
+          "source",
+          "version",
+          "tableIds",
+          "tableLabels",
+          "createdAt",
+        ],
+        properties: {
+          id: { type: "string", format: "uuid" },
+          publicReference: { type: "string" },
+          restaurantId: { type: "string", format: "uuid" },
+          customer: {
+            type: "object",
+            required: ["id", "name", "phone", "email"],
+            properties: {
+              id: { type: "string", format: "uuid" },
+              name: { type: "string" },
+              phone: { type: ["string", "null"] },
+              email: { type: ["string", "null"] },
+            },
+          },
+          partySize: { type: "integer", minimum: 1 },
+          serviceId: { type: ["string", "null"], format: "uuid" },
+          serviceName: { type: "string" },
+          startsAt: { type: "string", format: "date-time" },
+          endsAt: { type: "string", format: "date-time" },
+          durationMinutes: { type: "integer", enum: [60, 90, 120, 150, 180] },
+          state: { $ref: "#/components/schemas/ReservationState" },
+          confirmationMode: { type: "string", enum: ["auto", "manual"] },
+          expiresAt: { type: ["string", "null"], format: "date-time" },
+          source: { type: "string", enum: ["public", "widget", "staff", "imported"] },
+          notes: { type: ["string", "null"] },
+          canceledAt: { type: ["string", "null"], format: "date-time" },
+          cancelReason: { type: ["string", "null"] },
+          version: { type: "integer", minimum: 1 },
+          tableIds: { type: "array", items: { type: "string", format: "uuid" } },
+          tableLabels: { type: "array", items: { type: "string" } },
+          zoneIds: { type: "array", items: { type: "string", format: "uuid" } },
+          zoneNames: { type: "array", items: { type: "string" } },
+          createdAt: { type: "string", format: "date-time" },
+        },
+      },
+      ReservationEvent: {
+        type: "object",
+        required: ["id", "actorKind", "fromState", "toState", "eventType", "metadataRedacted", "occurredAt"],
+        properties: {
+          id: { type: "string", format: "uuid" },
+          actorKind: { type: "string", enum: ["staff", "guest", "system"] },
+          fromState: { type: ["string", "null"] },
+          toState: { type: "string" },
+          eventType: { type: "string" },
+          metadataRedacted: { type: "object", additionalProperties: true },
+          occurredAt: { type: "string", format: "date-time" },
+        },
+      },
+      ReservationsListResponse: {
+        type: "object",
+        required: ["data", "meta"],
+        properties: {
+          data: {
+            type: "object",
+            required: ["restaurant", "quota", "actorPermissions", "reservations"],
+            properties: {
+              restaurant: { type: "object", additionalProperties: true },
+              quota: { type: "object", additionalProperties: true },
+              actorPermissions: { type: "array", items: { type: "string" } },
+              reservations: {
+                type: "array",
+                items: { $ref: "#/components/schemas/ReservationItem" },
+              },
+            },
+          },
+          meta: { $ref: "#/components/schemas/ApiMeta" },
+        },
+      },
+      ReservationDetailResponse: {
+        type: "object",
+        required: ["data", "meta"],
+        properties: {
+          data: {
+            type: "object",
+            required: ["reservation", "events"],
+            properties: {
+              reservation: { $ref: "#/components/schemas/ReservationItem" },
+              events: {
+                type: "array",
+                items: { $ref: "#/components/schemas/ReservationEvent" },
+              },
+            },
+          },
+          meta: { $ref: "#/components/schemas/ApiMeta" },
+        },
+      },
+      DashboardResponse: {
+        type: "object",
+        required: ["data", "meta"],
+        properties: {
+          data: {
+            type: "object",
+            required: [
+              "restaurant",
+              "period",
+              "services",
+              "kpis",
+              "occupancy",
+              "quota",
+              "timeline",
+              "nextPendingExpiresAt",
+              "canReadReservations",
+              "canCreateReservations",
+              "canReadTables",
+              "upcomingArrivals",
+              "generatedAt",
+            ],
+            properties: {
+              restaurant: {
+                type: "object",
+                required: ["id", "name", "timezone", "planCode", "confirmationMode", "pendingTtlMinutes"],
+                properties: {
+                  id: { type: "string", format: "uuid" },
+                  name: { type: "string" },
+                  timezone: { type: "string" },
+                  planCode: { type: "string", enum: ["starter", "pro", "premium"] },
+                  confirmationMode: { type: "string", enum: ["auto", "manual"] },
+                  pendingTtlMinutes: { type: "integer", enum: [15, 30, 60, 120] },
+                },
+              },
+              period: {
+                type: "object",
+                required: ["date", "range", "startLocalDate", "endLocalDate", "serviceId", "crossesMidnight"],
+                properties: {
+                  date: { type: "string" },
+                  range: { type: "string", enum: ["day", "week"] },
+                  startLocalDate: { type: "string" },
+                  endLocalDate: { type: "string" },
+                  serviceId: { type: ["string", "null"], format: "uuid" },
+                  crossesMidnight: { type: "boolean" },
+                },
+              },
+              services: {
+                type: "array",
+                items: {
+                  type: "object",
+                  required: ["id", "serviceName", "localDate", "localStart", "localEnd", "crossesMidnight"],
+                  properties: {
+                    id: { type: "string", format: "uuid" },
+                    serviceName: { type: "string" },
+                    localDate: { type: "string" },
+                    localStart: { type: "string" },
+                    localEnd: { type: "string" },
+                    crossesMidnight: { type: "boolean" },
+                  },
+                },
+              },
+              kpis: {
+                type: "object",
+                required: [
+                  "reservationsTotal",
+                  "confirmedCount",
+                  "pendingCount",
+                  "checkedInCount",
+                  "seatedCount",
+                  "completedCount",
+                  "canceledCount",
+                  "rejectedCount",
+                  "expiredCount",
+                  "noShowCount",
+                  "expectedCovers",
+                ],
+                properties: {
+                  reservationsTotal: { type: "integer" },
+                  confirmedCount: { type: "integer" },
+                  pendingCount: { type: "integer" },
+                  checkedInCount: { type: "integer" },
+                  seatedCount: { type: "integer" },
+                  completedCount: { type: "integer" },
+                  canceledCount: { type: "integer" },
+                  rejectedCount: { type: "integer" },
+                  expiredCount: { type: "integer" },
+                  noShowCount: { type: "integer" },
+                  expectedCovers: { type: "integer" },
+                },
+              },
+              occupancy: {
+                type: "object",
+                required: ["assignedCovers", "totalActiveCapacity", "ratioPercent", "activeTablesCount"],
+                properties: {
+                  assignedCovers: { type: "integer" },
+                  totalActiveCapacity: { type: "integer" },
+                  ratioPercent: { type: "number" },
+                  activeTablesCount: { type: "integer" },
+                },
+              },
+              quota: { type: "object", additionalProperties: true },
+              timeline: {
+                type: "array",
+                items: {
+                  type: "object",
+                  required: ["label", "startsAtUtc", "endsAtUtc", "reservationsCount", "coversCount", "isPeak"],
+                  properties: {
+                    label: { type: "string" },
+                    startsAtUtc: { type: "string", format: "date-time" },
+                    endsAtUtc: { type: "string", format: "date-time" },
+                    reservationsCount: { type: "integer" },
+                    coversCount: { type: "integer" },
+                    isPeak: { type: "boolean" },
+                  },
+                },
+              },
+              nextPendingExpiresAt: { type: ["string", "null"], format: "date-time" },
+              canReadReservations: { type: "boolean" },
+              canCreateReservations: { type: "boolean" },
+              canReadTables: { type: "boolean" },
+              upcomingArrivals: {
+                type: "array",
+                description: "Vide si l'acteur ne détient pas `reservation:read` (minimisation PII).",
+                items: {
+                  type: "object",
+                  required: [
+                    "id",
+                    "publicReference",
+                    "customerName",
+                    "partySize",
+                    "serviceName",
+                    "startsAt",
+                    "endsAt",
+                    "localStartTime",
+                    "localEndTime",
+                    "state",
+                    "expiresAt",
+                    "version",
+                    "tableLabels",
+                  ],
+                  properties: {
+                    id: { type: "string", format: "uuid" },
+                    publicReference: { type: "string" },
+                    customerName: { type: "string" },
+                    partySize: { type: "integer" },
+                    serviceName: { type: "string" },
+                    startsAt: { type: "string", format: "date-time" },
+                    endsAt: { type: "string", format: "date-time" },
+                    localStartTime: { type: "string" },
+                    localEndTime: { type: "string" },
+                    state: { $ref: "#/components/schemas/ReservationState" },
+                    expiresAt: { type: ["string", "null"], format: "date-time" },
+                    version: { type: "integer" },
+                    tableLabels: { type: "array", items: { type: "string" } },
+                  },
+                },
+              },
+              generatedAt: { type: "string", format: "date-time" },
+            },
+          },
+          meta: { $ref: "#/components/schemas/ApiMeta" },
+        },
+      },
+      FloorTableOccupancyStatus: {
+        type: "object",
+        required: ["status", "overlappingReservationCount", "block", "reservation"],
+        properties: {
+          status: { type: "string", enum: ["inactive", "blocked", "occupied", "pending", "free"] },
+          overlappingReservationCount: { type: "integer" },
+          block: { type: ["object", "null"], additionalProperties: true },
+          reservation: {
+            type: ["object", "null"],
+            description: "Null si libre ou si l'acteur ne détient pas `reservation:read` (minimisation PII).",
+            additionalProperties: true,
+          },
+        },
+      },
+      TablesFloorResponse: {
+        type: "object",
+        required: ["data", "meta"],
+        properties: {
+          data: {
+            type: "object",
+            required: ["restaurant", "entitlements", "permissions", "zones", "tables", "combinations", "occupancyBlocks"],
+            properties: {
+              restaurant: { type: "object", additionalProperties: true },
+              entitlements: {
+                type: "object",
+                required: ["maxActiveZones", "floorPlan2D"],
+                properties: {
+                  maxActiveZones: { type: ["integer", "null"] },
+                  floorPlan2D: { type: "boolean" },
+                },
+              },
+              permissions: {
+                type: "object",
+                required: ["canWriteTables", "canWriteZones"],
+                properties: {
+                  canWriteTables: { type: "boolean" },
+                  canWriteZones: { type: "boolean" },
+                  canReadReservations: { type: "boolean" },
+                  canReassign: { type: "boolean" },
+                  canSeat: { type: "boolean" },
+                  actorPermissions: { type: "array", items: { type: "string" } },
+                },
+              },
+              zones: { type: "array", items: { type: "object", additionalProperties: true } },
+              tables: { type: "array", items: { type: "object", additionalProperties: true } },
+              combinations: { type: "array", items: { type: "object", additionalProperties: true } },
+              occupancyBlocks: { type: "array", items: { type: "object", additionalProperties: true } },
+              occupancy: {
+                type: "object",
+                description: "Présent uniquement si `includeOccupancy=true` ou `date` est transmis (L06).",
+                required: [
+                  "date",
+                  "timeZone",
+                  "windowStartUtc",
+                  "windowEndUtc",
+                  "crossesMidnight",
+                  "services",
+                  "tableStatuses",
+                  "activeReservations",
+                ],
+                properties: {
+                  date: { type: "string" },
+                  timeZone: { type: "string" },
+                  serviceId: { type: ["string", "null"], format: "uuid" },
+                  serviceName: { type: ["string", "null"] },
+                  time: { type: ["string", "null"] },
+                  windowStartUtc: { type: "string", format: "date-time" },
+                  windowEndUtc: { type: "string", format: "date-time" },
+                  crossesMidnight: { type: "boolean" },
+                  services: { type: "array", items: { type: "object", additionalProperties: true } },
+                  tableStatuses: {
+                    type: "object",
+                    additionalProperties: { $ref: "#/components/schemas/FloorTableOccupancyStatus" },
+                  },
+                  activeReservations: {
+                    type: "array",
+                    description: "Vide si l'acteur ne détient pas `reservation:read` (minimisation PII).",
+                    items: { type: "object", additionalProperties: true },
+                  },
+                },
+              },
+            },
+          },
+          meta: { $ref: "#/components/schemas/ApiMeta" },
         },
       },
     },

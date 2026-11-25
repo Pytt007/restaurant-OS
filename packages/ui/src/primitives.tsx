@@ -369,3 +369,118 @@ export function AppShell({
     </div>
   );
 }
+
+export interface SegmentedTabOption<T extends string = string> {
+  readonly value: T;
+  readonly label: string;
+}
+
+export interface SegmentedTabsProps<T extends string = string> {
+  ariaLabel: string;
+  options: readonly SegmentedTabOption<T>[];
+  value: T;
+  onChange: (value: T) => void;
+  className?: string;
+}
+
+/**
+ * Sélecteur d'onglets segmenté tokenisé V0.4 (ex. Jour/Semaine, Exploitation/Configuration).
+ */
+export function SegmentedTabs<T extends string = string>({
+  ariaLabel,
+  options,
+  value,
+  onChange,
+  className = "",
+}: SegmentedTabsProps<T>) {
+  return (
+    <div
+      role="tablist"
+      aria-label={ariaLabel}
+      className={`inline-flex max-w-full flex-wrap gap-1 rounded-[var(--ros-radius-control)] border border-[var(--ros-border)] bg-[var(--ros-bg)] p-1 ${className}`.trim()}
+    >
+      {options.map((option) => {
+        const active = option.value === value;
+        return (
+          <button
+            key={option.value}
+            type="button"
+            role="tab"
+            aria-selected={active}
+            onClick={() => onChange(option.value)}
+            className={`min-h-[36px] rounded-[var(--ros-radius-icon)] px-3 py-1.5 text-xs font-medium transition-colors duration-150 ${
+              active
+                ? "bg-[var(--ros-surface)] text-[var(--ros-ink)] shadow-[var(--ros-shadow-card)]"
+                : "text-[var(--ros-text-muted)] hover:text-[var(--ros-ink)]"
+            }`}
+          >
+            {option.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+export interface EmptyStateProps {
+  title: string;
+  description: string;
+  action?: ReactNode;
+  className?: string;
+}
+
+/**
+ * État vide standardisé V0.4 — garantit cohérence visuelle et accessibilité sur toutes les vues.
+ */
+export function EmptyState({ title, description, action, className = "" }: EmptyStateProps) {
+  return (
+    <div
+      className={`flex flex-col items-start gap-2 rounded-[var(--ros-radius-control)] border border-dashed border-[var(--ros-border)] bg-[var(--ros-bg)] p-5 ${className}`.trim()}
+    >
+      <p className="text-sm font-semibold text-[var(--ros-ink)]">{title}</p>
+      <p className="text-xs text-[var(--ros-text-muted)]">{description}</p>
+      {action ? <div className="mt-2">{action}</div> : null}
+    </div>
+  );
+}
+
+export interface ProgressBarProps {
+  valuePercent: number;
+  ariaLabel: string;
+  variant?: "primary" | "success" | "pending" | "danger";
+  className?: string;
+}
+
+const PROGRESS_FILL: Record<NonNullable<ProgressBarProps["variant"]>, string> = {
+  primary: "bg-[var(--ros-brand-primary)]",
+  success: "bg-[var(--ros-success)]",
+  pending: "bg-[var(--ros-pending)]",
+  danger: "bg-[var(--ros-danger)]",
+};
+
+/**
+ * Barre de progression tokenisée V0.4 (ex. taux d'occupation couverts / capacité réelle).
+ */
+export function ProgressBar({
+  valuePercent,
+  ariaLabel,
+  variant = "primary",
+  className = "",
+}: ProgressBarProps) {
+  const clamped = Math.max(0, Math.min(100, Number.isFinite(valuePercent) ? valuePercent : 0));
+  return (
+    <div
+      role="progressbar"
+      aria-label={ariaLabel}
+      aria-valuenow={Math.round(clamped)}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      className={`h-2.5 w-full overflow-hidden rounded-[var(--ros-radius-pill)] bg-[var(--ros-bg)] ${className}`.trim()}
+    >
+      <div
+        className={`h-full rounded-[var(--ros-radius-pill)] transition-all duration-150 ${PROGRESS_FILL[variant]}`}
+        style={{ width: `${clamped}%` }}
+      />
+    </div>
+  );
+}

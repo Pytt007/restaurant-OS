@@ -1,7 +1,9 @@
 "use client";
 
 import { AppShellL02 } from "@/components/AppShellL02";
-import type { MeResponseData } from "@ros/contracts";
+import { FloorPlan2DBoard } from "@/components/l06/FloorPlan2DBoard";
+import { useFloorPlan } from "@/hooks/useFloorPlan";
+import { useMeSession } from "@/hooks/useMeSession";
 import {
   ActionButton,
   AlertBanner,
@@ -10,104 +12,61 @@ import {
   FieldInput,
   FieldSelect,
   NeutralBadge,
+  PageHeader,
   StatusBadge,
 } from "@ros/ui";
-import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 
-interface FloorPayload {
-  restaurant: {
-    id: string;
-    name: string;
-    timezone: string;
-    planCode: "starter" | "pro" | "premium";
-  };
-  entitlements: {
-    maxActiveZones: number | null;
-    floorPlan2D: boolean;
-  };
-  permissions: {
-    canWriteTables: boolean;
-    canWriteZones: boolean;
-  };
-  zones: Array<{
-    id: string;
-    name: string;
-    isActive: boolean;
-    sortOrder: number;
-  }>;
-  tables: Array<{
-    id: string;
-    zoneId: string;
-    zoneName: string;
-    zoneIsActive: boolean;
-    label: string;
-    minCapacity: number;
-    maxCapacity: number;
-    isActive: boolean;
-    layout2d: {
-      posX: number | null;
-      posY: number | null;
-      width: number | null;
-      height: number | null;
-      rotation: number | null;
-    } | null;
-  }>;
-  combinations: Array<{
-    id: string;
-    name: string;
-    minCapacity: number;
-    totalCapacity: number;
-    isActive: boolean;
-    tableIds: string[];
-    tableLabels: string[];
-  }>;
-  occupancyBlocks: Array<{
-    id: string;
-    tableId: string;
-    tableLabel: string;
-    startsAt: string;
-    endsAt: string;
-    reason: string;
-    blockKind: string;
-    active: boolean;
-  }>;
-}
-
 /**
- * Écran L03 — Zones, tables, combinaisons explicites et blocs d'occupation [début, fin).
- * Starter : 1 zone active max + gestion en liste.
- * Pro/Premium : multi-zones + préparation des coordonnées 2D et aperçu de positionnement.
+ * Écran Lot 3 + Lot 6 — `/app/salle` (maquette officielle `03_plan_salle_2d.html`).
+ * - Starter : gestion en liste uniquement, sans plan de salle 2D interactif (DEC-009, 01_PRD §3).
+ * - Pro / Premium : plan de salle 2D opérationnel positionné depuis les coordonnées L03,
+ *   visualisation des statuts d'occupation réels et placement/réaffectation contrôlés côté serveur.
+ * - Zéro `fetch()` direct dans la page : tous les appels passent par `useMeSession` et `useFloorPlan`.
  */
 export default function SallePage() {
-  const router = useRouter();
-  const [me, setMe] = useState<MeResponseData | null>(null);
-  const [data, setData] = useState<FloorPayload | null>(null);
+  const { me, loading: meLoading, error: meError } = useMeSession();
+  const restaurantId = me?.activeRestaurantId ?? null;
+
+  const {
+    date,
+    setDate,
+    serviceId,
+    setServiceId,
+    timeSlot,
+    setTimeSlot,
+    data,
+    loading,
+    busy,
+    feedback,
+    setFeedback,
+    refresh,
+    addZone,
+    toggleZone,
+    addTable,
+    toggleTable,
+    addCombination,
+    addBlock,
+    removeBlock,
+    runReservationTransition,
+    assignReservationToTable,
+  } = useFloorPlan(restaurantId);
+
   const [selectedZoneId, setSelectedZoneId] = useState<string>("all");
-  const [loading, setLoading] = useState(true);
-  const [busy, setBusy] = useState(false);
-  const [feedback, setFeedback] = useState<{ type: "success" | "danger"; message: string } | null>(
-    null,
-  );
+  const [selectedTableId, setSelectedTableId] = useState<string | null>(null);
 
-  // Zone form
+  // Formulaires de configuration L03
   const [zoneName, setZoneName] = useState("");
-
-  // Table form
   const [tableZoneId, setTableZoneId] = useState("");
   const [tableLabel, setTableLabel] = useState("");
   const [tableMin, setTableMin] = useState("1");
   const [tableMax, setTableMax] = useState("4");
   const [tablePosX, setTablePosX] = useState("12");
   const [tablePosY, setTablePosY] = useState("20");
-
-  // Combination form
   const [comboName, setComboName] = useState("");
   const [comboMin, setComboMin] = useState("4");
   const [comboTotal, setComboTotal] = useState("6");
   const [comboTableIds, setComboTableIds] = useState<Set<string>>(new Set());
-
-  // Occupancy block form
   const [blockTableId, setBlockTableId] = useState("");
   const [blockDate, setBlockDate] = useState(() =>
     new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().slice(0, 10),
@@ -116,148 +75,44 @@ export default function SallePage() {
   const [blockEnd, setBlockEnd] = useState("20:30");
   const [blockReason, setBlockReason] = useState("Table réservée VIP / maintenance");
 
-  async function loadAll() {
-    const meRes = await fetch("/api/v1/me", { cache: "no-store" });
-    if (meRes.status === 401) {
-      router.push("/connexion");
-      return;
-    }
-    const meJson = (await meRes.json()) as { data: MeResponseData };
-    setMe(meJson.data);
-
-    const rid = meJson.data.activeRestaurantId;
-    if (!rid) return;
-
-    const res = await fetch(`/api/v1/restaurants/${rid}/tables`, { cache: "no-store" });
-    if (!res.ok) {
-      const errJson = (await res.json().catch(() => ({}))) as { error?: { message: string } };
-      setFeedback({
-        type: "danger",
-        message: errJson.error?.message ?? "Impossible de charger la configuration de salle.",
-      });
-      return;
-    }
-
-    const json = (await res.json()) as { data: FloorPayload };
-    setData(json.data);
-    if (json.data.zones.length > 0 && !tableZoneId) {
-      setTableZoneId(json.data.zones[0]!.id);
-    }
-    if (json.data.tables.length > 0 && !blockTableId) {
-      setBlockTableId(json.data.tables[0]!.id);
-    }
-  }
-
   useEffect(() => {
-    loadAll()
-      .catch(() => setFeedback({ type: "danger", message: "Erreur de chargement de la salle." }))
-      .finally(() => setLoading(false));
-  }, []);
+    if (!data) return;
+    if (data.zones.length > 0 && !tableZoneId) {
+      setTableZoneId(data.zones[0]!.id);
+    }
+    if (data.tables.length > 0 && !blockTableId) {
+      setBlockTableId(data.tables[0]!.id);
+    }
+    if (data.tables.length > 0 && !selectedTableId) {
+      setSelectedTableId(data.tables[0]!.id);
+    }
+  }, [data, tableZoneId, blockTableId, selectedTableId]);
 
   async function handleCreateZone(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!me?.activeRestaurantId) return;
-    setFeedback(null);
-    setBusy(true);
-    try {
-      const res = await fetch(`/api/v1/restaurants/${me.activeRestaurantId}/zones`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ name: zoneName.trim(), isActive: true }),
-      });
-      const json = (await res.json()) as { error?: { message: string } };
-      if (!res.ok) {
-        setFeedback({ type: "danger", message: json.error?.message ?? "Création de zone refusée." });
-        return;
-      }
-      setZoneName("");
-      setFeedback({ type: "success", message: "Zone ajoutée avec succès." });
-      await loadAll();
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function handleToggleZone(zoneId: string, nextActive: boolean) {
-    if (!me?.activeRestaurantId) return;
-    setFeedback(null);
-    setBusy(true);
-    try {
-      const res = await fetch(`/api/v1/restaurants/${me.activeRestaurantId}/zones/${zoneId}`, {
-        method: "PATCH",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ isActive: nextActive }),
-      });
-      const json = (await res.json()) as { error?: { message: string } };
-      if (!res.ok) {
-        setFeedback({ type: "danger", message: json.error?.message ?? "Modification refusée." });
-        return;
-      }
-      setFeedback({ type: "success", message: "Statut de la zone mis à jour." });
-      await loadAll();
-    } finally {
-      setBusy(false);
-    }
+    const ok = await addZone(zoneName.trim());
+    if (ok) setZoneName("");
   }
 
   async function handleCreateTable(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!me?.activeRestaurantId || !tableZoneId) return;
-    setFeedback(null);
-    setBusy(true);
-    try {
-      const body: Record<string, unknown> = {
-        zoneId: tableZoneId,
-        label: tableLabel.trim(),
-        minCapacity: Number(tableMin) || 1,
-        maxCapacity: Number(tableMax) || 2,
-        isActive: true,
-      };
-      if (data?.entitlements.floorPlan2D) {
-        body.posX = Number(tablePosX) || 0;
-        body.posY = Number(tablePosY) || 0;
-        body.width = 110;
-        body.height = 74;
-        body.rotation = 0;
-      }
-      const res = await fetch(`/api/v1/restaurants/${me.activeRestaurantId}/tables`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(body),
-      });
-      const json = (await res.json()) as { error?: { message: string } };
-      if (!res.ok) {
-        setFeedback({ type: "danger", message: json.error?.message ?? "Création de table refusée." });
-        return;
-      }
-      setTableLabel("");
-      setFeedback({ type: "success", message: "Table enregistrée." });
-      await loadAll();
-    } finally {
-      setBusy(false);
+    if (!tableZoneId) return;
+    const body: Record<string, unknown> = {
+      zoneId: tableZoneId,
+      label: tableLabel.trim(),
+      minCapacity: Number(tableMin) || 1,
+      maxCapacity: Number(tableMax) || 2,
+      isActive: true,
+    };
+    if (data?.entitlements.floorPlan2D) {
+      body.posX = Number(tablePosX) || 0;
+      body.posY = Number(tablePosY) || 0;
+      body.width = 110;
+      body.height = 74;
+      body.rotation = 0;
     }
-  }
-
-  async function handleToggleTable(tableId: string, nextActive: boolean) {
-    if (!me?.activeRestaurantId) return;
-    setFeedback(null);
-    setBusy(true);
-    try {
-      const res = await fetch(`/api/v1/restaurants/${me.activeRestaurantId}/tables/${tableId}`, {
-        method: "PATCH",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ isActive: nextActive }),
-      });
-      const json = (await res.json()) as { error?: { message: string } };
-      if (!res.ok) {
-        setFeedback({ type: "danger", message: json.error?.message ?? "Modification refusée." });
-        return;
-      }
-      setFeedback({ type: "success", message: "Statut de la table mis à jour." });
-      await loadAll();
-    } finally {
-      setBusy(false);
-    }
+    const ok = await addTable(body);
+    if (ok) setTableLabel("");
   }
 
   function toggleComboMember(tableId: string) {
@@ -271,7 +126,6 @@ export default function SallePage() {
 
   async function handleCreateCombination(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!me?.activeRestaurantId) return;
     if (comboTableIds.size < 2) {
       setFeedback({
         type: "danger",
@@ -279,86 +133,33 @@ export default function SallePage() {
       });
       return;
     }
-    setFeedback(null);
-    setBusy(true);
-    try {
-      const res = await fetch(`/api/v1/restaurants/${me.activeRestaurantId}/table-combinations`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          name: comboName.trim(),
-          tableIds: Array.from(comboTableIds),
-          minCapacity: Number(comboMin) || 2,
-          totalCapacity: Number(comboTotal) || 4,
-          isActive: true,
-        }),
-      });
-      const json = (await res.json()) as { error?: { message: string } };
-      if (!res.ok) {
-        setFeedback({ type: "danger", message: json.error?.message ?? "Combinaison refusée." });
-        return;
-      }
+    const ok = await addCombination({
+      name: comboName.trim(),
+      tableIds: Array.from(comboTableIds),
+      minCapacity: Number(comboMin) || 2,
+      totalCapacity: Number(comboTotal) || 4,
+      isActive: true,
+    });
+    if (ok) {
       setComboName("");
       setComboTableIds(new Set());
-      setFeedback({ type: "success", message: "Combinaison explicite créée." });
-      await loadAll();
-    } finally {
-      setBusy(false);
     }
   }
 
   async function handleCreateBlock(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!me?.activeRestaurantId || !blockTableId) return;
-    setFeedback(null);
-    setBusy(true);
-    try {
-      const startsAt = new Date(`${blockDate}T${blockStart}:00.000Z`).toISOString();
-      const endsAt = new Date(`${blockDate}T${blockEnd}:00.000Z`).toISOString();
-      const res = await fetch(`/api/v1/restaurants/${me.activeRestaurantId}/occupancy-blocks`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          tableId: blockTableId,
-          startsAt,
-          endsAt,
-          reason: blockReason.trim(),
-        }),
-      });
-      const json = (await res.json()) as { error?: { message: string } };
-      if (!res.ok) {
-        setFeedback({ type: "danger", message: json.error?.message ?? "Blocage refusé." });
-        return;
-      }
-      setFeedback({ type: "success", message: "Bloc d'occupation posé sur l'intervalle [début, fin)." });
-      await loadAll();
-    } finally {
-      setBusy(false);
-    }
+    if (!blockTableId) return;
+    const startsAt = new Date(`${blockDate}T${blockStart}:00.000Z`).toISOString();
+    const endsAt = new Date(`${blockDate}T${blockEnd}:00.000Z`).toISOString();
+    await addBlock({
+      tableId: blockTableId,
+      startsAt,
+      endsAt,
+      reason: blockReason.trim(),
+    });
   }
 
-  async function handleReleaseBlock(blockId: string) {
-    if (!me?.activeRestaurantId) return;
-    setFeedback(null);
-    setBusy(true);
-    try {
-      const res = await fetch(
-        `/api/v1/restaurants/${me.activeRestaurantId}/occupancy-blocks/${blockId}`,
-        { method: "DELETE" },
-      );
-      const json = (await res.json()) as { error?: { message: string } };
-      if (!res.ok) {
-        setFeedback({ type: "danger", message: json.error?.message ?? "Libération impossible." });
-        return;
-      }
-      setFeedback({ type: "success", message: "Bloc d'occupation levé." });
-      await loadAll();
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  if (loading || !me) {
+  if (meLoading || !me) {
     return (
       <main className="mx-auto max-w-5xl px-4 py-8">
         <p className="text-sm text-[var(--ros-text-muted)]">Chargement de la salle...</p>
@@ -371,37 +172,90 @@ export default function SallePage() {
 
   return (
     <AppShellL02 me={me}>
-      <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-semibold text-[var(--ros-ink)]">Salle &amp; tables</h1>
-          <p className="mt-1 text-sm text-[var(--ros-text-muted)]">
-            Structurez vos zones, tables, capacités, combinaisons explicites et blocages
-            d&apos;occupation.
-          </p>
-        </div>
-        {data ? (
-          <NeutralBadge>
-            {data.entitlements.floorPlan2D
-              ? `${data.restaurant.planCode.toUpperCase()} · Multi-zones & Plan 2D`
-              : "STARTER · 1 zone · Vue liste"}
-          </NeutralBadge>
-        ) : null}
-      </header>
+      <PageHeader
+        eyebrow="Restaurant OS / Opérations"
+        title="Salle & tables"
+        description="Visualisez l'occupation en direct, placez ou réaffectez sous contrôle serveur et configurez vos zones et tables."
+        actions={
+          data ? (
+            <>
+              <NeutralBadge>
+                {data.entitlements.floorPlan2D
+                  ? `${data.restaurant.planCode.toUpperCase()} · Multi-zones & Plan 2D`
+                  : "STARTER · 1 zone · Vue liste"}
+              </NeutralBadge>
+              <ActionButton variant="secondary" disabled={loading} onClick={() => void refresh()}>
+                Actualiser
+              </ActionButton>
+            </>
+          ) : undefined
+        }
+      />
 
+      {meError ? <AlertBanner variant="danger">{meError}</AlertBanner> : null}
       {feedback ? <AlertBanner variant={feedback.type}>{feedback.message}</AlertBanner> : null}
 
       {data && !data.entitlements.floorPlan2D ? (
         <AlertBanner variant="pending" title="Limites de la formule Starter (DEC-009)">
-          La formule Starter autorise 1 seule zone active et une gestion des tables en liste. Les
-          zones multiples et la préparation du plan de salle 2D sont incluses en Pro et Premium.
+          La formule Starter autorise 1 seule zone active et une gestion des tables en liste (sans
+          plan de salle 2D interactif). Le plan de salle 2D et le multi-zones sont inclus en Pro et
+          Premium.
         </AlertBanner>
       ) : null}
 
       {data ? (
         <>
-          {/* 1. Zones */}
+          {/* Sélecteur de fenêtre opérationnelle L06 (date, service, horaire optionnel) */}
           <Card>
-            <h2 className="text-base font-semibold text-[var(--ros-ink)]">Zones de salle</h2>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 lg:items-end">
+              <FieldInput
+                id="floor-date"
+                label="Date de service"
+                type="date"
+                value={date}
+                onChange={(e) => setDate(e.target.value)}
+              />
+              <FieldSelect
+                id="floor-service"
+                label="Service"
+                value={serviceId}
+                onChange={(e) => setServiceId(e.target.value)}
+              >
+                <option value="">Toute la journée opérationnelle</option>
+                {(data.occupancy?.services ?? []).map((svc) => (
+                  <option key={svc.id} value={svc.id}>
+                    {svc.serviceName} ({svc.localStart} → {svc.localEnd}
+                    {svc.crossesMidnight ? " +1j" : ""})
+                  </option>
+                ))}
+              </FieldSelect>
+              <FieldInput
+                id="floor-time"
+                label="Créneau précis (optionnel, heure locale)"
+                type="time"
+                value={timeSlot}
+                onChange={(e) => setTimeSlot(e.target.value)}
+              />
+            </div>
+          </Card>
+
+          {/* Plan de salle 2D opérationnel (Pro/Premium) ou vue liste opérationnelle (Starter) */}
+          <FloorPlan2DBoard
+            data={data}
+            selectedZoneId={selectedZoneId}
+            onSelectZone={setSelectedZoneId}
+            selectedTableId={selectedTableId}
+            onSelectTable={setSelectedTableId}
+            busy={busy}
+            onTransition={runReservationTransition}
+            onAssignToTable={assignReservationToTable}
+          />
+
+          {/* Configuration L03 : Zones */}
+          <Card>
+            <h2 className="text-base font-semibold text-[var(--ros-ink)]">
+              Configuration — Zones de salle
+            </h2>
             {data.permissions.canWriteZones ? (
               <form
                 onSubmit={handleCreateZone}
@@ -422,33 +276,12 @@ export default function SallePage() {
             ) : null}
 
             <div className="mt-4 flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={() => setSelectedZoneId("all")}
-                className={`min-h-[40px] rounded-[var(--ros-radius-control)] border px-3 text-sm font-medium ${
-                  selectedZoneId === "all"
-                    ? "border-[var(--ros-neutral-active-border)] bg-[var(--ros-neutral-badge-bg)] text-[var(--ros-neutral-badge-text)]"
-                    : "border-[var(--ros-border)] bg-[var(--ros-surface)] text-[var(--ros-ink)]"
-                }`}
-              >
-                Toutes les zones ({data.tables.length})
-              </button>
               {data.zones.map((z) => (
                 <div
                   key={z.id}
                   className="inline-flex items-center gap-2 rounded-[var(--ros-radius-control)] border border-[var(--ros-border)] bg-[var(--ros-surface)] px-3 py-1.5"
                 >
-                  <button
-                    type="button"
-                    onClick={() => setSelectedZoneId(z.id)}
-                    className={`text-sm font-medium ${
-                      selectedZoneId === z.id
-                        ? "text-[var(--ros-brand-primary)]"
-                        : "text-[var(--ros-ink)]"
-                    }`}
-                  >
-                    {z.name}
-                  </button>
+                  <span className="text-sm font-medium text-[var(--ros-ink)]">{z.name}</span>
                   <StatusBadge variant={z.isActive ? "success" : "pending"}>
                     {z.isActive ? "Active" : "Inactive"}
                   </StatusBadge>
@@ -456,7 +289,7 @@ export default function SallePage() {
                     <button
                       type="button"
                       disabled={busy}
-                      onClick={() => handleToggleZone(z.id, !z.isActive)}
+                      onClick={() => void toggleZone(z.id, !z.isActive)}
                       className="text-xs font-medium text-[var(--ros-text-muted)] underline"
                     >
                       {z.isActive ? "Désactiver" : "Activer"}
@@ -467,9 +300,11 @@ export default function SallePage() {
             </div>
           </Card>
 
-          {/* 2. Tables */}
+          {/* Configuration L03 : Tables & coordonnées 2D */}
           <Card>
-            <h2 className="text-base font-semibold text-[var(--ros-ink)]">Tables &amp; capacités</h2>
+            <h2 className="text-base font-semibold text-[var(--ros-ink)]">
+              Configuration — Tables &amp; capacités
+            </h2>
             {data.permissions.canWriteTables && data.zones.length > 0 ? (
               <form
                 onSubmit={handleCreateTable}
@@ -548,114 +383,82 @@ export default function SallePage() {
               </form>
             ) : null}
 
-            <DataTable ariaLabel="Liste des tables de salle" minWidthClass="min-w-[540px]">
-                <thead>
-                  <tr className="border-b border-[var(--ros-border)] text-xs font-medium text-[var(--ros-text-muted)]">
-                    <th className="py-2.5 pr-4">Table</th>
-                    <th className="py-2.5 pr-4">Zone</th>
-                    <th className="py-2.5 pr-4">Capacité</th>
-                    {data.entitlements.floorPlan2D ? <th className="py-2.5 pr-4">Plan 2D</th> : null}
-                    <th className="py-2.5 pr-4">Statut</th>
-                    <th className="py-2.5 text-right">Action</th>
+            <DataTable ariaLabel="Liste de configuration des tables" minWidthClass="min-w-[540px]">
+              <thead>
+                <tr className="border-b border-[var(--ros-border)] text-xs font-medium text-[var(--ros-text-muted)]">
+                  <th scope="col" className="py-2.5 pr-4">
+                    Table
+                  </th>
+                  <th scope="col" className="py-2.5 pr-4">
+                    Zone
+                  </th>
+                  <th scope="col" className="py-2.5 pr-4">
+                    Capacité
+                  </th>
+                  {data.entitlements.floorPlan2D ? (
+                    <th scope="col" className="py-2.5 pr-4">
+                      Plan 2D
+                    </th>
+                  ) : null}
+                  <th scope="col" className="py-2.5 pr-4">
+                    Statut
+                  </th>
+                  <th scope="col" className="py-2.5 text-right">
+                    Action
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {visibleTables.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="py-4 text-xs text-[var(--ros-text-muted)]">
+                      Aucune table dans cette sélection.
+                    </td>
                   </tr>
-                </thead>
-                <tbody>
-                  {visibleTables.length === 0 ? (
-                    <tr>
-                      <td colSpan={6} className="py-4 text-xs text-[var(--ros-text-muted)]">
-                        Aucune table dans cette sélection.
+                ) : (
+                  visibleTables.map((t) => (
+                    <tr
+                      key={t.id}
+                      className="border-b border-[var(--ros-border)] last:border-b-0"
+                    >
+                      <td className="py-3 pr-4 font-semibold text-[var(--ros-ink)]">{t.label}</td>
+                      <td className="py-3 pr-4 text-[var(--ros-ink)]">{t.zoneName}</td>
+                      <td className="py-3 pr-4 text-[var(--ros-text-muted)]">
+                        {t.minCapacity} – {t.maxCapacity} places
+                      </td>
+                      {data.entitlements.floorPlan2D ? (
+                        <td className="py-3 pr-4 text-xs text-[var(--ros-text-muted)]">
+                          {t.layout2d?.posX !== null && t.layout2d?.posY !== null
+                            ? `x:${t.layout2d?.posX}% · y:${t.layout2d?.posY}%`
+                            : "Non placée"}
+                        </td>
+                      ) : null}
+                      <td className="py-3 pr-4">
+                        <StatusBadge variant={t.isActive ? "success" : "pending"}>
+                          {t.isActive ? "Active" : "Inactive"}
+                        </StatusBadge>
+                      </td>
+                      <td className="py-3 text-right">
+                        {data.permissions.canWriteTables ? (
+                          <ActionButton
+                            variant="secondary"
+                            disabled={busy}
+                            onClick={() => void toggleTable(t.id, !t.isActive)}
+                          >
+                            {t.isActive ? "Désactiver" : "Activer"}
+                          </ActionButton>
+                        ) : (
+                          <span className="text-xs text-[var(--ros-text-muted)]">—</span>
+                        )}
                       </td>
                     </tr>
-                  ) : (
-                    visibleTables.map((t) => (
-                      <tr
-                        key={t.id}
-                        className="border-b border-[var(--ros-border)] last:border-b-0"
-                      >
-                        <td className="py-3 pr-4 font-semibold text-[var(--ros-ink)]">{t.label}</td>
-                        <td className="py-3 pr-4 text-[var(--ros-ink)]">{t.zoneName}</td>
-                        <td className="py-3 pr-4 text-[var(--ros-text-muted)]">
-                          {t.minCapacity} – {t.maxCapacity} places
-                        </td>
-                        {data.entitlements.floorPlan2D ? (
-                          <td className="py-3 pr-4 text-xs text-[var(--ros-text-muted)]">
-                            {t.layout2d?.posX !== null && t.layout2d?.posY !== null
-                              ? `x:${t.layout2d?.posX}% · y:${t.layout2d?.posY}%`
-                              : "Non placée"}
-                          </td>
-                        ) : null}
-                        <td className="py-3 pr-4">
-                          <StatusBadge variant={t.isActive ? "success" : "pending"}>
-                            {t.isActive ? "Active" : "Inactive"}
-                          </StatusBadge>
-                        </td>
-                        <td className="py-3 text-right">
-                          {data.permissions.canWriteTables ? (
-                            <ActionButton
-                              variant="secondary"
-                              disabled={busy}
-                              onClick={() => handleToggleTable(t.id, !t.isActive)}
-                            >
-                              {t.isActive ? "Désactiver" : "Activer"}
-                            </ActionButton>
-                          ) : (
-                            <span className="text-xs text-[var(--ros-text-muted)]">—</span>
-                          )}
-                        </td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
+                  ))
+                )}
+              </tbody>
             </DataTable>
           </Card>
 
-          {/* 3. Aperçu Plan de salle 2D (Pro/Premium uniquement — préparation L03 sans actions Lot 4) */}
-          {data.entitlements.floorPlan2D ? (
-            <Card>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <h2 className="text-base font-semibold text-[var(--ros-ink)]">
-                    Aperçu du plan de salle 2D (Pro / Premium)
-                  </h2>
-                  <p className="mt-1 text-xs text-[var(--ros-text-muted)]">
-                    Visualisation des coordonnées 2D enregistrées pour préparer le placement du Lot
-                    6.
-                  </p>
-                </div>
-                <NeutralBadge>Pro / Premium</NeutralBadge>
-              </div>
-
-              <div
-                role="region"
-                tabIndex={0}
-                aria-label="Aperçu du plan de salle 2D"
-                className="mt-4 overflow-x-auto"
-              >
-                <div className="relative h-72 min-w-[560px] rounded-[var(--ros-radius-control)] border border-[var(--ros-border)] bg-[var(--ros-bg)]">
-                  {visibleTables.map((t, idx) => {
-                    const leftPct = Math.min(82, Math.max(4, t.layout2d?.posX ?? (idx % 4) * 23 + 6));
-                    const topPct = Math.min(72, Math.max(8, t.layout2d?.posY ?? Math.floor(idx / 4) * 34 + 12));
-                    return (
-                      <div
-                        key={t.id}
-                        style={{ left: `${leftPct}%`, top: `${topPct}%` }}
-                        className={`absolute flex w-24 flex-col items-center justify-center rounded-[var(--ros-radius-control)] border px-2 py-2 text-center shadow-[var(--ros-shadow-card)] ${
-                          t.isActive
-                            ? "border-[var(--ros-success-border)] bg-[var(--ros-success-bg)] text-[var(--ros-success)]"
-                            : "border-[var(--ros-border)] bg-[var(--ros-surface)] text-[var(--ros-text-muted)]"
-                        }`}
-                      >
-                        <strong className="text-sm font-semibold">{t.label}</strong>
-                        <span className="text-[11px]">{t.maxCapacity} pl.</span>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            </Card>
-          ) : null}
-
-          {/* 4. Combinaisons explicites */}
+          {/* Combinaisons explicites */}
           <Card>
             <h2 className="text-base font-semibold text-[var(--ros-ink)]">
               Combinaisons explicites de tables (DEC-063)
@@ -749,7 +552,7 @@ export default function SallePage() {
             </div>
           </Card>
 
-          {/* 5. Blocs d'occupation manuels [début, fin) */}
+          {/* Blocs d'occupation manuels [début, fin) */}
           <Card>
             <h2 className="text-base font-semibold text-[var(--ros-ink)]">
               Blocs d&apos;occupation manuels [début, fin)
@@ -799,18 +602,18 @@ export default function SallePage() {
                   onChange={(e) => setBlockEnd(e.target.value)}
                 />
 
-                <ActionButton type="submit" disabled={busy}>
-                  Poser le bloc
-                </ActionButton>
+                <FieldInput
+                  id="block-reason"
+                  label="Motif"
+                  required
+                  value={blockReason}
+                  onChange={(e) => setBlockReason(e.target.value)}
+                />
 
                 <div className="sm:col-span-2 lg:col-span-5">
-                  <FieldInput
-                    id="block-reason"
-                    label="Motif du blocage"
-                    required
-                    value={blockReason}
-                    onChange={(e) => setBlockReason(e.target.value)}
-                  />
+                  <ActionButton type="submit" disabled={busy}>
+                    Poser le bloc d&apos;occupation
+                  </ActionButton>
                 </div>
               </form>
             ) : null}
@@ -824,21 +627,20 @@ export default function SallePage() {
                 data.occupancyBlocks.map((b) => (
                   <div
                     key={b.id}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--ros-radius-control)] border border-[var(--ros-border)] bg-[var(--ros-bg)] px-3 py-2.5 text-sm"
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--ros-radius-control)] border border-[var(--ros-border)] bg-[var(--ros-bg)] px-3 py-2.5 text-xs"
                   >
                     <div>
                       <strong className="text-[var(--ros-ink)]">{b.tableLabel}</strong> ·{" "}
-                      <span className="text-xs text-[var(--ros-text-muted)]">
-                        {new Date(b.startsAt).toISOString().slice(0, 16).replace("T", " ")} →{" "}
-                        {new Date(b.endsAt).toISOString().slice(0, 16).replace("T", " ")} UTC ·{" "}
-                        {b.reason}
-                      </span>
+                      <span className="text-[var(--ros-text-muted)]">
+                        {b.startsAt.slice(0, 16).replace("T", " ")} → {b.endsAt.slice(11, 16)} UTC
+                      </span>{" "}
+                      · <span className="text-[var(--ros-ink)]">{b.reason}</span>
                     </div>
                     {data.permissions.canWriteTables ? (
                       <ActionButton
                         variant="danger"
                         disabled={busy}
-                        onClick={() => handleReleaseBlock(b.id)}
+                        onClick={() => void removeBlock(b.id)}
                       >
                         Lever le bloc
                       </ActionButton>

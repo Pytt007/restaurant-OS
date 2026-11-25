@@ -1,0 +1,296 @@
+"use client";
+
+import {
+  ApiClientError,
+  createStaffReservation,
+  fetchReservationDetail,
+  fetchReservationsList,
+  fetchSchedulesSummary,
+  fetchTablesFloor,
+  patchReservation,
+  reassignReservation,
+  transitionReservation,
+  type FloorPayload,
+  type ReservationDetailPayload,
+  type ReservationsListPayload,
+  type ReservationTransitionAction,
+  type SchedulesSummaryPayload,
+} from "@/lib/api-client";
+import type { OperationalReservationItem } from "@ros/contracts";
+import { useCallback, useEffect, useState } from "react";
+
+export function useReservationsManager(
+  restaurantId: string | null,
+  initialFilters?: {
+    state?: string | undefined;
+    date?: string | undefined;
+    reservationId?: string | undefined;
+  },
+) {
+  const [dateFilter, setDateFilter] = useState<string>(initialFilters?.date ?? "");
+  const [serviceFilter, setServiceFilter] = useState<string>("");
+  const [zoneFilter, setZoneFilter] = useState<string>("");
+  const [stateFilter, setStateFilter] = useState<string>(initialFilters?.state ?? "all");
+  const [searchQuery, setSearchQuery] = useState<string>("");
+
+  const [data, setData] = useState<ReservationsListPayload | null>(null);
+  const [floorData, setFloorData] = useState<FloorPayload | null>(null);
+  const [schedulesData, setSchedulesData] = useState<SchedulesSummaryPayload | null>(null);
+  const [loading, setLoading] = useState<boolean>(false);
+  const [busy, setBusy] = useState<boolean>(false);
+  const [feedback, setFeedback] = useState<{ type: "success" | "danger"; message: string } | null>(
+    null,
+  );
+  const [lastPrivateLinkNotice, setLastPrivateLinkNotice] = useState<{ ref: string } | null>(null);
+
+  const [selectedId, setSelectedId] = useState<string | null>(
+    initialFilters?.reservationId ?? null,
+  );
+  const [detail, setDetail] = useState<ReservationDetailPayload | null>(null);
+  const [detailLoading, setDetailLoading] = useState<boolean>(false);
+
+  const refresh = useCallback(async () => {
+    if (!restaurantId) return;
+    setLoading(true);
+    try {
+      const [resPayload, tablesPayload, schedPayload] = await Promise.all([
+        fetchReservationsList(restaurantId, {
+          date: dateFilter || undefined,
+          serviceId: serviceFilter || undefined,
+          zoneId: zoneFilter || undefined,
+          state: stateFilter === "all" ? undefined : stateFilter,
+          search: searchQuery.trim() || undefined,
+          limit: 100,
+        }),
+        fetchTablesFloor(restaurantId).catch(() => null),
+        fetchSchedulesSummary(restaurantId).catch(() => null),
+      ]);
+      setData(resPayload);
+      if (tablesPayload) setFloorData(tablesPayload);
+      if (schedPayload) setSchedulesData(schedPayload);
+    } catch (err) {
+      setFeedback({
+        type: "danger",
+        message:
+          err instanceof Error ? err.message : "Accès refusé ou erreur lors du chargement.",
+      });
+    } finally {
+      setLoading(false);
+    }
+  }, [restaurantId, dateFilter, serviceFilter, zoneFilter, stateFilter, searchQuery]);
+
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
+
+  const loadDetail = useCallback(
+    async (reservationId: string) => {
+      if (!restaurantId) return;
+      setSelectedId(reservationId);
+      setDetailLoading(true);
+      try {
+        const d = await fetchReservationDetail(restaurantId, reservationId);
+        setDetail(d);
+      } catch (err) {
+        setFeedback({
+          type: "danger",
+          message:
+            err instanceof Error ? err.message : "Impossible de charger le détail de réservation.",
+        });
+      } finally {
+        setDetailLoading(false);
+      }
+    },
+    [restaurantId],
+  );
+
+  useEffect(() => {
+    if (restaurantId && initialFilters?.reservationId) {
+      void loadDetail(initialFilters.reservationId);
+    }
+  }, [restaurantId, initialFilters?.reservationId, loadDetail]);
+
+  const closeDetail = useCallback(() => {
+    setSelectedId(null);
+    setDetail(null);
+  }, []);
+
+  const handleCreate = useCallback(
+    async (payload: {
+      name: string;
+      phone?: string;
+      email?: string;
+      notes?: string;
+      partySize: number;
+      startsAt: string;
+      preferredZoneId?: string;
+      preferredTableId?: string;
+    }) => {
+      if (!restaurantId) return null;
+      setBusy(true);
+      setFeedback(null);
+      setLastPrivateLinkNotice(null);
+      try {
+        const created = await createStaffReservation(restaurantId, payload);
+        if (created.privateToken) {
+          setLastPrivateLinkNotice({ ref: created.reservation.publicReference });
+        }
+        setFeedback({
+          type: "success",
+          message: `Réservation ${created.reservation.publicReference} créée (${created.reservation.state}, tables : ${created.reservation.tableLabels.join(" + ")}).`,
+        });
+        await refresh();
+        return created.reservation;
+      } catch (err) {
+        setFeedback({
+          type: "danger",
+          message: err instanceof ApiClientError ? err.message : "Création refusée.",
+        });
+        return null;
+      } finally {
+        setBusy(false);
+      }
+    },
+    [restaurantId, refresh],
+  );
+
+  const handleTransition = useCallback(
+    async (
+      reservation: OperationalReservationItem,
+      action: ReservationTransitionAction,
+      extra?: { reason?: string | undefined; tableId?: string | undefined },
+    ) => {
+      if (!restaurantId) return false;
+      setBusy(true);
+      setFeedback(null);
+      try {
+        await transitionReservation(restaurantId, reservation.id, action, {
+          expectedVersion: reservation.version,
+          reason: extra?.reason,
+          tableId: extra?.tableId,
+        });
+        setFeedback({
+          type: "success",
+          message: `Action « ${action} » exécutée sur ${reservation.publicReference}.`,
+        });
+        await refresh();
+        if (selectedId === reservation.id) {
+          await loadDetail(reservation.id);
+        }
+        return true;
+      } catch (err) {
+        setFeedback({
+          type: "danger",
+          message: err instanceof ApiClientError ? err.message : "Transition refusée.",
+        });
+        await refresh();
+        return false;
+      } finally {
+        setBusy(false);
+      }
+    },
+    [restaurantId, refresh, selectedId, loadDetail],
+  );
+
+  const handleReassign = useCallback(
+    async (
+      reservation: OperationalReservationItem,
+      target: { tableId?: string | undefined; destinationZoneId?: string | undefined },
+    ) => {
+      if (!restaurantId) return false;
+      setBusy(true);
+      setFeedback(null);
+      try {
+        const updated = await reassignReservation(restaurantId, reservation.id, {
+          expectedVersion: reservation.version,
+          tableId: target.tableId,
+          destinationZoneId: target.destinationZoneId,
+        });
+        setFeedback({
+          type: "success",
+          message: `Réservation ${updated.publicReference} réaffectée vers ${updated.tableLabels.join(" + ") || "nouvelle allocation"} (v${updated.version}).`,
+        });
+        await refresh();
+        if (selectedId === reservation.id) {
+          await loadDetail(reservation.id);
+        }
+        return true;
+      } catch (err) {
+        setFeedback({
+          type: "danger",
+          message: err instanceof ApiClientError ? err.message : "Réaffectation refusée.",
+        });
+        return false;
+      } finally {
+        setBusy(false);
+      }
+    },
+    [restaurantId, refresh, selectedId, loadDetail],
+  );
+
+  const handleUpdate = useCallback(
+    async (
+      reservation: OperationalReservationItem,
+      patch: { partySize?: number | undefined; notes?: string | null | undefined; startsAt?: string | undefined },
+    ) => {
+      if (!restaurantId) return false;
+      setBusy(true);
+      setFeedback(null);
+      try {
+        const updated = await patchReservation(restaurantId, reservation.id, {
+          expectedVersion: reservation.version,
+          ...patch,
+        });
+        setFeedback({
+          type: "success",
+          message: `Réservation ${updated.publicReference} mise à jour (v${updated.version}).`,
+        });
+        await refresh();
+        if (selectedId === reservation.id) {
+          await loadDetail(reservation.id);
+        }
+        return true;
+      } catch (err) {
+        setFeedback({
+          type: "danger",
+          message: err instanceof ApiClientError ? err.message : "Mise à jour refusée.",
+        });
+        return false;
+      } finally {
+        setBusy(false);
+      }
+    },
+    [restaurantId, refresh, selectedId, loadDetail],
+  );
+
+  return {
+    data,
+    floorData,
+    schedulesData,
+    loading,
+    busy,
+    feedback,
+    setFeedback,
+    lastPrivateLinkNotice,
+    dateFilter,
+    setDateFilter,
+    serviceFilter,
+    setServiceFilter,
+    zoneFilter,
+    setZoneFilter,
+    stateFilter,
+    setStateFilter,
+    searchQuery,
+    setSearchQuery,
+    selectedId,
+    detail,
+    detailLoading,
+    loadDetail,
+    closeDetail,
+    refresh,
+    handleCreate,
+    handleTransition,
+    handleReassign,
+    handleUpdate,
+  };
+}

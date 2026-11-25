@@ -317,7 +317,7 @@ async function main() {
 
       await page.goto(`${BASE_URL}/app/reservations`, { waitUntil: "networkidle" });
       await page
-        .getByRole("heading", { name: /Moteur de réservations/i, level: 1 })
+        .getByRole("heading", { name: /Réservations/i, level: 1 })
         .waitFor({ state: "visible", timeout: 15000 });
       await page.getByText("Moussa Traoré").waitFor({ state: "visible", timeout: 10000 });
 
@@ -609,7 +609,7 @@ async function main() {
     await page.locator("#res-time").fill("21:00");
     await page.getByRole("button", { name: /Réserver transactionnellement/i }).click();
 
-    await page.getByText("Awa Koné").waitFor({ state: "visible", timeout: 10000 });
+    await page.getByText("Awa Koné").first().waitFor({ state: "visible", timeout: 10000 });
     const domAfterCreate = await page.evaluate(() => ({
       bodyText: document.body.innerText,
       url: window.location.href,

@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   API_ERROR_CODES,
@@ -28,5 +30,57 @@ describe("@ros/contracts — invariants RBAC et codes d'erreur V4.2", () => {
     expect(API_ERROR_CODES).toContain("STARTER_QUOTA_EXCEEDED");
     expect(API_ERROR_CODES).toContain("IMPORT_PREVIEW_STALE");
     expect(API_ERROR_CODES).toContain("DATA_PORTABILITY_FORBIDDEN");
+  });
+
+  it("expose intégralement les routes, filtres, permissions et schémas L06 dans docs/openapi/openapi.v1.json", () => {
+    const specPath = path.resolve(import.meta.dirname, "../../../docs/openapi/openapi.v1.json");
+    const spec = JSON.parse(readFileSync(specPath, "utf8")) as {
+      openapi: string;
+      info: { version: string };
+      paths: Record<string, Record<string, { parameters?: Array<{ name: string }>; responses?: Record<string, unknown>; "x-required-permissions"?: string[] }>>;
+      components: { schemas: Record<string, unknown> };
+    };
+
+    expect(spec.openapi).toBe("3.1.0");
+    expect(spec.info.version).toBe("1.6.0-l06");
+
+    const dashGet = spec.paths["/restaurants/{restaurantId}/dashboard"]?.get;
+    expect(dashGet).toBeDefined();
+    expect(dashGet?.["x-required-permissions"]).toContain("dashboard:read");
+    expect(dashGet?.parameters?.map((p) => p.name)).toEqual(
+      expect.arrayContaining(["restaurantId", "date", "serviceId", "range"]),
+    );
+    expect(Object.keys(dashGet?.responses ?? {})).toEqual(
+      expect.arrayContaining(["200", "400", "401", "403", "404"]),
+    );
+
+    const resListGet = spec.paths["/restaurants/{restaurantId}/reservations"]?.get;
+    expect(resListGet?.parameters?.map((p) => p.name)).toEqual(
+      expect.arrayContaining([
+        "date",
+        "dateFrom",
+        "dateTo",
+        "serviceId",
+        "zoneId",
+        "state",
+        "search",
+        "limit",
+      ]),
+    );
+
+    const resDetailGet = spec.paths["/restaurants/{restaurantId}/reservations/{reservationId}"]?.get;
+    expect(resDetailGet?.["x-required-permissions"]).toContain("reservation:read");
+
+    const tablesGet = spec.paths["/restaurants/{restaurantId}/tables"]?.get;
+    expect(tablesGet?.parameters?.map((p) => p.name)).toEqual(
+      expect.arrayContaining(["includeOccupancy", "date", "serviceId", "time"]),
+    );
+
+    expect(spec.components.schemas).toHaveProperty("DashboardResponse");
+    expect(spec.components.schemas).toHaveProperty("ReservationsListResponse");
+    expect(spec.components.schemas).toHaveProperty("ReservationDetailResponse");
+    expect(spec.components.schemas).toHaveProperty("ReservationEvent");
+    expect(spec.components.schemas).toHaveProperty("TablesFloorResponse");
+    expect(spec.components.schemas).toHaveProperty("FloorTableOccupancyStatus");
   });
 });

@@ -1,79 +1,85 @@
 "use client";
 
 import { AppShellL02 } from "@/components/AppShellL02";
-import type { MeResponseData } from "@ros/contracts";
+import { ReservationDetailPanel } from "@/components/l06/ReservationDetailPanel";
+import {
+  formatLocalDateShort,
+  formatLocalSlotSpan,
+  reservationStateLabel,
+  reservationStateVariant,
+} from "@/components/l06/reservation-format";
+import { useMeSession } from "@/hooks/useMeSession";
+import { useReservationsManager } from "@/hooks/useReservationsManager";
 import {
   ActionButton,
   AlertBanner,
   Card,
   DataTable,
+  EmptyState,
   FieldInput,
+  FieldSelect,
   NeutralBadge,
   PageHeader,
   StatusBadge,
 } from "@ros/ui";
-import { useRouter } from "next/navigation";
-import { useEffect, useState, type FormEvent } from "react";
-
-interface ReservationItem {
-  id: string;
-  publicReference: string;
-  customer: { id: string; name: string; phone: string | null; email: string | null };
-  partySize: number;
-  serviceName: string;
-  startsAt: string;
-  endsAt: string;
-  state: string;
-  expiresAt: string | null;
-  version: number;
-  tableLabels: string[];
-}
-
-interface ReservationsPayload {
-  restaurant: {
-    id: string;
-    name: string;
-    timezone: string;
-    planCode: "starter" | "pro" | "premium";
-    confirmationMode: "auto" | "manual";
-    pendingTtlMinutes: number;
-    selfCancelCutoffHours: number;
-  };
-  quota: {
-    planCode: "starter" | "pro" | "premium";
-    maxPerCycle: number | null;
-    usedUnits: number;
-    remainingUnits: number | null;
-    cycleKey: string;
-  };
-  actorPermissions: string[];
-  reservations: ReservationItem[];
-}
-
-function stateBadgeVariant(state: string): "success" | "pending" | "danger" {
-  if (state === "confirmed" || state === "checked_in" || state === "seated" || state === "completed") {
-    return "success";
-  }
-  if (state === "pending") return "pending";
-  return "danger";
-}
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 
 /**
- * Interface technique minimale du Lot 4 (L04) — démonstration & test du moteur transactionnel.
- * Ne remplace ni la page publique client (Lot 5) ni le dashboard/calendrier opérationnel (Lot 6).
+ * Écran Lot 6 — `/app/reservations` (évolution opérationnelle complète de la console L04).
+ * - Recherche multi-critères & filtres date / service / zone / statut.
+ * - Liste opérationnelle + panneau Détail & Historique d'événements + Transitions + Réaffectation table/zone.
+ * - Toutes les mutations passent exclusivement par le moteur transactionnel L04 (`expectedVersion`, RLS, GiST).
+ * - Zéro `fetch()` direct : toute la logique réseau vit dans `useMeSession` et `useReservationsManager`.
  */
-export default function ReservationsL04Page() {
-  const router = useRouter();
-  const [me, setMe] = useState<MeResponseData | null>(null);
-  const [data, setData] = useState<ReservationsPayload | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [busy, setBusy] = useState(false);
-  const [feedback, setFeedback] = useState<{ type: "success" | "danger"; message: string } | null>(
-    null,
-  );
-  const [lastPrivateLinkNotice, setLastPrivateLinkNotice] = useState<{ ref: string } | null>(null);
+export default function ReservationsPage() {
+  const { me, loading: meLoading, error: meError } = useMeSession();
+  const restaurantId = me?.activeRestaurantId ?? null;
 
-  // Formulaire technique de création staff
+  const [urlFilters] = useState<{
+    state?: string | undefined;
+    date?: string | undefined;
+    reservationId?: string | undefined;
+  }>(() => {
+    if (typeof window === "undefined") return {};
+    const sp = new URLSearchParams(window.location.search);
+    return {
+      state: sp.get("state") || undefined,
+      date: sp.get("date") || undefined,
+      reservationId: sp.get("reservationId") || undefined,
+    };
+  });
+
+  const {
+    data,
+    floorData,
+    schedulesData,
+    loading,
+    busy,
+    feedback,
+    lastPrivateLinkNotice,
+    dateFilter,
+    setDateFilter,
+    serviceFilter,
+    setServiceFilter,
+    zoneFilter,
+    setZoneFilter,
+    stateFilter,
+    setStateFilter,
+    searchQuery,
+    setSearchQuery,
+    selectedId,
+    detail,
+    detailLoading,
+    loadDetail,
+    closeDetail,
+    refresh,
+    handleCreate,
+    handleTransition,
+    handleReassign,
+    handleUpdate,
+  } = useReservationsManager(restaurantId, urlFilters);
+
+  // Formulaire de création staff (compatible L04 + L06)
   const [guestName, setGuestName] = useState("Awa Koné");
   const [guestPhone, setGuestPhone] = useState("+2250701020304");
   const [guestEmail, setGuestEmail] = useState("");
@@ -83,124 +89,60 @@ export default function ReservationsL04Page() {
   );
   const [timeInput, setTimeInput] = useState("19:00");
 
-  async function loadAll() {
-    const meRes = await fetch("/api/v1/me", { cache: "no-store" });
-    if (meRes.status === 401) {
-      router.push("/connexion");
-      return;
-    }
-    const meJson = (await meRes.json()) as { data: MeResponseData };
-    setMe(meJson.data);
-
-    const rid = meJson.data.activeRestaurantId;
-    if (!rid) return;
-
-    const res = await fetch(`/api/v1/restaurants/${rid}/reservations`, { cache: "no-store" });
-    if (!res.ok) {
-      const err = (await res.json().catch(() => ({}))) as { error?: { message: string } };
-      setFeedback({ type: "danger", message: err.error?.message ?? "Accès refusé aux réservations." });
-      return;
-    }
-    const json = (await res.json()) as { data: ReservationsPayload };
-    setData(json.data);
-  }
-
+  // Pré-sélectionne automatiquement la première réservation si aucune sélection après chargement
   useEffect(() => {
-    loadAll()
-      .catch(() => setFeedback({ type: "danger", message: "Erreur de chargement L04." }))
-      .finally(() => setLoading(false));
-  }, []);
+    if (!selectedId && data && data.reservations.length > 0 && urlFilters.reservationId) {
+      void loadDetail(urlFilters.reservationId);
+    }
+  }, [selectedId, data, urlFilters.reservationId, loadDetail]);
 
-  async function handleCreate(event: FormEvent<HTMLFormElement>) {
+  const serviceOptions = useMemo(
+    () =>
+      Array.from(
+        new Map(
+          (schedulesData?.services ?? [])
+            .filter((s) => s.isActive)
+            .map((s) => [s.id, s]),
+        ).values(),
+      ),
+    [schedulesData],
+  );
+
+  async function onSubmitCreate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!me?.activeRestaurantId) return;
-    setFeedback(null);
-    setLastPrivateLinkNotice(null);
-    setBusy(true);
-    try {
-      const startsAt = `${dateInput}T${timeInput}:00.000Z`;
-      const res = await fetch(`/api/v1/restaurants/${me.activeRestaurantId}/reservations`, {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          "idempotency-key": crypto.randomUUID(),
-        },
-        body: JSON.stringify({
-          name: guestName.trim(),
-          ...(guestPhone.trim() ? { phone: guestPhone.trim() } : {}),
-          ...(guestEmail.trim() ? { email: guestEmail.trim() } : {}),
-          partySize: Number(partySize) || 2,
-          startsAt,
-          source: "staff",
-        }),
-      });
-      const json = (await res.json()) as {
-        data?: { reservation: ReservationItem; privateToken?: string };
-        error?: { message: string };
-      };
-      if (!res.ok || !json.data) {
-        setFeedback({ type: "danger", message: json.error?.message ?? "Création refusée." });
-        return;
-      }
-      if (json.data.privateToken) {
-        setLastPrivateLinkNotice({
-          ref: json.data.reservation.publicReference,
-        });
-      }
-      setFeedback({
-        type: "success",
-        message: `Réservation ${json.data.reservation.publicReference} créée (${json.data.reservation.state}, tables : ${json.data.reservation.tableLabels.join(" + ")}).`,
-      });
-      await loadAll();
-    } finally {
-      setBusy(false);
+    const startsAt = `${dateInput}T${timeInput}:00.000Z`;
+    const created = await handleCreate({
+      name: guestName.trim(),
+      ...(guestPhone.trim() ? { phone: guestPhone.trim() } : {}),
+      ...(guestEmail.trim() ? { email: guestEmail.trim() } : {}),
+      partySize: Number(partySize) || 2,
+      startsAt,
+    });
+    if (created) {
+      await loadDetail(created.id);
     }
   }
 
-  async function handleAction(
-    reservation: ReservationItem,
-    action: "confirm" | "reject" | "cancel" | "check-in" | "seat" | "complete" | "no-show",
-  ) {
-    if (!me?.activeRestaurantId) return;
-    setFeedback(null);
-    setBusy(true);
-    try {
-      const res = await fetch(
-        `/api/v1/restaurants/${me.activeRestaurantId}/reservations/${reservation.id}/${action}`,
-        {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ expectedVersion: reservation.version }),
-        },
-      );
-      const json = (await res.json()) as { error?: { message: string } };
-      if (!res.ok) {
-        setFeedback({ type: "danger", message: json.error?.message ?? "Transition refusée." });
-        return;
-      }
-      setFeedback({
-        type: "success",
-        message: `Action « ${action} » exécutée sur ${reservation.publicReference}.`,
-      });
-      await loadAll();
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  if (loading || !me) {
+  if (meLoading || !me) {
     return (
       <main className="mx-auto max-w-5xl px-4 py-8">
-        <p className="text-sm text-[var(--ros-text-muted)]">Chargement du moteur L04...</p>
+        <p className="text-sm text-[var(--ros-text-muted)]">Chargement des réservations...</p>
       </main>
     );
   }
 
+  const timeZone = data?.restaurant.timezone ?? "Africa/Abidjan";
+  const zones = floorData?.zones ?? [];
+  const tables = floorData?.tables ?? [];
+  const actorPermissions = data?.actorPermissions ?? [];
+  const hasPerm = (code: string) => actorPermissions.includes(code);
+
   return (
     <AppShellL02 me={me}>
       <PageHeader
-        title="Moteur de réservations (Console technique L04)"
-        description="Vérification transactionnelle des allocations, états, quotas Starter et liens privés."
+        eyebrow="Restaurant OS / Exploitation"
+        title="Réservations"
+        description={`Liste opérationnelle, filtres, détail, historique et réaffectations transactionnelles (${timeZone}).`}
         actions={
           data ? (
             <>
@@ -216,11 +158,15 @@ export default function ReservationsL04Page() {
                   ? `${data.quota.usedUnits} (Illimité)`
                   : `${data.quota.usedUnits} / ${data.quota.maxPerCycle}`}
               </NeutralBadge>
+              <ActionButton variant="secondary" disabled={loading} onClick={() => void refresh()}>
+                Actualiser
+              </ActionButton>
             </>
           ) : undefined
         }
       />
 
+      {meError ? <AlertBanner variant="danger">{meError}</AlertBanner> : null}
       {feedback ? <AlertBanner variant={feedback.type}>{feedback.message}</AlertBanner> : null}
 
       {lastPrivateLinkNotice ? (
@@ -236,13 +182,14 @@ export default function ReservationsL04Page() {
         </Card>
       ) : null}
 
-      {data && data.actorPermissions.includes("reservation:create") ? (
+      {/* Création staff transactionnelle */}
+      {data && hasPerm("reservation:create") ? (
         <Card>
           <h2 className="text-base font-semibold text-[var(--ros-ink)]">
-            + Créer une réservation (test transactionnel)
+            + Nouvelle réservation (moteur transactionnel)
           </h2>
           <form
-            onSubmit={handleCreate}
+            onSubmit={onSubmitCreate}
             className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 lg:items-end"
           >
             <FieldInput
@@ -301,140 +248,266 @@ export default function ReservationsL04Page() {
         </Card>
       ) : null}
 
+      {/* Barre de recherche et filtres opérationnels L06 */}
       {data ? (
         <Card>
-          <h2 className="text-base font-semibold text-[var(--ros-ink)]">
-            Réservations enregistrées ({data.reservations.length})
-          </h2>
-          <DataTable
-            ariaLabel="Tableau technique des réservations L04"
-            minWidthClass="min-w-[700px]"
-          >
-              <thead>
-                <tr className="border-b border-[var(--ros-border)] text-xs font-medium text-[var(--ros-text-muted)]">
-                  <th scope="col" className="py-2.5 pr-4">
-                    Référence
-                  </th>
-                  <th scope="col" className="py-2.5 pr-4">
-                    Client
-                  </th>
-                  <th scope="col" className="py-2.5 pr-4">
-                    Créneau (UTC)
-                  </th>
-                  <th scope="col" className="py-2.5 pr-4">
-                    Tables
-                  </th>
-                  <th scope="col" className="py-2.5 pr-4">
-                    État (v)
-                  </th>
-                  <th scope="col" className="py-2.5 text-right">
-                    Transitions
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.reservations.length === 0 ? (
-                  <tr>
-                    <td colSpan={6} className="py-4 text-xs text-[var(--ros-text-muted)]">
-                      Aucune réservation enregistrée.
-                    </td>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
+            <FieldInput
+              id="filter-search"
+              label="Recherche"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Réf. ROS-, nom, tél..."
+            />
+            <FieldInput
+              id="filter-date"
+              label="Date locale"
+              type="date"
+              value={dateFilter}
+              onChange={(e) => setDateFilter(e.target.value)}
+            />
+            <FieldSelect
+              id="filter-service"
+              label="Service"
+              value={serviceFilter}
+              onChange={(e) => setServiceFilter(e.target.value)}
+            >
+              <option value="">Tous services</option>
+              {serviceOptions.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.serviceName} ({s.localStart}→{s.localEnd})
+                </option>
+              ))}
+            </FieldSelect>
+            <FieldSelect
+              id="filter-zone"
+              label="Zone"
+              value={zoneFilter}
+              onChange={(e) => setZoneFilter(e.target.value)}
+            >
+              <option value="">Toutes zones</option>
+              {zones.map((z) => (
+                <option key={z.id} value={z.id}>
+                  {z.name}
+                </option>
+              ))}
+            </FieldSelect>
+            <FieldSelect
+              id="filter-state"
+              label="Statut"
+              value={stateFilter}
+              onChange={(e) => setStateFilter(e.target.value)}
+            >
+              <option value="all">Tous statuts</option>
+              <option value="active">Actives</option>
+              <option value="pending">En attente (pending)</option>
+              <option value="confirmed">Confirmées</option>
+              <option value="checked_in">Arrivées</option>
+              <option value="seated">Placées</option>
+              <option value="completed">Clôturées</option>
+              <option value="canceled">Annulées</option>
+              <option value="rejected">Refusées</option>
+              <option value="expired">Expirées</option>
+              <option value="no_show">No-show</option>
+            </FieldSelect>
+          </div>
+          {dateFilter || serviceFilter || zoneFilter || stateFilter !== "all" || searchQuery ? (
+            <div className="mt-3">
+              <ActionButton
+                variant="secondary"
+                onClick={() => {
+                  setDateFilter("");
+                  setServiceFilter("");
+                  setZoneFilter("");
+                  setStateFilter("all");
+                  setSearchQuery("");
+                }}
+              >
+                Réinitialiser les filtres
+              </ActionButton>
+            </div>
+          ) : null}
+        </Card>
+      ) : null}
+
+      {/* Liste des réservations + Panneau Détail & Historique */}
+      {data ? (
+        <div className="flex flex-col gap-4">
+          <Card>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-base font-semibold text-[var(--ros-ink)]">
+                Réservations enregistrées ({data.reservations.length})
+              </h2>
+              {loading ? <NeutralBadge>Synchronisation...</NeutralBadge> : null}
+            </div>
+
+            {data.reservations.length === 0 ? (
+              <div className="mt-4">
+                <EmptyState
+                  title="Aucune réservation trouvée"
+                  description="Aucune réservation ne correspond aux filtres sélectionnés."
+                />
+              </div>
+            ) : (
+              <DataTable
+                ariaLabel="Tableau opérationnel des réservations"
+                minWidthClass="min-w-[740px]"
+              >
+                <thead>
+                  <tr className="border-b border-[var(--ros-border)] text-xs font-medium text-[var(--ros-text-muted)]">
+                    <th scope="col" className="py-2.5 pr-4">
+                      Référence
+                    </th>
+                    <th scope="col" className="py-2.5 pr-4">
+                      Client
+                    </th>
+                    <th scope="col" className="py-2.5 pr-4">
+                      Créneau ({timeZone})
+                    </th>
+                    <th scope="col" className="py-2.5 pr-4">
+                      Tables
+                    </th>
+                    <th scope="col" className="py-2.5 pr-4">
+                      État (v)
+                    </th>
+                    <th scope="col" className="py-2.5 text-right">
+                      Actions
+                    </th>
                   </tr>
-                ) : (
-                  data.reservations.map((r) => (
-                    <tr
-                      key={r.id}
-                      className="border-b border-[var(--ros-border)] last:border-b-0"
-                    >
-                      <td className="py-3 pr-4 font-mono text-xs font-semibold whitespace-nowrap text-[var(--ros-ink)]">
-                        {r.publicReference}
-                      </td>
-                      <td className="py-3 pr-4">
-                        <div className="font-medium text-[var(--ros-ink)]">{r.customer.name}</div>
-                        <div className="text-xs text-[var(--ros-text-muted)]">
-                          {r.partySize} couverts · {r.customer.phone ?? r.customer.email ?? "—"}
-                        </div>
-                      </td>
-                      <td className="py-3 pr-4 text-xs whitespace-nowrap text-[var(--ros-ink)]">
-                        {r.startsAt.slice(0, 16).replace("T", " ")} → {r.endsAt.slice(11, 16)}
-                      </td>
-                      <td className="py-3 pr-4 text-xs whitespace-nowrap text-[var(--ros-text-muted)]">
-                        {r.tableLabels.length > 0 ? r.tableLabels.join(" + ") : "Libérée"}
-                      </td>
-                      <td className="py-3 pr-4 whitespace-nowrap">
-                        <StatusBadge variant={stateBadgeVariant(r.state)}>
-                          {r.state} (v{r.version})
-                        </StatusBadge>
-                      </td>
-                      <td className="py-3 text-right">
-                        <div className="inline-flex flex-wrap justify-end gap-1.5">
-                          {r.state === "pending" ? (
-                            <>
+                </thead>
+                <tbody>
+                  {data.reservations.map((r) => {
+                    const isSelected = selectedId === r.id;
+                    return (
+                      <tr
+                        key={r.id}
+                        className={`border-b border-[var(--ros-border)] last:border-b-0 ${
+                          isSelected ? "bg-[var(--ros-bg)]" : ""
+                        }`}
+                      >
+                        <td className="py-3 pr-4 font-mono text-xs font-semibold whitespace-nowrap text-[var(--ros-ink)]">
+                          <button
+                            type="button"
+                            onClick={() => void loadDetail(r.id)}
+                            className="min-h-[36px] text-left font-mono font-semibold text-[var(--ros-brand-primary)] hover:underline"
+                          >
+                            {r.publicReference}
+                          </button>
+                        </td>
+                        <td className="py-3 pr-4">
+                          <div className="font-medium text-[var(--ros-ink)]">{r.customer.name}</div>
+                          <div className="text-xs text-[var(--ros-text-muted)]">
+                            {r.partySize} couverts · {r.customer.phone ?? r.customer.email ?? "—"}
+                          </div>
+                        </td>
+                        <td className="py-3 pr-4 text-xs whitespace-nowrap text-[var(--ros-ink)]">
+                          <div>{formatLocalDateShort(r.startsAt, timeZone)}</div>
+                          <div className="text-[var(--ros-text-muted)]">
+                            {formatLocalSlotSpan(r.startsAt, r.endsAt, timeZone)}
+                          </div>
+                        </td>
+                        <td className="py-3 pr-4 text-xs whitespace-nowrap text-[var(--ros-text-muted)]">
+                          {r.tableLabels.length > 0 ? r.tableLabels.join(" + ") : "Libérée"}
+                        </td>
+                        <td className="py-3 pr-4 whitespace-nowrap">
+                          <StatusBadge variant={reservationStateVariant(r.state)}>
+                            {reservationStateLabel(r.state)} (v{r.version})
+                          </StatusBadge>
+                        </td>
+                        <td className="py-3 text-right">
+                          <div className="inline-flex flex-wrap justify-end gap-1.5">
+                            <ActionButton
+                              variant="secondary"
+                              disabled={busy}
+                              aria-label={`Détail ${r.publicReference}`}
+                              onClick={() => void loadDetail(r.id)}
+                            >
+                              Détail
+                            </ActionButton>
+                            {r.state === "pending" && hasPerm("reservation:confirm") ? (
                               <ActionButton
                                 variant="primary"
                                 disabled={busy}
                                 aria-label={`Confirmer ${r.publicReference}`}
-                                onClick={() => handleAction(r, "confirm")}
+                                onClick={() => void handleTransition(r, "confirm")}
                               >
                                 Confirmer
                               </ActionButton>
+                            ) : null}
+                            {r.state === "pending" && hasPerm("reservation:reject") ? (
                               <ActionButton
                                 variant="danger"
                                 disabled={busy}
                                 aria-label={`Refuser ${r.publicReference}`}
-                                onClick={() => handleAction(r, "reject")}
+                                onClick={() => void handleTransition(r, "reject")}
                               >
                                 Refuser
                               </ActionButton>
-                            </>
-                          ) : null}
-                          {r.state === "confirmed" ? (
-                            <>
+                            ) : null}
+                            {r.state === "confirmed" && hasPerm("reservation:checkin") ? (
                               <ActionButton
                                 variant="secondary"
                                 disabled={busy}
                                 aria-label={`Arrivée ${r.publicReference}`}
-                                onClick={() => handleAction(r, "check-in")}
+                                onClick={() => void handleTransition(r, "check-in")}
                               >
                                 Arrivée
                               </ActionButton>
+                            ) : null}
+                            {r.state === "confirmed" && hasPerm("reservation:cancel") ? (
                               <ActionButton
                                 variant="danger"
                                 disabled={busy}
                                 aria-label={`Annuler ${r.publicReference}`}
-                                onClick={() => handleAction(r, "cancel")}
+                                onClick={() => void handleTransition(r, "cancel")}
                               >
                                 Annuler
                               </ActionButton>
-                            </>
-                          ) : null}
-                          {r.state === "checked_in" ? (
-                            <ActionButton
-                              variant="primary"
-                              disabled={busy}
-                              aria-label={`Placer ${r.publicReference}`}
-                              onClick={() => handleAction(r, "seat")}
-                            >
-                              Placer
-                            </ActionButton>
-                          ) : null}
-                          {r.state === "seated" ? (
-                            <ActionButton
-                              variant="secondary"
-                              disabled={busy}
-                              aria-label={`Clôturer ${r.publicReference}`}
-                              onClick={() => handleAction(r, "complete")}
-                            >
-                              Clôturer
-                            </ActionButton>
-                          ) : null}
-                        </div>
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-          </DataTable>
-        </Card>
+                            ) : null}
+                            {r.state === "checked_in" && hasPerm("reservation:seat") ? (
+                              <ActionButton
+                                variant="primary"
+                                disabled={busy}
+                                aria-label={`Placer ${r.publicReference}`}
+                                onClick={() => void handleTransition(r, "seat")}
+                              >
+                                Placer
+                              </ActionButton>
+                            ) : null}
+                            {r.state === "seated" && hasPerm("reservation:complete") ? (
+                              <ActionButton
+                                variant="secondary"
+                                disabled={busy}
+                                aria-label={`Clôturer ${r.publicReference}`}
+                                onClick={() => void handleTransition(r, "complete")}
+                              >
+                                Clôturer
+                              </ActionButton>
+                            ) : null}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </DataTable>
+            )}
+          </Card>
+
+          <ReservationDetailPanel
+            detail={detail}
+            loading={detailLoading}
+            busy={busy}
+            timeZone={timeZone}
+            actorPermissions={actorPermissions}
+            zones={zones}
+            tables={tables}
+            onClose={selectedId ? closeDetail : undefined}
+            onTransition={handleTransition}
+            onReassign={handleReassign}
+            onUpdate={handleUpdate}
+          />
+        </div>
       ) : null}
     </AppShellL02>
   );

@@ -7,13 +7,15 @@ import { usePathname, useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 
 const NAV_ITEMS: readonly AppShellNavItem[] = [
-  { href: "/app", label: "Contexte & Sécurité" },
-  { href: "/app/horaires", label: "Horaires & services" },
+  { href: "/app/vue-ensemble", label: "Vue d’ensemble" },
+  { href: "/app/calendrier", label: "Calendrier" },
+  { href: "/app/reservations", label: "Réservations" },
   { href: "/app/salle", label: "Salle & tables" },
-  { href: "/app/reservations", label: "Moteur réservations" },
+  { href: "/app/horaires", label: "Horaires & services" },
   { href: "/app/equipe", label: "Équipe & sièges" },
   { href: "/app/roles", label: "Rôles & permissions" },
   { href: "/app/transfert-propriete", label: "Transfert propriété" },
+  { href: "/app", label: "Contexte & Sécurité" },
   { href: "/app/onboarding", label: "Nouvelle org / resto" },
 ] as const;
 

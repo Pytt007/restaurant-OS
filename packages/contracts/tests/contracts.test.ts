@@ -42,7 +42,7 @@ describe("@ros/contracts — invariants RBAC et codes d'erreur V4.2", () => {
     };
 
     expect(spec.openapi).toBe("3.1.0");
-    expect(spec.info.version).toBe("1.7.0-l07");
+    expect(spec.info.version).toBe("1.8.0-l08");
 
     const dashGet = spec.paths["/restaurants/{restaurantId}/dashboard"]?.get;
     expect(dashGet).toBeDefined();
@@ -107,5 +107,36 @@ describe("@ros/contracts — invariants RBAC et codes d'erreur V4.2", () => {
     expect(spec.components.schemas).toHaveProperty("SubscriptionOverviewResponse");
     expect(spec.components.schemas).toHaveProperty("SubscriptionCyclesResponse");
     expect(spec.components.schemas).toHaveProperty("ActivateRestaurantResponse");
+
+    // Contrats L08 — Commandes, paiements, webhooks signés & facturation
+    const renewalPost = spec.paths["/restaurants/{restaurantId}/subscription/renewal-order"]?.post;
+    expect(renewalPost).toBeDefined();
+    expect(renewalPost?.["x-required-permissions"]).toEqual(["billing:change"]);
+    expect(Object.keys(renewalPost?.responses ?? {})).toEqual(
+      expect.arrayContaining(["200", "201", "400", "401", "403", "404", "409", "422"]),
+    );
+
+    const ordersGet = spec.paths["/restaurants/{restaurantId}/orders"]?.get;
+    expect(ordersGet?.["x-required-permissions"]).toEqual(["billing:change"]);
+
+    const orderDetailGet = spec.paths["/restaurants/{restaurantId}/orders/{orderId}"]?.get;
+    expect(orderDetailGet?.["x-required-permissions"]).toEqual(["billing:change"]);
+
+    const orderCancelPost = spec.paths["/restaurants/{restaurantId}/orders/{orderId}/cancel"]?.post;
+    expect(orderCancelPost?.["x-required-permissions"]).toEqual(["billing:change"]);
+
+    const webhookPost = spec.paths["/providers/jeko/webhook"]?.post;
+    expect(webhookPost).toBeDefined();
+    expect(Object.keys(webhookPost?.responses ?? {})).toEqual(
+      expect.arrayContaining(["200", "400", "401", "404", "409"]),
+    );
+
+    expect(spec.components.schemas).toHaveProperty("OrderState");
+    expect(spec.components.schemas).toHaveProperty("OrderItem");
+    expect(spec.components.schemas).toHaveProperty("BillingDocumentItem");
+    expect(spec.components.schemas).toHaveProperty("CreateRenewalOrderResponse");
+    expect(spec.components.schemas).toHaveProperty("OrdersListResponse");
+    expect(spec.components.schemas).toHaveProperty("OrderDetailResponse");
+    expect(spec.components.schemas).toHaveProperty("WebhookProcessResponse");
   });
 });

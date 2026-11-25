@@ -1,4 +1,5 @@
 export * from "./availability";
+export * from "./billing";
 export * from "./operations";
 export * from "./rbac-seats";
 export * from "./reservations";

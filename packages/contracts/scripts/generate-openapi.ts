@@ -3,15 +3,15 @@ import path from "node:path";
 import { API_ERROR_CODES } from "../src/api.ts";
 
 /**
- * Génère la spécification OpenAPI 3.1.0 de /api/v1 (Lots 0 à 7).
+ * Génère la spécification OpenAPI 3.1.0 de /api/v1 (Lots 0 à 8).
  */
 const openapiSpec = {
   openapi: "3.1.0",
   info: {
     title: "Restaurant OS API",
-    version: "1.7.0-l07",
+    version: "1.8.0-l08",
     description:
-      "Contrat REST versionné /api/v1 (Lots 0 à 7 : auth/2FA, tenants RLS, RBAC/invitations/transfert, services/horaires/zones/tables/disponibilités, moteur de réservation transactionnel, site public & widget Pro/Premium CORS/CSP, dashboard opérationnel, calendrier, gestion des réservations, plan de salle 2D, abonnements, essai Pro 14j, cycles mensuels ancrés 1..31, grâce 72h, descente DEC-052 et droits par formule). Conforme à Restaurant OS V4.2 (DEC-001 à DEC-090).",
+      "Contrat REST versionné /api/v1 (Lots 0 à 8 : auth/2FA, tenants RLS, RBAC/invitations/transfert, services/horaires/zones/tables/disponibilités, moteur de réservation transactionnel, site public & widget Pro/Premium CORS/CSP, dashboard opérationnel, calendrier, gestion des réservations, plan de salle 2D, abonnements/cycles/grâce/quotas, commandes, simulateur local Jèko, webhooks HMAC signés et registre de facturation FNE). Conforme à Restaurant OS V4.2 (DEC-001 à DEC-090).",
   },
   servers: [{ url: "/api/v1", description: "API v1 locale" }],
   paths: {
@@ -894,6 +894,161 @@ const openapiSpec = {
         },
       },
     },
+    "/restaurants/{restaurantId}/subscription/renewal-order": {
+      post: {
+        operationId: "createRenewalOrder",
+        summary: "Créer une commande de renouvellement / régularisation via simulateur local Jèko (L08)",
+        description:
+          "Strictement réservé au propriétaire principal (`billing:change`). Exige `Idempotency-Key` et `clientAcknowledged: true`. Refuse tout tarif non approuvé (DEC-076), tout 2e cycle futur prépayé (DEC-048 / PLAN-010) et tout retard multi-cycles relevant d'une régularisation admin (DEC-028 / PAY-005).",
+        "x-required-permissions": ["billing:change"],
+        parameters: [
+          {
+            name: "restaurantId",
+            in: "path",
+            required: true,
+            schema: { type: "string", format: "uuid" },
+          },
+          {
+            name: "Idempotency-Key",
+            in: "header",
+            required: true,
+            schema: { type: "string", minLength: 4, maxLength: 128 },
+          },
+        ],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["clientAcknowledged"],
+                properties: {
+                  planCode: { type: "string", enum: ["starter", "pro", "premium"] },
+                  clientAcknowledged: { type: "boolean", enum: [true] },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          "200": {
+            description: "Rejeu idempotent d'une commande déjà initialisée",
+            content: { "application/json": { schema: { $ref: "#/components/schemas/CreateRenewalOrderResponse" } } },
+          },
+          "201": {
+            description: "Commande initialisée en état pending auprès du simulateur local Jèko",
+            content: { "application/json": { schema: { $ref: "#/components/schemas/CreateRenewalOrderResponse" } } },
+          },
+          "400": { description: "Requête ou Idempotency-Key invalide", content: { "application/json": { schema: { $ref: "#/components/schemas/ApiErrorEnvelope" } } } },
+          "401": { description: "Session absente ou invalide", content: { "application/json": { schema: { $ref: "#/components/schemas/ApiErrorEnvelope" } } } },
+          "403": { description: "Permission protégée billing:change requise", content: { "application/json": { schema: { $ref: "#/components/schemas/ApiErrorEnvelope" } } } },
+          "404": { description: "Restaurant hors tenant ou introuvable", content: { "application/json": { schema: { $ref: "#/components/schemas/ApiErrorEnvelope" } } } },
+          "409": { description: "Conflit idempotence, commande ouverte ou cycle futur déjà prépayé (PLAN-010)", content: { "application/json": { schema: { $ref: "#/components/schemas/ApiErrorEnvelope" } } } },
+          "422": { description: "Tarif non approuvé (DEC-076), retard multi-cycles (PAY-005) ou règle métier", content: { "application/json": { schema: { $ref: "#/components/schemas/ApiErrorEnvelope" } } } },
+          "503": { description: "Adaptateur paiement réel volontairement bloqué (DEC-060)", content: { "application/json": { schema: { $ref: "#/components/schemas/ApiErrorEnvelope" } } } },
+        },
+      },
+    },
+    "/restaurants/{restaurantId}/orders": {
+      get: {
+        operationId: "listRestaurantOrders",
+        summary: "Consulter l'historique des commandes, tentatives de paiement et documents de facturation (L08)",
+        "x-required-permissions": ["billing:change"],
+        parameters: [
+          {
+            name: "restaurantId",
+            in: "path",
+            required: true,
+            schema: { type: "string", format: "uuid" },
+          },
+        ],
+        responses: {
+          "200": {
+            description: "Historique des commandes et registre de facturation (statut FNE)",
+            content: { "application/json": { schema: { $ref: "#/components/schemas/OrdersListResponse" } } },
+          },
+          "401": { description: "Session requise", content: { "application/json": { schema: { $ref: "#/components/schemas/ApiErrorEnvelope" } } } },
+          "403": { description: "Permission protégée billing:change requise", content: { "application/json": { schema: { $ref: "#/components/schemas/ApiErrorEnvelope" } } } },
+          "404": { description: "Restaurant inaccessible", content: { "application/json": { schema: { $ref: "#/components/schemas/ApiErrorEnvelope" } } } },
+        },
+      },
+    },
+    "/restaurants/{restaurantId}/orders/{orderId}": {
+      get: {
+        operationId: "getRestaurantOrderDetail",
+        summary: "Consulter l'état serveur vérifié d'une commande et réconcilier en lecture seule (L08, PAY-004)",
+        "x-required-permissions": ["billing:change"],
+        parameters: [
+          { name: "restaurantId", in: "path", required: true, schema: { type: "string", format: "uuid" } },
+          { name: "orderId", in: "path", required: true, schema: { type: "string", format: "uuid" } },
+          {
+            name: "reconcile",
+            in: "query",
+            required: false,
+            schema: { type: "string", enum: ["true", "1", "false", "0"] },
+          },
+        ],
+        responses: {
+          "200": {
+            description: "Détail complet de la commande, tentatives, journal et document de facturation",
+            content: { "application/json": { schema: { $ref: "#/components/schemas/OrderDetailResponse" } } },
+          },
+          "401": { description: "Session requise", content: { "application/json": { schema: { $ref: "#/components/schemas/ApiErrorEnvelope" } } } },
+          "403": { description: "Permission protégée billing:change requise", content: { "application/json": { schema: { $ref: "#/components/schemas/ApiErrorEnvelope" } } } },
+          "404": { description: "Commande ou restaurant introuvable", content: { "application/json": { schema: { $ref: "#/components/schemas/ApiErrorEnvelope" } } } },
+        },
+      },
+    },
+    "/restaurants/{restaurantId}/orders/{orderId}/cancel": {
+      post: {
+        operationId: "cancelRestaurantOrder",
+        summary: "Annuler une commande encore ouverte (`created` ou `pending`) (L08)",
+        "x-required-permissions": ["billing:change"],
+        parameters: [
+          { name: "restaurantId", in: "path", required: true, schema: { type: "string", format: "uuid" } },
+          { name: "orderId", in: "path", required: true, schema: { type: "string", format: "uuid" } },
+        ],
+        responses: {
+          "200": { description: "Commande annulée" },
+          "401": { description: "Session requise", content: { "application/json": { schema: { $ref: "#/components/schemas/ApiErrorEnvelope" } } } },
+          "403": { description: "Permission protégée billing:change requise", content: { "application/json": { schema: { $ref: "#/components/schemas/ApiErrorEnvelope" } } } },
+          "404": { description: "Commande introuvable", content: { "application/json": { schema: { $ref: "#/components/schemas/ApiErrorEnvelope" } } } },
+          "422": { description: "Transition d'annulation interdite", content: { "application/json": { schema: { $ref: "#/components/schemas/ApiErrorEnvelope" } } } },
+        },
+      },
+    },
+    "/providers/jeko/webhook": {
+      post: {
+        operationId: "receiveJekoWebhook",
+        summary: "Recevoir et rapprocher un webhook paiement signé (protocole HMAC simulateur local L08, PAY-001..003)",
+        description:
+          "En Lot 8, strictement confiné aux environnements autorisés `local` et `test` (fail-closed 503 sinon). Vérifie la signature HMAC-SHA256 du simulateur local sur le corps brut exact (`x-jeko-signature` — protocole simulateur non présumé identique au format final Jèko), déduplique par `UNIQUE(provider, external_event_id)`, confirme via GET serveur simulateur et impute le cycle d'abonnement dans une unique transaction atomique.",
+        parameters: [
+          {
+            name: "x-jeko-signature",
+            in: "header",
+            required: true,
+            schema: { type: "string" },
+          },
+          {
+            name: "x-jeko-timestamp",
+            in: "header",
+            required: false,
+            schema: { type: "string" },
+          },
+        ],
+        responses: {
+          "200": {
+            description: "Événement traité, dupliqué ignoré, hors ordre ignoré ou placé en rapprochement",
+            content: { "application/json": { schema: { $ref: "#/components/schemas/WebhookProcessResponse" } } },
+          },
+          "400": { description: "Schéma JSON ou horodatage anti-rejeu invalide", content: { "application/json": { schema: { $ref: "#/components/schemas/ApiErrorEnvelope" } } } },
+          "401": { description: "Signature HMAC invalide (PAY-001)", content: { "application/json": { schema: { $ref: "#/components/schemas/ApiErrorEnvelope" } } } },
+          "404": { description: "Référence paiement inconnue", content: { "application/json": { schema: { $ref: "#/components/schemas/ApiErrorEnvelope" } } } },
+          "409": { description: "Conflit d'invariant de cycle (ex. prépaiement concurrent)", content: { "application/json": { schema: { $ref: "#/components/schemas/ApiErrorEnvelope" } } } },
+        },
+      },
+    },
   },
   components: {
     schemas: {
@@ -1419,6 +1574,164 @@ const openapiSpec = {
               },
               subscription: { type: "object", additionalProperties: true },
               effectiveAccess: { type: "object", additionalProperties: true },
+            },
+          },
+          meta: { $ref: "#/components/schemas/ApiMeta" },
+        },
+      },
+      OrderState: {
+        type: "string",
+        enum: ["created", "pending", "verified_paid", "failed", "expired", "canceled", "under_review"],
+      },
+      OrderItem: {
+        type: "object",
+        required: [
+          "id",
+          "restaurantId",
+          "subscriptionId",
+          "cycleId",
+          "planVersionId",
+          "planCode",
+          "orderReference",
+          "purpose",
+          "state",
+          "amountMinor",
+          "currency",
+          "periodStartsAt",
+          "periodEndsAt",
+          "targetCycleKey",
+          "isPrepaidFutureTarget",
+          "clientAcknowledgedAt",
+          "expiresAt",
+          "verifiedPaidAt",
+          "version",
+          "createdAt",
+        ],
+        properties: {
+          id: { type: "string", format: "uuid" },
+          restaurantId: { type: "string", format: "uuid" },
+          subscriptionId: { type: "string", format: "uuid" },
+          cycleId: { type: ["string", "null"], format: "uuid" },
+          planVersionId: { type: "string", format: "uuid" },
+          planCode: { type: "string", enum: ["starter", "pro", "premium"] },
+          orderReference: { type: "string" },
+          purpose: { type: "string", enum: ["renewal", "trial_conversion", "grace_regularization", "late_regularization"] },
+          state: { $ref: "#/components/schemas/OrderState" },
+          amountMinor: { type: "integer", minimum: 1 },
+          currency: { type: "string", enum: ["XOF"] },
+          periodStartsAt: { type: "string", format: "date-time" },
+          periodEndsAt: { type: "string", format: "date-time" },
+          targetCycleKey: { type: "string" },
+          isPrepaidFutureTarget: { type: "boolean" },
+          clientAcknowledgedAt: { type: "string", format: "date-time" },
+          expiresAt: { type: "string", format: "date-time" },
+          verifiedPaidAt: { type: ["string", "null"], format: "date-time" },
+          version: { type: "integer", minimum: 1 },
+          createdAt: { type: "string", format: "date-time" },
+        },
+      },
+      BillingDocumentItem: {
+        type: "object",
+        required: [
+          "id",
+          "orderId",
+          "cycleId",
+          "documentReference",
+          "documentType",
+          "amountMinor",
+          "currency",
+          "fneReference",
+          "status",
+          "legalMetadataSnapshot",
+          "issuedAt",
+          "createdAt",
+        ],
+        properties: {
+          id: { type: "string", format: "uuid" },
+          orderId: { type: "string", format: "uuid" },
+          cycleId: { type: ["string", "null"], format: "uuid" },
+          documentReference: { type: "string" },
+          documentType: { type: "string", enum: ["subscription_receipt_pending_fne", "fne_invoice"] },
+          amountMinor: { type: "integer", minimum: 1 },
+          currency: { type: "string", enum: ["XOF"] },
+          fneReference: { type: ["string", "null"] },
+          status: { type: "string", enum: ["pending_fne_verification", "issued", "failed"] },
+          legalMetadataSnapshot: { type: "object", additionalProperties: true },
+          issuedAt: { type: ["string", "null"], format: "date-time" },
+          createdAt: { type: "string", format: "date-time" },
+        },
+      },
+      CreateRenewalOrderResponse: {
+        type: "object",
+        required: ["data", "meta"],
+        properties: {
+          data: {
+            type: "object",
+            required: ["order", "attempt", "checkoutUrl", "simulatorMode", "idempotentReplay"],
+            properties: {
+              order: { $ref: "#/components/schemas/OrderItem" },
+              attempt: { type: "object", additionalProperties: true },
+              checkoutUrl: { type: "string" },
+              simulatorMode: { type: "boolean", enum: [true] },
+              idempotentReplay: { type: "boolean" },
+            },
+          },
+          meta: { $ref: "#/components/schemas/ApiMeta" },
+        },
+      },
+      OrdersListResponse: {
+        type: "object",
+        required: ["data", "meta"],
+        properties: {
+          data: {
+            type: "object",
+            required: ["restaurantId", "simulatorMode", "orders", "attemptsByOrderId", "billingDocuments"],
+            properties: {
+              restaurantId: { type: "string", format: "uuid" },
+              simulatorMode: { type: "boolean", enum: [true] },
+              orders: { type: "array", items: { $ref: "#/components/schemas/OrderItem" } },
+              attemptsByOrderId: { type: "object", additionalProperties: true },
+              billingDocuments: { type: "array", items: { $ref: "#/components/schemas/BillingDocumentItem" } },
+            },
+          },
+          meta: { $ref: "#/components/schemas/ApiMeta" },
+        },
+      },
+      OrderDetailResponse: {
+        type: "object",
+        required: ["data", "meta"],
+        properties: {
+          data: {
+            type: "object",
+            required: ["order", "attempts", "events", "billingDocument", "reconciledWithProvider"],
+            properties: {
+              order: { $ref: "#/components/schemas/OrderItem" },
+              attempts: { type: "array", items: { type: "object", additionalProperties: true } },
+              events: { type: "array", items: { type: "object", additionalProperties: true } },
+              billingDocument: { anyOf: [{ $ref: "#/components/schemas/BillingDocumentItem" }, { type: "null" }] },
+              reconciledWithProvider: { type: "boolean" },
+            },
+          },
+          meta: { $ref: "#/components/schemas/ApiMeta" },
+        },
+      },
+      WebhookProcessResponse: {
+        type: "object",
+        required: ["data", "meta"],
+        properties: {
+          data: {
+            type: "object",
+            required: ["processed", "status"],
+            properties: {
+              processed: { type: "boolean" },
+              status: {
+                type: "string",
+                enum: ["processed", "duplicate_ignored", "ignored_out_of_order", "under_review_mismatch", "pending"],
+              },
+              orderId: { type: "string", format: "uuid" },
+              orderState: { $ref: "#/components/schemas/OrderState" },
+              cycleId: { type: ["string", "null"], format: "uuid" },
+              billingDocumentId: { type: ["string", "null"], format: "uuid" },
             },
           },
           meta: { $ref: "#/components/schemas/ApiMeta" },

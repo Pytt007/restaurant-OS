@@ -230,3 +230,60 @@ export async function withReservationTokenLookup<T>(
     client.release();
   }
 }
+
+/**
+ * Résout en lecture seule une tentative de paiement par sa référence fournisseur (L08 webhook).
+ * Transaction READ ONLY : ne révèle que la ligne correspondant exactement à `provider_ref`.
+ */
+export async function withPaymentWebhookLookup<T>(
+  pool: Pool,
+  providerRef: string,
+  fn: (client: PoolClient, db: RosDatabase) => Promise<T>,
+): Promise<T> {
+  const safeRef = providerRef.trim();
+  if (safeRef.length < 4 || safeRef.length > 128) {
+    throw new Error("Référence fournisseur de paiement invalide.");
+  }
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN READ ONLY");
+    await client.query("SELECT set_config('app.tenant_id', '', true)");
+    await client.query("SELECT set_config('app.user_id', '', true)");
+    await client.query("SELECT set_config('app.webhook_provider_ref', $1, true)", [safeRef]);
+    const db = drizzle(client, { schema });
+    const result = await fn(client, db);
+    await client.query("COMMIT");
+    return result;
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => undefined);
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+/**
+ * Transaction d'audit dédiée à la journalisation append-only des webhooks rejetés ou non reconnus
+ * (`restaurant_id IS NULL`) sous `app.webhook_ingest = 'true'` (L08).
+ */
+export async function withWebhookIngestTransaction<T>(
+  pool: Pool,
+  fn: (client: PoolClient, db: RosDatabase) => Promise<T>,
+): Promise<T> {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query("SELECT set_config('app.tenant_id', '', true)");
+    await client.query("SELECT set_config('app.user_id', '', true)");
+    await client.query("SELECT set_config('app.webhook_ingest', 'true', true)");
+    const db = drizzle(client, { schema });
+    const result = await fn(client, db);
+    await client.query("COMMIT");
+    return result;
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => undefined);
+    throw error;
+  } finally {
+    client.release();
+  }
+}

@@ -2,9 +2,13 @@
 
 import type {
   ActivateRestaurantResponseData,
+  CreateRenewalOrderResponseData,
   DashboardResponseData,
   MeResponseData,
   OperationalReservationItem,
+  OrderDetailData,
+  OrderDto,
+  OrdersListData,
   ReservationEventDto,
   SubscriptionCyclesResponseData,
   SubscriptionOverviewData,
@@ -489,4 +493,42 @@ export async function activateRestaurant(
       body: {},
     },
   );
+}
+
+export async function fetchOrdersList(restaurantId: string): Promise<OrdersListData> {
+  return apiRequest<OrdersListData>(`/api/v1/restaurants/${restaurantId}/orders`);
+}
+
+export async function fetchOrderDetail(
+  restaurantId: string,
+  orderId: string,
+  reconcile = false,
+): Promise<OrderDetailData> {
+  const qs = reconcile ? "?reconcile=true" : "";
+  return apiRequest<OrderDetailData>(`/api/v1/restaurants/${restaurantId}/orders/${orderId}${qs}`);
+}
+
+export async function createRenewalOrder(
+  restaurantId: string,
+  body: { planCode?: "starter" | "pro" | "premium" | undefined; clientAcknowledged: true },
+): Promise<CreateRenewalOrderResponseData> {
+  return apiRequest<CreateRenewalOrderResponseData>(
+    `/api/v1/restaurants/${restaurantId}/subscription/renewal-order`,
+    {
+      method: "POST",
+      idempotencyKey: crypto.randomUUID(),
+      body,
+    },
+  );
+}
+
+export async function cancelOrder(
+  restaurantId: string,
+  orderId: string,
+  reason?: string,
+): Promise<OrderDto> {
+  return apiRequest<OrderDto>(`/api/v1/restaurants/${restaurantId}/orders/${orderId}/cancel`, {
+    method: "POST",
+    body: reason ? { reason } : {},
+  });
 }

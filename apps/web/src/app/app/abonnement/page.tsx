@@ -2,15 +2,17 @@
 
 import { AppShellL02 } from "@/components/AppShellL02";
 import { SubscriptionOverview } from "@/components/l07/SubscriptionOverview";
+import { BillingOrdersSection } from "@/components/l08/BillingOrdersSection";
+import { useBillingOrders } from "@/hooks/useBillingOrders";
 import { useMeSession } from "@/hooks/useMeSession";
 import { useSubscription } from "@/hooks/useSubscription";
 import { AlertBanner, Card, EmptyState, getActionButtonClassName } from "@ros/ui";
 import Link from "next/link";
 
 /**
- * Écran Lot 7 — `/app/abonnement`.
+ * Écran Lots 7 & 8 — `/app/abonnement`.
  * - Page mince conforme Phase P1 : zéro `fetch()` direct, zéro logique métier inline.
- * - Délègue le chargement à `useMeSession` + `useSubscription` et le rendu pur à `SubscriptionOverview`.
+ * - Délègue le chargement à `useMeSession`, `useSubscription` et `useBillingOrders`.
  */
 export default function AbonnementPage() {
   const { me, loading: meLoading, error: meError } = useMeSession();
@@ -26,6 +28,12 @@ export default function AbonnementPage() {
     refresh,
     handleActivate,
   } = useSubscription(restaurantId);
+
+  const billing = useBillingOrders(
+    restaurantId,
+    Boolean(overview?.permissions.canChangeBilling),
+    () => void refresh(),
+  );
 
   if (meLoading || !me) {
     return (
@@ -64,16 +72,31 @@ export default function AbonnementPage() {
           </p>
         </Card>
       ) : (
-        <SubscriptionOverview
-          overview={overview}
-          cyclesData={cyclesData}
-          loading={loading}
-          activating={activating}
-          error={error}
-          feedback={feedback}
-          onRefresh={() => void refresh()}
-          onActivate={() => void handleActivate()}
-        />
+        <>
+          <SubscriptionOverview
+            overview={overview}
+            cyclesData={cyclesData}
+            loading={loading}
+            activating={activating}
+            error={error}
+            feedback={feedback}
+            onRefresh={() => void refresh()}
+            onActivate={() => void handleActivate()}
+          />
+          <BillingOrdersSection
+            overview={overview}
+            ordersData={billing.ordersData}
+            returnedOrderDetail={billing.returnedOrderDetail}
+            checkoutReturnHint={billing.checkoutReturnHint}
+            loading={billing.loading}
+            submitting={billing.submitting}
+            error={billing.error}
+            feedback={billing.feedback}
+            onRefresh={() => void billing.refresh()}
+            onCreateRenewalOrder={(planCode) => void billing.handleCreateRenewalOrder(planCode)}
+            onCancelOrder={(orderId) => void billing.handleCancelOrder(orderId)}
+          />
+        </>
       )}
     </AppShellL02>
   );

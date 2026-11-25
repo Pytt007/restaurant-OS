@@ -109,6 +109,7 @@ describe("L06 Intégration PG16 — Dashboard, Calendrier, Réservations opérat
         await c.query(`DELETE FROM memberships WHERE restaurant_id = $1`, [rid]);
         await c.query(`DELETE FROM role_permissions WHERE role_id IN (SELECT id FROM roles WHERE restaurant_id = $1)`, [rid]);
         await c.query(`DELETE FROM roles WHERE restaurant_id = $1`, [rid]);
+        await c.query(`DELETE FROM audit_events WHERE restaurant_id = $1`, [rid]);
         await c.query(`DELETE FROM security_events WHERE restaurant_id = $1`, [rid]);
         await c.query(`DELETE FROM user_active_contexts WHERE active_restaurant_id = $1`, [rid]);
         await c.query(`DELETE FROM restaurants WHERE id = $1`, [rid]);

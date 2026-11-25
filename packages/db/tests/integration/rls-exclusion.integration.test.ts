@@ -29,32 +29,42 @@ describe("SPIKE C — PostgreSQL RLS (ros_app) + btree_gist EXCLUDE concurrence"
   const appPool = createPgPool(APP_URL, 25);
 
   beforeAll(async () => {
-    await migratorPool.query(`DROP TABLE IF EXISTS lot0_spike_allocations;`);
-    await migratorPool.query(`
-      CREATE TABLE lot0_spike_allocations (
-        id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-        restaurant_id uuid NOT NULL,
-        table_id uuid NOT NULL,
-        occupancy_period tstzrange NOT NULL,
-        active boolean NOT NULL DEFAULT true,
-        CONSTRAINT lot0_spike_no_overlap
-          EXCLUDE USING gist (
-            restaurant_id WITH =,
-            table_id WITH =,
-            occupancy_period WITH &&
-          ) WHERE (active)
+    const client = await migratorPool.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query(`DROP TABLE IF EXISTS lot0_spike_allocations;`);
+      await client.query(`
+        CREATE TABLE lot0_spike_allocations (
+          id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+          restaurant_id uuid NOT NULL,
+          table_id uuid NOT NULL,
+          occupancy_period tstzrange NOT NULL,
+          active boolean NOT NULL DEFAULT true,
+          CONSTRAINT lot0_spike_no_overlap
+            EXCLUDE USING gist (
+              restaurant_id WITH =,
+              table_id WITH =,
+              occupancy_period WITH &&
+            ) WHERE (active)
+        );
+      `);
+      await client.query(`ALTER TABLE lot0_spike_allocations ENABLE ROW LEVEL SECURITY;`);
+      await client.query(`ALTER TABLE lot0_spike_allocations FORCE ROW LEVEL SECURITY;`);
+      await client.query(`
+        CREATE POLICY lot0_spike_tenant_isolation ON lot0_spike_allocations
+          USING (restaurant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid)
+          WITH CHECK (restaurant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid);
+      `);
+      await client.query(
+        `GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE lot0_spike_allocations TO ros_app;`,
       );
-    `);
-    await migratorPool.query(`ALTER TABLE lot0_spike_allocations ENABLE ROW LEVEL SECURITY;`);
-    await migratorPool.query(`ALTER TABLE lot0_spike_allocations FORCE ROW LEVEL SECURITY;`);
-    await migratorPool.query(`
-      CREATE POLICY lot0_spike_tenant_isolation ON lot0_spike_allocations
-        USING (restaurant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid)
-        WITH CHECK (restaurant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid);
-    `);
-    await migratorPool.query(
-      `GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE lot0_spike_allocations TO ros_app;`,
-    );
+      await client.query("COMMIT");
+    } catch (err) {
+      await client.query("ROLLBACK").catch(() => undefined);
+      throw err;
+    } finally {
+      client.release();
+    }
   });
 
   afterAll(async () => {

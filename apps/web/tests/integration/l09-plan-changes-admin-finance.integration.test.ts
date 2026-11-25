@@ -340,6 +340,7 @@ describe("L09 Intégration PG16 — Upgrades (PLAN-011/012), Downgrades programm
         await client.query(`DELETE FROM dining_tables WHERE restaurant_id = $1`, [restId]);
         await client.query(`DELETE FROM zones WHERE restaurant_id = $1`, [restId]);
         await client.query(`DELETE FROM service_schedules WHERE restaurant_id = $1`, [restId]);
+        await client.query(`DELETE FROM audit_events WHERE restaurant_id = $1`, [restId]);
         await client.query(`DELETE FROM security_events WHERE restaurant_id = $1`, [restId]);
         await client.query(`DELETE FROM memberships WHERE restaurant_id = $1`, [restId]);
         await client.query(`DELETE FROM restaurants WHERE id = $1`, [restId]);

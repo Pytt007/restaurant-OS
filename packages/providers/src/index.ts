@@ -2,6 +2,7 @@ import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
+export * from "./email-simulator";
 export * from "./jeko";
 
 /** Horloge injectable (évite toute dépendance à l'horloge navigateur ou système non maîtrisée). */

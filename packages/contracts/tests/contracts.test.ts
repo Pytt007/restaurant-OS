@@ -42,7 +42,7 @@ describe("@ros/contracts — invariants RBAC et codes d'erreur V4.2", () => {
     };
 
     expect(spec.openapi).toBe("3.1.0");
-    expect(spec.info.version).toBe("1.9.0-l09");
+    expect(spec.info.version).toBe("1.10.0-l10");
 
     const dashGet = spec.paths["/restaurants/{restaurantId}/dashboard"]?.get;
     expect(dashGet).toBeDefined();
@@ -187,5 +187,27 @@ describe("@ros/contracts — invariants RBAC et codes d'erreur V4.2", () => {
     expect(spec.components.schemas).toHaveProperty("FinancialResolutionItem");
     expect(spec.components.schemas).toHaveProperty("FinancialResolutionsListResponse");
     expect(spec.components.schemas).toHaveProperty("AdminFinancialResolutionsResponse");
+
+    // Contrats L10 — Notifications, Outbox transactionnelle & Rappels uniques
+    const notifGet = spec.paths["/restaurants/{restaurantId}/notifications"]?.get;
+    expect(notifGet?.["x-required-permissions"]).toEqual(["dashboard:read"]);
+    const notifProcessPost = spec.paths["/restaurants/{restaurantId}/notifications/process"]?.post;
+    expect(notifProcessPost?.["x-required-permissions"]).toEqual(["schedule:write"]);
+    expect(Object.keys(notifProcessPost?.responses ?? {})).toEqual(
+      expect.arrayContaining(["200", "401", "403", "503"]),
+    );
+    const reminderSchedulePost =
+      spec.paths["/restaurants/{restaurantId}/notifications/reminders/{reservationId}/schedule"]
+        ?.post;
+    expect(reminderSchedulePost?.["x-required-permissions"]).toEqual(["schedule:write"]);
+    expect(Object.keys(reminderSchedulePost?.responses ?? {})).toEqual(
+      expect.arrayContaining(["200", "201", "401", "403", "404", "422"]),
+    );
+
+    expect(spec.components.schemas).toHaveProperty("NotificationOutboxItem");
+    expect(spec.components.schemas).toHaveProperty("ReminderIntentItem");
+    expect(spec.components.schemas).toHaveProperty("NotificationsOverviewResponse");
+    expect(spec.components.schemas).toHaveProperty("ProcessNotificationsResponse");
+    expect(spec.components.schemas).toHaveProperty("ScheduleReminderResponse");
   });
 });

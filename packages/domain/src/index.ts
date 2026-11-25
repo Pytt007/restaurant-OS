@@ -3,6 +3,7 @@ export * from "./billing";
 export * from "./notifications";
 export * from "./operations";
 export * from "./plan-changes";
+export * from "./portability";
 export * from "./rbac-seats";
 export * from "./reservations";
 export * from "./subscriptions";

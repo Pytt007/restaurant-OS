@@ -42,7 +42,7 @@ describe("@ros/contracts — invariants RBAC et codes d'erreur V4.2", () => {
     };
 
     expect(spec.openapi).toBe("3.1.0");
-    expect(spec.info.version).toBe("1.9.0-l09");
+    expect(spec.info.version).toBe("1.12.0-l12");
 
     const dashGet = spec.paths["/restaurants/{restaurantId}/dashboard"]?.get;
     expect(dashGet).toBeDefined();

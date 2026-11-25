@@ -9,9 +9,9 @@ const openapiSpec = {
   openapi: "3.1.0",
   info: {
     title: "Restaurant OS API",
-    version: "1.9.0-l09",
+    version: "1.12.0-l12",
     description:
-      "Contrat REST versionné /api/v1 (Lots 0 à 9 : auth/2FA, tenants RLS, RBAC/invitations/transfert, services/horaires/zones/tables/disponibilités, moteur de réservation transactionnel, site public & widget Pro/Premium CORS/CSP, dashboard opérationnel, calendrier, gestion des réservations, plan de salle 2D, abonnements/cycles/grâce/quotas, commandes, simulateur local Jèko, webhooks HMAC signés, registre de facturation FNE, parcours commerciaux upgrade/downgrade et Super Administration Financière SaaS). Conforme à Restaurant OS V4.2 (DEC-001 à DEC-090).",
+      "Contrat REST versionné /api/v1 (Lots 0 à 9 & Lot 12 : auth/2FA, tenants RLS, RBAC/invitations/transfert, services/horaires/zones/tables/disponibilités, moteur de réservation transactionnel, site public & widget Pro/Premium CORS/CSP, dashboard opérationnel, calendrier, gestion des réservations, plan de salle 2D, abonnements/cycles/grâce/quotas, commandes, simulateur local Jèko, webhooks HMAC signés, registre de facturation FNE, parcours commerciaux upgrade/downgrade, CRM clients, rapports Premium privés/partagés/readonly & export CSV sécurisé, journal d'audit Premium append-only et Super Administration Opérationnelle lecture seule). Conforme à Restaurant OS V4.2 (DEC-001 à DEC-090).",
   },
   servers: [{ url: "/api/v1", description: "API v1 locale" }],
   paths: {
@@ -1231,6 +1231,256 @@ const openapiSpec = {
           "403": { description: "Réservé aux administrateurs actifs saas_admins" },
           "404": { description: "Dossier introuvable" },
           "422": { description: "Accord propriétaire ou paiement webhook vérifié manquant" },
+        },
+      },
+    },
+    "/restaurants/{restaurantId}/customers": {
+      get: {
+        operationId: "listCrmCustomers",
+        summary: "Lister les fiches CRM clients minimisées avec statistiques de visites et recherche (L12 — DEC-032)",
+        "x-required-permissions": ["customer:read"],
+        parameters: [
+          { name: "restaurantId", in: "path", required: true, schema: { type: "string", format: "uuid" } },
+          { name: "search", in: "query", required: false, schema: { type: "string", maxLength: 120 } },
+          { name: "period", in: "query", required: false, schema: { type: "string", enum: ["all", "30d", "90d", "365d"], default: "all" } },
+          { name: "cursor", in: "query", required: false, schema: { type: "string" } },
+          { name: "limit", in: "query", required: false, schema: { type: "integer", minimum: 1, maximum: 100, default: 30 } },
+        ],
+        responses: {
+          "200": { description: "Répertoire CRM minimisé et KPIs" },
+          "401": { description: "Authentification requise" },
+          "403": { description: "Permission customer:read requise" },
+          "404": { description: "Restaurant introuvable" },
+        },
+      },
+      post: {
+        operationId: "createCrmCustomer",
+        summary: "Créer une fiche client CRM sans fusion automatique risquée (L12 — DEC-032)",
+        "x-required-permissions": ["customer:write"],
+        parameters: [
+          { name: "restaurantId", in: "path", required: true, schema: { type: "string", format: "uuid" } },
+        ],
+        responses: {
+          "201": { description: "Fiche client créée" },
+          "400": { description: "Entrée invalide" },
+          "401": { description: "Authentification requise" },
+          "403": { description: "Permission customer:write requise" },
+          "409": { description: "Conflit téléphone ou e-mail existant" },
+        },
+      },
+    },
+    "/restaurants/{restaurantId}/customers/{customerId}": {
+      get: {
+        operationId: "getCrmCustomer",
+        summary: "Consulter une fiche client CRM et son historique de réservations minimisé (L12)",
+        "x-required-permissions": ["customer:read"],
+        parameters: [
+          { name: "restaurantId", in: "path", required: true, schema: { type: "string", format: "uuid" } },
+          { name: "customerId", in: "path", required: true, schema: { type: "string", format: "uuid" } },
+        ],
+        responses: {
+          "200": { description: "Fiche client détaillée" },
+          "403": { description: "Permission customer:read requise" },
+          "404": { description: "Client introuvable" },
+        },
+      },
+      patch: {
+        operationId: "updateCrmCustomer",
+        summary: "Mettre à jour une fiche client CRM avec journalisation audit expurgée (L12)",
+        "x-required-permissions": ["customer:write"],
+        parameters: [
+          { name: "restaurantId", in: "path", required: true, schema: { type: "string", format: "uuid" } },
+          { name: "customerId", in: "path", required: true, schema: { type: "string", format: "uuid" } },
+        ],
+        responses: {
+          "200": { description: "Fiche client mise à jour" },
+          "400": { description: "Entrée invalide" },
+          "403": { description: "Permission customer:write requise" },
+          "404": { description: "Client introuvable" },
+          "409": { description: "Conflit téléphone ou e-mail déjà associé à un autre client" },
+        },
+      },
+    },
+    "/restaurants/{restaurantId}/reports": {
+      get: {
+        operationId: "listReportsOverview",
+        summary: "Consulter les statistiques Pro/Premium et les rapports Premium privés, partagés ou historiques (L12 — REPORT-001..005)",
+        "x-required-permissions": ["report:read"],
+        parameters: [
+          { name: "restaurantId", in: "path", required: true, schema: { type: "string", format: "uuid" } },
+        ],
+        responses: {
+          "200": { description: "Statistiques et rapports autorisés" },
+          "401": { description: "Authentification requise" },
+          "403": { description: "Starter bloqué (403) ou permission report:read manquante" },
+          "404": { description: "Restaurant introuvable" },
+        },
+      },
+      post: {
+        operationId: "createSavedReport",
+        summary: "Créer un rapport sauvegardé Premium privé par défaut (L12 — REPORT-001, DEC-040)",
+        "x-required-permissions": ["report:create"],
+        parameters: [
+          { name: "restaurantId", in: "path", required: true, schema: { type: "string", format: "uuid" } },
+        ],
+        responses: {
+          "201": { description: "Rapport privé créé" },
+          "400": { description: "Configuration invalide" },
+          "403": { description: "Réservé au plan Premium (savedAndSharedReports) + permission report:create" },
+        },
+      },
+    },
+    "/restaurants/{restaurantId}/reports/{reportId}": {
+      get: {
+        operationId: "getSavedReport",
+        summary: "Consulter un rapport sauvegardé Premium autorisé (privé créateur, partagé actif ou historique owner — L12)",
+        "x-required-permissions": ["report:read"],
+        parameters: [
+          { name: "restaurantId", in: "path", required: true, schema: { type: "string", format: "uuid" } },
+          { name: "reportId", in: "path", required: true, schema: { type: "string", format: "uuid" } },
+        ],
+        responses: {
+          "200": { description: "Rapport et analytique calculée" },
+          "403": { description: "Plan non Premium ou accès non autorisé" },
+          "404": { description: "Rapport introuvable ou privé" },
+        },
+      },
+      patch: {
+        operationId: "updateSavedReport",
+        summary: "Modifier un rapport Premium (créateur actif + report:edit_own + non historical_readonly — L12, REPORT-003/004)",
+        "x-required-permissions": ["report:edit_own"],
+        parameters: [
+          { name: "restaurantId", in: "path", required: true, schema: { type: "string", format: "uuid" } },
+          { name: "reportId", in: "path", required: true, schema: { type: "string", format: "uuid" } },
+        ],
+        responses: {
+          "200": { description: "Rapport mis à jour" },
+          "403": { description: "Destinataire partagé interdit (REPORT-003), rapport historique readonly (REPORT-004) ou permission manquante" },
+          "404": { description: "Rapport introuvable" },
+          "409": { description: "Conflit de version optimiste" },
+        },
+      },
+    },
+    "/restaurants/{restaurantId}/reports/{reportId}/shares": {
+      post: {
+        operationId: "shareSavedReport",
+        summary: "Partager explicitement un rapport Premium en lecture seule avec un collaborateur habilité (L12 — REPORT-002, DEC-045)",
+        "x-required-permissions": ["report:share"],
+        parameters: [
+          { name: "restaurantId", in: "path", required: true, schema: { type: "string", format: "uuid" } },
+          { name: "reportId", in: "path", required: true, schema: { type: "string", format: "uuid" } },
+        ],
+        responses: {
+          "201": { description: "Partage créé" },
+          "403": { description: "Plan non Premium, destinataire non habilité ou permission report:share manquante" },
+          "409": { description: "Partage déjà actif pour ce collaborateur" },
+        },
+      },
+    },
+    "/restaurants/{restaurantId}/reports/{reportId}/shares/{shareId}": {
+      delete: {
+        operationId: "revokeSavedReportShare",
+        summary: "Révoquer un partage de rapport Premium (L12 — DEC-050)",
+        "x-required-permissions": ["report:share"],
+        parameters: [
+          { name: "restaurantId", in: "path", required: true, schema: { type: "string", format: "uuid" } },
+          { name: "reportId", in: "path", required: true, schema: { type: "string", format: "uuid" } },
+          { name: "shareId", in: "path", required: true, schema: { type: "string", format: "uuid" } },
+        ],
+        responses: {
+          "200": { description: "Partage révoqué" },
+          "403": { description: "Permission insuffisante" },
+          "404": { description: "Partage introuvable" },
+        },
+      },
+    },
+    "/restaurants/{restaurantId}/reports/{reportId}/copy": {
+      post: {
+        operationId: "copySavedReport",
+        summary: "Créer une copie modifiable d'un rapport historique (propriétaire autorisé si créateur parti — L12, REPORT-004, DEC-047)",
+        "x-required-permissions": ["report:create"],
+        parameters: [
+          { name: "restaurantId", in: "path", required: true, schema: { type: "string", format: "uuid" } },
+          { name: "reportId", in: "path", required: true, schema: { type: "string", format: "uuid" } },
+        ],
+        responses: {
+          "201": { description: "Copie créée avec nouvel identifiant et référence original_report_id" },
+          "403": { description: "Réservé au propriétaire autorisé pour un rapport historique ou au créateur actif" },
+          "404": { description: "Rapport introuvable" },
+        },
+      },
+    },
+    "/restaurants/{restaurantId}/reports/{reportId}/export": {
+      post: {
+        operationId: "exportReportCsv",
+        summary: "Exporter en CSV UTF-8 neutralisé (report:export distinct de data:export ; reportId='live' admis en Pro — L12, DEC-081)",
+        "x-required-permissions": ["report:export"],
+        parameters: [
+          { name: "restaurantId", in: "path", required: true, schema: { type: "string", format: "uuid" } },
+          { name: "reportId", in: "path", required: true, schema: { type: "string" } },
+        ],
+        responses: {
+          "200": { description: "Fichier CSV UTF-8 neutralisé contre l'injection de formules" },
+          "403": { description: "Starter bloqué ou permission report:export manquante" },
+          "404": { description: "Rapport introuvable" },
+        },
+      },
+    },
+    "/restaurants/{restaurantId}/audit": {
+      get: {
+        operationId: "listPremiumAuditEvents",
+        summary: "Consulter le journal d'audit Premium filtré par famille/date/acteur avec pagination bornée (L12 — AUDIT-001..002, DEC-041/051/073)",
+        "x-required-permissions": ["audit:read"],
+        parameters: [
+          { name: "restaurantId", in: "path", required: true, schema: { type: "string", format: "uuid" } },
+          { name: "family", in: "query", required: false, schema: { type: "string", enum: ["all", "reservation", "reassignment", "staff", "permissions", "sensitive_settings", "reports", "crm", "saas_admin"], default: "all" } },
+          { name: "actorUserId", in: "query", required: false, schema: { type: "string" } },
+          { name: "dateFrom", in: "query", required: false, schema: { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}$" } },
+          { name: "dateTo", in: "query", required: false, schema: { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}$" } },
+          { name: "cursor", in: "query", required: false, schema: { type: "string" } },
+          { name: "limit", in: "query", required: false, schema: { type: "integer", minimum: 1, maximum: 100, default: 30 } },
+        ],
+        responses: {
+          "200": { description: "Événements d'audit Premium expurgés et compteurs" },
+          "401": { description: "Authentification requise" },
+          "403": { description: "Plan Premium (activityDashboardAndAuditLog) et permission audit:read requis" },
+          "404": { description: "Restaurant introuvable ou hors périmètre tenant (AUDIT-002)" },
+        },
+      },
+    },
+    "/admin/organizations": {
+      get: {
+        operationId: "listAdminOrganizations",
+        summary: "Super Administration Opérationnelle lecture seule — Lister les organisations SaaS (L12 — 04_Contrats §H)",
+        "x-required-permissions": ["saas_admin"],
+        responses: {
+          "200": { description: "Liste lecture seule des organisations" },
+          "401": { description: "Authentification requise" },
+          "403": { description: "Réservé aux administrateurs actifs saas_admins" },
+        },
+      },
+    },
+    "/admin/restaurants": {
+      get: {
+        operationId: "listAdminRestaurants",
+        summary: "Super Administration Opérationnelle lecture seule — Lister les restaurants et états commerciaux (L12 — 04_Contrats §H)",
+        "x-required-permissions": ["saas_admin"],
+        responses: {
+          "200": { description: "Liste lecture seule des restaurants" },
+          "401": { description: "Authentification requise" },
+          "403": { description: "Réservé aux administrateurs actifs saas_admins" },
+        },
+      },
+    },
+    "/admin/incidents": {
+      get: {
+        operationId: "listAdminIncidents",
+        summary: "Super Administration Opérationnelle lecture seule — Consulter les incidents financiers, webhooks, sécurité et transferts (L12 — 04_Contrats §H)",
+        "x-required-permissions": ["saas_admin"],
+        responses: {
+          "200": { description: "Flux lecture seule des incidents plateforme sans contournement financier" },
+          "401": { description: "Authentification requise" },
+          "403": { description: "Réservé aux administrateurs actifs saas_admins" },
         },
       },
     },

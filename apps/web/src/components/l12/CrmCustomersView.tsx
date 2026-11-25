@@ -1,0 +1,468 @@
+"use client";
+
+import type { CrmCustomerDetailPayload } from "@/lib/api-client-l12";
+import type { CrmCustomersListData } from "@ros/contracts";
+import {
+  ActionButton,
+  AlertBanner,
+  Card,
+  DataTable,
+  EmptyState,
+  FieldInput,
+  FieldSelect,
+  NeutralBadge,
+  PageHeader,
+  StatCard,
+  StatusBadge,
+  getActionButtonClassName,
+} from "@ros/ui";
+import Link from "next/link";
+import { useState, type FormEvent } from "react";
+
+export interface CrmCustomersViewProps {
+  data: CrmCustomersListData;
+  selectedDetail: CrmCustomerDetailPayload | null;
+  search: string;
+  period: "all" | "30d" | "90d" | "365d";
+  loading: boolean;
+  detailLoading: boolean;
+  submitting: boolean;
+  error: string | null;
+  feedback: string | null;
+  onSearchChange: (value: string) => void;
+  onPeriodChange: (value: "all" | "30d" | "90d" | "365d") => void;
+  onRefresh: () => void;
+  onSelectCustomer: (customerId: string) => void;
+  onCloseDetail: () => void;
+  onCreateCustomer: (input: {
+    name: string;
+    phoneE164?: string | null;
+    email?: string | null;
+    notesRedacted?: string | null;
+  }) => Promise<boolean>;
+  onUpdateCustomer: (
+    customerId: string,
+    input: {
+      name?: string;
+      phoneE164?: string | null;
+      email?: string | null;
+      notesRedacted?: string | null;
+    },
+  ) => Promise<boolean>;
+}
+
+function formatDateFr(iso: string | null): string {
+  if (!iso) return "Aucune visite";
+  try {
+    return new Intl.DateTimeFormat("fr-FR", {
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+    }).format(new Date(iso));
+  } catch {
+    return iso.slice(0, 10);
+  }
+}
+
+/**
+ * Composant pur Lot 12 (L12) — CRM Clients (conforme maquette `13_crm_clients.html` & V0.4).
+ * Zéro `fetch()` direct : toute orchestration passe par `useCrmCustomers`.
+ */
+export function CrmCustomersView({
+  data,
+  selectedDetail,
+  search,
+  period,
+  loading,
+  detailLoading,
+  submitting,
+  error,
+  feedback,
+  onSearchChange,
+  onPeriodChange,
+  onRefresh,
+  onSelectCustomer,
+  onCloseDetail,
+  onCreateCustomer,
+  onUpdateCustomer,
+}: CrmCustomersViewProps) {
+  const [showCreateForm, setShowCreateForm] = useState(false);
+  const [newName, setNewName] = useState("");
+  const [newPhone, setNewPhone] = useState("");
+  const [newEmail, setNewEmail] = useState("");
+  const [newNotes, setNewNotes] = useState("");
+
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editName, setEditName] = useState("");
+  const [editPhone, setEditPhone] = useState("");
+  const [editEmail, setEditEmail] = useState("");
+  const [editNotes, setEditNotes] = useState("");
+
+  async function handleCreateSubmit(e: FormEvent) {
+    e.preventDefault();
+    const ok = await onCreateCustomer({
+      name: newName,
+      phoneE164: newPhone.trim() || null,
+      email: newEmail.trim() || null,
+      notesRedacted: newNotes.trim() || null,
+    });
+    if (ok) {
+      setNewName("");
+      setNewPhone("");
+      setNewEmail("");
+      setNewNotes("");
+      setShowCreateForm(false);
+    }
+  }
+
+  function startEdit() {
+    if (!selectedDetail) return;
+    setEditingId(selectedDetail.customer.id);
+    setEditName(selectedDetail.customer.name);
+    setEditPhone(selectedDetail.customer.phoneE164 ?? "");
+    setEditEmail(selectedDetail.customer.emailNormalized ?? "");
+    setEditNotes(selectedDetail.customer.notesRedacted ?? "");
+  }
+
+  async function handleEditSubmit(e: FormEvent) {
+    e.preventDefault();
+    if (!editingId) return;
+    const ok = await onUpdateCustomer(editingId, {
+      name: editName,
+      phoneE164: editPhone.trim() || null,
+      email: editEmail.trim() || null,
+      notesRedacted: editNotes.trim() || null,
+    });
+    if (ok) {
+      setEditingId(null);
+    }
+  }
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        eyebrow="CRM Clients"
+        title="Clients"
+        description="Retrouvez l’historique et préparez un accueil plus attentionné."
+        actions={
+          <>
+            {data.permissions.canExportReports ? (
+              <Link
+                href="/app/rapports"
+                className={getActionButtonClassName("secondary")}
+              >
+                Exporter selon permissions
+              </Link>
+            ) : null}
+            {data.permissions.canWrite ? (
+              <ActionButton
+                variant="primary"
+                onClick={() => setShowCreateForm((v) => !v)}
+                disabled={submitting}
+              >
+                {showCreateForm ? "Fermer" : "+ Nouveau client"}
+              </ActionButton>
+            ) : null}
+          </>
+        }
+      />
+
+      {error ? <AlertBanner variant="danger">{error}</AlertBanner> : null}
+      {feedback ? <AlertBanner variant="success">{feedback}</AlertBanner> : null}
+
+      <section aria-label="Indicateurs CRM clients" className="grid gap-4 sm:grid-cols-3">
+        <StatCard
+          label="Clients uniques"
+          value={data.kpis.uniqueCustomers}
+          badge={<NeutralBadge>{data.restaurant.planCode.toUpperCase()}</NeutralBadge>}
+        />
+        <StatCard label="Visites ce mois" value={data.kpis.visitsThisMonth} />
+        <StatCard
+          label="Clients récurrents"
+          value={data.kpis.recurringCustomers}
+          detail="2 réservations ou plus"
+        />
+      </section>
+
+      {showCreateForm && data.permissions.canWrite ? (
+        <Card>
+          <h2 className="text-base font-semibold text-[var(--ros-ink)]">
+            Créer une fiche client
+          </h2>
+          <p className="mt-1 text-xs text-[var(--ros-text-muted)]">
+            Zéro fusion automatique sur le nom seul : fournissez au moins un téléphone E.164 ou une adresse e-mail.
+          </p>
+          <form onSubmit={(e) => void handleCreateSubmit(e)} className="mt-4 grid gap-4 sm:grid-cols-2">
+            <FieldInput
+              id="crm-create-name"
+              label="Nom complet"
+              value={newName}
+              onChange={(e) => setNewName(e.target.value)}
+              placeholder="Ex. Awa Koné"
+              required
+            />
+            <FieldInput
+              id="crm-create-phone"
+              label="Téléphone (format E.164)"
+              value={newPhone}
+              onChange={(e) => setNewPhone(e.target.value)}
+              placeholder="+2250700000001"
+            />
+            <FieldInput
+              id="crm-create-email"
+              label="Adresse e-mail"
+              type="email"
+              value={newEmail}
+              onChange={(e) => setNewEmail(e.target.value)}
+              placeholder="client@exemple.ci"
+            />
+            <FieldInput
+              id="crm-create-notes"
+              label="Préférences d’accueil (non sensibles)"
+              value={newNotes}
+              onChange={(e) => setNewNotes(e.target.value)}
+              placeholder="Ex. Préfère la terrasse calme"
+            />
+            <div className="flex flex-wrap gap-2 sm:col-span-2">
+              <ActionButton type="submit" disabled={submitting}>
+                {submitting ? "Enregistrement..." : "Créer la fiche client"}
+              </ActionButton>
+              <ActionButton
+                variant="secondary"
+                onClick={() => setShowCreateForm(false)}
+                disabled={submitting}
+              >
+                Annuler
+              </ActionButton>
+            </div>
+          </form>
+        </Card>
+      ) : null}
+
+      <Card>
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <h2 className="text-lg font-semibold text-[var(--ros-ink)]">Répertoire clients</h2>
+            <p className="text-xs text-[var(--ros-text-muted)]">
+              Données isolées à l’établissement {data.restaurant.name}.
+            </p>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2 lg:flex lg:items-end">
+            <FieldInput
+              id="crm-search"
+              label="Rechercher"
+              value={search}
+              onChange={(e) => onSearchChange(e.target.value)}
+              placeholder="Nom, téléphone ou e-mail"
+            />
+            <FieldSelect
+              id="crm-period"
+              label="Période"
+              value={period}
+              onChange={(e) =>
+                onPeriodChange(e.target.value as "all" | "30d" | "90d" | "365d")
+              }
+            >
+              <option value="all">Toutes périodes</option>
+              <option value="30d">30 derniers jours</option>
+              <option value="90d">90 derniers jours</option>
+              <option value="365d">12 derniers mois</option>
+            </FieldSelect>
+            <ActionButton variant="secondary" onClick={onRefresh} disabled={loading}>
+              {loading ? "Actualisation..." : "Actualiser"}
+            </ActionButton>
+          </div>
+        </div>
+
+        {data.customers.length === 0 ? (
+          <EmptyState
+            className="mt-4"
+            title="Aucun client trouvé"
+            description="Ajustez vos filtres ou enregistrez une première fiche client pour alimenter le répertoire."
+          />
+        ) : (
+          <DataTable ariaLabel="Répertoire clients du restaurant">
+            <thead>
+              <tr className="border-b border-[var(--ros-border)] text-xs uppercase text-[var(--ros-text-muted)]">
+                <th className="py-3 pr-3 font-medium">Client</th>
+                <th className="py-3 px-3 font-medium">Dernière visite</th>
+                <th className="py-3 px-3 font-medium">Visites</th>
+                <th className="py-3 px-3 font-medium">Réservations</th>
+                <th className="py-3 pl-3 text-right font-medium">Action</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[var(--ros-border)]">
+              {data.customers.map((customer) => (
+                <tr key={customer.id}>
+                  <td className="py-3 pr-3">
+                    <p className="font-semibold text-[var(--ros-ink)]">{customer.name}</p>
+                    <p className="text-xs text-[var(--ros-text-muted)]">
+                      {customer.phoneMasked ?? customer.emailMasked ?? "Identifiant interne masqué"}
+                    </p>
+                  </td>
+                  <td className="py-3 px-3 text-[var(--ros-ink)]">
+                    {formatDateFr(customer.lastVisitAt)}
+                  </td>
+                  <td className="py-3 px-3 font-medium text-[var(--ros-ink)]">
+                    {customer.completedVisitsCount}
+                  </td>
+                  <td className="py-3 px-3 font-medium text-[var(--ros-ink)]">
+                    {customer.totalReservationsCount}
+                  </td>
+                  <td className="py-3 pl-3 text-right">
+                    <ActionButton
+                      variant="secondary"
+                      onClick={() => onSelectCustomer(customer.id)}
+                      disabled={detailLoading}
+                    >
+                      Consulter
+                    </ActionButton>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </DataTable>
+        )}
+
+        <div className="mt-5">
+          <AlertBanner variant="success">
+            Les informations personnelles sont limitées aux besoins de réservation et accessibles selon les permissions du personnel.
+          </AlertBanner>
+        </div>
+      </Card>
+
+      {selectedDetail ? (
+        <Card>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wider text-[var(--ros-brand-primary)]">
+                Fiche client minimisée
+              </p>
+              <h2 className="mt-1 text-lg font-semibold text-[var(--ros-ink)]">
+                {selectedDetail.customer.name}
+              </h2>
+              <p className="text-xs text-[var(--ros-text-muted)]">
+                Téléphone : {selectedDetail.customer.phoneMasked ?? "Non renseigné"} · E-mail :{" "}
+                {selectedDetail.customer.emailMasked ?? "Non renseigné"}
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {data.permissions.canWrite && editingId !== selectedDetail.customer.id ? (
+                <ActionButton variant="secondary" onClick={startEdit}>
+                  Modifier la fiche
+                </ActionButton>
+              ) : null}
+              <ActionButton
+                variant="secondary"
+                onClick={() => {
+                  setEditingId(null);
+                  onCloseDetail();
+                }}
+              >
+                Fermer
+              </ActionButton>
+            </div>
+          </div>
+
+          {editingId === selectedDetail.customer.id ? (
+            <form onSubmit={(e) => void handleEditSubmit(e)} className="mt-4 grid gap-4 sm:grid-cols-2">
+              <FieldInput
+                id="crm-edit-name"
+                label="Nom"
+                value={editName}
+                onChange={(e) => setEditName(e.target.value)}
+                required
+              />
+              <FieldInput
+                id="crm-edit-phone"
+                label="Téléphone E.164"
+                value={editPhone}
+                onChange={(e) => setEditPhone(e.target.value)}
+              />
+              <FieldInput
+                id="crm-edit-email"
+                label="E-mail"
+                type="email"
+                value={editEmail}
+                onChange={(e) => setEditEmail(e.target.value)}
+              />
+              <FieldInput
+                id="crm-edit-notes"
+                label="Notes d’accueil"
+                value={editNotes}
+                onChange={(e) => setEditNotes(e.target.value)}
+              />
+              <div className="flex flex-wrap gap-2 sm:col-span-2">
+                <ActionButton type="submit" disabled={submitting}>
+                  {submitting ? "Enregistrement..." : "Enregistrer"}
+                </ActionButton>
+                <ActionButton variant="secondary" onClick={() => setEditingId(null)}>
+                  Annuler
+                </ActionButton>
+              </div>
+            </form>
+          ) : (
+            <div className="mt-4 space-y-4">
+              {selectedDetail.customer.notesRedacted ? (
+                <p className="rounded-[var(--ros-radius-control)] border border-[var(--ros-border)] bg-[var(--ros-bg)] p-3 text-sm text-[var(--ros-ink)]">
+                  Notes : {selectedDetail.customer.notesRedacted}
+                </p>
+              ) : null}
+              <div>
+                <h3 className="text-sm font-semibold text-[var(--ros-ink)]">
+                  Historique récent ({selectedDetail.recentReservations.length})
+                </h3>
+                {selectedDetail.recentReservations.length === 0 ? (
+                  <p className="mt-2 text-xs text-[var(--ros-text-muted)]">
+                    Aucune réservation enregistrée pour cette fiche.
+                  </p>
+                ) : (
+                  <DataTable ariaLabel="Historique des réservations du client">
+                    <thead>
+                      <tr className="border-b border-[var(--ros-border)] text-xs uppercase text-[var(--ros-text-muted)]">
+                        <th className="py-2 pr-3 font-medium">Référence</th>
+                        <th className="py-2 px-3 font-medium">Date</th>
+                        <th className="py-2 px-3 font-medium">Service</th>
+                        <th className="py-2 px-3 font-medium">Couverts</th>
+                        <th className="py-2 pl-3 font-medium">Statut</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[var(--ros-border)]">
+                      {selectedDetail.recentReservations.map((r) => (
+                        <tr key={r.id}>
+                          <td className="py-2 pr-3 font-medium text-[var(--ros-ink)]">
+                            {r.publicReference}
+                          </td>
+                          <td className="py-2 px-3 text-[var(--ros-ink)]">
+                            {formatDateFr(r.serviceStart)}
+                          </td>
+                          <td className="py-2 px-3 text-[var(--ros-text-muted)]">
+                            {r.serviceName}
+                          </td>
+                          <td className="py-2 px-3 text-[var(--ros-ink)]">{r.partySize}</td>
+                          <td className="py-2 pl-3">
+                            <StatusBadge
+                              variant={
+                                r.state === "completed" || r.state === "confirmed" || r.state === "seated"
+                                  ? "success"
+                                  : r.state === "pending"
+                                    ? "pending"
+                                    : "danger"
+                              }
+                            >
+                              {r.state}
+                            </StatusBadge>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </DataTable>
+                )}
+              </div>
+            </div>
+          )}
+        </Card>
+      ) : null}
+    </div>
+  );
+}

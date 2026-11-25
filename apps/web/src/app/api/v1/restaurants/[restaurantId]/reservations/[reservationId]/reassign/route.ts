@@ -5,6 +5,7 @@ import {
   getRequestId,
   parseJsonBody,
 } from "@/lib/api-response";
+import { recordAuditEventInTx } from "@/lib/audit-engine";
 import { getAuthenticatedContext } from "@/lib/auth";
 import { withAppPool } from "@/lib/db-request";
 import { actorHasPermission, resolveTenantActor } from "@/lib/rbac";
@@ -63,6 +64,22 @@ export async function POST(
             targetTableId: parsed.data.tableId,
             eventType: "reservation_reassigned",
           });
+
+          await recordAuditEventInTx(client, {
+            restaurantId,
+            actorUserId: authCtx.user.id,
+            actorKind: actor.isPrimaryOwner ? "owner" : "staff",
+            eventFamily: "reassignment",
+            action: "reservation_reassigned",
+            objectKind: "reservation",
+            objectId: reservationId,
+            diff: {
+              destinationZoneId: parsed.data.destinationZoneId ?? null,
+              tableId: parsed.data.tableId ?? null,
+              requestId,
+            },
+          });
+
           return { kind: "ok" as const, data: updated };
         },
         { userId: authCtx.user.id },

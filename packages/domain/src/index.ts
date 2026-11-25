@@ -3,6 +3,7 @@ export * from "./billing";
 export * from "./operations";
 export * from "./plan-changes";
 export * from "./rbac-seats";
+export * from "./reports-audit";
 export * from "./reservations";
 export * from "./subscriptions";
 export * from "./tenant";

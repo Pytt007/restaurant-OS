@@ -8,6 +8,7 @@ const UUID_REGEX =
 export type RosDatabase = NodePgDatabase<typeof schema>;
 export type { Pool, PoolClient } from "pg";
 
+export * from "./allocation";
 export * from "./schema";
 
 export function createPgPool(connectionString: string, maxConnections = 10): Pool {
@@ -38,6 +39,12 @@ export function assertValidUserId(userId: string): string {
   return trimmed;
 }
 
+export const SYSTEM_ROLE_IDS = {
+  owner: "00000000-0000-4000-8000-000000000001",
+  manager: "00000000-0000-4000-8000-000000000002",
+  receptionist: "00000000-0000-4000-8000-000000000003",
+} as const;
+
 /**
  * Exécute une transaction PostgreSQL sous contexte RLS strict (`SET LOCAL app.tenant_id`).
  * Verrouille la session SQL sur un seul restaurant : toute autre donnée tenant est invisible
@@ -48,13 +55,13 @@ export async function withTenantTransaction<T>(
   pool: Pool,
   tenantId: string,
   fn: (client: PoolClient, db: RosDatabase) => Promise<T>,
-  options?: { userId?: string },
+  options?: { userId?: string; readOnly?: boolean },
 ): Promise<T> {
   const safeTenantId = assertValidTenantId(tenantId);
   const safeUserId = options?.userId ? assertValidUserId(options.userId) : null;
   const client = await pool.connect();
   try {
-    await client.query("BEGIN");
+    await client.query(options?.readOnly ? "BEGIN READ ONLY" : "BEGIN");
     await client.query("SELECT set_config('app.tenant_id', $1, true)", [safeTenantId]);
     if (safeUserId) {
       await client.query("SELECT set_config('app.user_id', $1, true)", [safeUserId]);
@@ -70,19 +77,6 @@ export async function withTenantTransaction<T>(
     client.release();
   }
 }
-
-/**
- * Exécute une transaction PostgreSQL sous contexte utilisateur (`SET LOCAL app.user_id` uniquement,
- * SANS `app.tenant_id`), réservé aux parcours transverses légitimes de L01 :
- *   - GET /api/v1/me (annuaire des organisations/restaurants de l'utilisateur)
- *   - POST /api/v1/me/active-restaurant
- *   - POST /api/v1/organizations et POST /api/v1/organizations/{id}/restaurants
- */
-export const SYSTEM_ROLE_IDS = {
-  owner: "00000000-0000-4000-8000-000000000001",
-  manager: "00000000-0000-4000-8000-000000000002",
-  receptionist: "00000000-0000-4000-8000-000000000003",
-} as const;
 
 /**
  * Exécute une transaction PostgreSQL sous contexte utilisateur (`SET LOCAL app.user_id` uniquement,
@@ -164,6 +158,37 @@ export async function withSaasAdminTransaction<T>(
     } else {
       await client.query("SELECT set_config('app.tenant_id', '', true)");
     }
+    const db = drizzle(client, { schema });
+    const result = await fn(client, db);
+    await client.query("COMMIT");
+    return result;
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => undefined);
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+/**
+ * Résout en lecture seule un restaurant public par son `slug` (GET /public/restaurants/{slug}/availability).
+ * Transaction READ ONLY : aucune mutation possible et aucune exposition des tables équipe/CRM/audit.
+ */
+export async function withPublicSlugLookup<T>(
+  pool: Pool,
+  slug: string,
+  fn: (client: PoolClient, db: RosDatabase) => Promise<T>,
+): Promise<T> {
+  const safeSlug = slug.trim().toLowerCase();
+  if (!/^[a-z0-9][a-z0-9-]{1,78}[a-z0-9]$/.test(safeSlug)) {
+    throw new Error("Slug de restaurant invalide.");
+  }
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN READ ONLY");
+    await client.query("SELECT set_config('app.tenant_id', '', true)");
+    await client.query("SELECT set_config('app.user_id', '', true)");
+    await client.query("SELECT set_config('app.public_restaurant_slug', $1, true)", [safeSlug]);
     const db = drizzle(client, { schema });
     const result = await fn(client, db);
     await client.query("COMMIT");

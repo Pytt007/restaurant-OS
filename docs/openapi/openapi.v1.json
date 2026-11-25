@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Restaurant OS API",
-    "version": "1.2.0-l02",
-    "description": "Contrat REST versionné /api/v1 (Lot 0 + L01 + L02 : auth/2FA, tenants RLS, équipe, sièges, invitations J+7, rôles Premium, transfert propriété 48h TOTP & double contrôle admin). Conforme à Restaurant OS V4.2 (DEC-001 à DEC-090)."
+    "version": "1.3.0-l03",
+    "description": "Contrat REST versionné /api/v1 (Lots 0, 1, 2 & 3 : auth/2FA, tenants RLS, RBAC/invitations/transfert, services/horaires/exceptions, zones, tables, combinaisons explicites, blocs d'occupation [début, fin) & moteur de disponibilité). Conforme à Restaurant OS V4.2 (DEC-001 à DEC-090)."
   },
   "servers": [
     {
@@ -460,6 +460,178 @@
           },
           "403": {
             "description": "Même admin ou non-admin"
+          }
+        }
+      }
+    },
+    "/restaurants/{restaurantId}/schedules": {
+      "get": {
+        "operationId": "getRestaurantSchedules",
+        "summary": "Lire fuseau IANA, services hebdomadaires et exceptions calendaires (L03, DEC-062, DEC-064)",
+        "responses": {
+          "200": {
+            "description": "Configuration horaires"
+          },
+          "403": {
+            "description": "table:read requis"
+          }
+        }
+      },
+      "put": {
+        "operationId": "putRestaurantSchedules",
+        "summary": "Mettre à jour atomiquement fuseau IANA, services (y compris passages à minuit) et exceptions (L03)",
+        "responses": {
+          "200": {
+            "description": "Horaires enregistrés"
+          },
+          "403": {
+            "description": "schedule:write requis"
+          }
+        }
+      }
+    },
+    "/restaurants/{restaurantId}/zones": {
+      "get": {
+        "operationId": "listZones",
+        "summary": "Lister les zones actives/inactives et les limites du plan (Starter = 1 zone) (L03)",
+        "responses": {
+          "200": {
+            "description": "Liste des zones"
+          }
+        }
+      },
+      "post": {
+        "operationId": "createZone",
+        "summary": "Créer une zone de salle avec contrôle transactionnel Starter 1 zone max (L03, DEC-009)",
+        "responses": {
+          "201": {
+            "description": "Zone créée"
+          },
+          "403": {
+            "description": "zone:write requis ou limite Starter atteinte"
+          }
+        }
+      }
+    },
+    "/restaurants/{restaurantId}/zones/{zoneId}": {
+      "patch": {
+        "operationId": "updateZone",
+        "summary": "Modifier ou activer/désactiver une zone (L03)",
+        "responses": {
+          "200": {
+            "description": "Zone mise à jour"
+          },
+          "403": {
+            "description": "zone:write requis ou limite Starter"
+          }
+        }
+      }
+    },
+    "/restaurants/{restaurantId}/tables": {
+      "get": {
+        "operationId": "listTablesAndFloorConfig",
+        "summary": "Lister tables, coordonnées 2D Pro/Premium, combinaisons explicites et blocs d'occupation (L03)",
+        "responses": {
+          "200": {
+            "description": "Configuration de salle"
+          }
+        }
+      },
+      "post": {
+        "operationId": "createDiningTable",
+        "summary": "Créer une table avec capacités min/max et coordonnées 2D optionnelles Pro/Premium (L03)",
+        "responses": {
+          "201": {
+            "description": "Table créée"
+          },
+          "403": {
+            "description": "table:write requis ou 2D interdit sur Starter"
+          }
+        }
+      }
+    },
+    "/restaurants/{restaurantId}/tables/{tableId}": {
+      "patch": {
+        "operationId": "updateDiningTable",
+        "summary": "Modifier capacités, zone, statut actif ou coordonnées 2D Pro/Premium d'une table (L03)",
+        "responses": {
+          "200": {
+            "description": "Table mise à jour"
+          }
+        }
+      }
+    },
+    "/restaurants/{restaurantId}/table-combinations": {
+      "post": {
+        "operationId": "createTableCombination",
+        "summary": "Créer une combinaison explicite de tables actives (L03, DEC-063)",
+        "responses": {
+          "201": {
+            "description": "Combinaison créée"
+          },
+          "422": {
+            "description": "Capacité ou tables membres invalides"
+          }
+        }
+      }
+    },
+    "/restaurants/{restaurantId}/table-combinations/{combinationId}": {
+      "patch": {
+        "operationId": "updateTableCombination",
+        "summary": "Modifier ou désactiver une combinaison de tables (L03)",
+        "responses": {
+          "200": {
+            "description": "Combinaison mise à jour"
+          }
+        }
+      }
+    },
+    "/restaurants/{restaurantId}/occupancy-blocks": {
+      "post": {
+        "operationId": "createOccupancyBlock",
+        "summary": "Poser un bloc d'occupation [début, fin) avec exclusion GiST PostgreSQL anti-chevauchement (L03, DEC-064)",
+        "responses": {
+          "201": {
+            "description": "Bloc posé"
+          },
+          "409": {
+            "description": "Chevauchement détecté"
+          }
+        }
+      }
+    },
+    "/restaurants/{restaurantId}/occupancy-blocks/{blockId}": {
+      "delete": {
+        "operationId": "releaseOccupancyBlock",
+        "summary": "Lever un bloc d'occupation manuel (L03)",
+        "responses": {
+          "200": {
+            "description": "Bloc libéré"
+          }
+        }
+      }
+    },
+    "/restaurants/{restaurantId}/availability": {
+      "get": {
+        "operationId": "getRestaurantAvailability",
+        "summary": "Calculer les créneaux disponibles [début, fin) pour vérification opérationnelle (L03, DEC-062, RES-003)",
+        "responses": {
+          "200": {
+            "description": "Créneaux calculés"
+          }
+        }
+      }
+    },
+    "/public/restaurants/{slug}/availability": {
+      "get": {
+        "operationId": "getPublicRestaurantAvailability",
+        "summary": "Calcul public lecture seule des disponibilités sans exposition PII ni IDs de tables (L03, DEC-062)",
+        "responses": {
+          "200": {
+            "description": "Créneaux publics"
+          },
+          "404": {
+            "description": "Établissement introuvable"
           }
         }
       }

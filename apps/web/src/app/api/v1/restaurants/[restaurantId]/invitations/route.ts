@@ -169,6 +169,9 @@ export async function POST(
               ],
             );
 
+            const appEnv = (process.env.APP_ENV ?? "local").toLowerCase();
+            const exposeLocalAcceptToken = appEnv === "local" || appEnv === "test";
+
             return {
               kind: "ok" as const,
               data: {
@@ -179,8 +182,8 @@ export async function POST(
                 status: "pending" as const,
                 expiresAt: inv.expires_at.toISOString(),
                 createdAt: inv.created_at.toISOString(),
-                // Remis uniquement à la création (jamais stocké en clair en base ni journalisé)
-                acceptToken: rawToken,
+                // Jeton confiné strictement à local/test (jamais exposé en staging/production)
+                ...(exposeLocalAcceptToken ? { acceptToken: rawToken } : {}),
               },
             };
           },

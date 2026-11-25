@@ -37,6 +37,10 @@ export function AppShellL02({ me, children }: AppShellL02Props) {
   const activeRestaurant =
     me.restaurants.find((r) => r.id === me.activeRestaurantId) ?? null;
 
+  const visibleNavItems: readonly AppShellNavItem[] = me.isSaasAdmin
+    ? [...NAV_ITEMS, { href: "/app/admin/finance", label: "Admin Finance SaaS" }]
+    : NAV_ITEMS;
+
   async function handleLogout() {
     setLoggingOut(true);
     try {
@@ -64,7 +68,7 @@ export function AppShellL02({ me, children }: AppShellL02Props) {
           <NeutralBadge>Lot 2 (L02)</NeutralBadge>
         )
       }
-      navItems={NAV_ITEMS}
+      navItems={visibleNavItems}
       activeHref={pathname}
       renderNavLink={(item, isActive, className) => (
         <Link

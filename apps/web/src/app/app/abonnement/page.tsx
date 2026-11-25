@@ -3,8 +3,10 @@
 import { AppShellL02 } from "@/components/AppShellL02";
 import { SubscriptionOverview } from "@/components/l07/SubscriptionOverview";
 import { BillingOrdersSection } from "@/components/l08/BillingOrdersSection";
+import { PlanChangeSection } from "@/components/l09/PlanChangeSection";
 import { useBillingOrders } from "@/hooks/useBillingOrders";
 import { useMeSession } from "@/hooks/useMeSession";
+import { usePlanChanges } from "@/hooks/usePlanChanges";
 import { useSubscription } from "@/hooks/useSubscription";
 import { AlertBanner, Card, EmptyState, getActionButtonClassName } from "@ros/ui";
 import Link from "next/link";
@@ -33,6 +35,15 @@ export default function AbonnementPage() {
     restaurantId,
     Boolean(overview?.permissions.canChangeBilling),
     () => void refresh(),
+  );
+
+  const planChanges = usePlanChanges(
+    restaurantId,
+    Boolean(overview?.permissions.canChangeBilling),
+    () => {
+      void refresh();
+      void billing.refresh();
+    },
   );
 
   if (meLoading || !me) {
@@ -95,6 +106,20 @@ export default function AbonnementPage() {
             onRefresh={() => void billing.refresh()}
             onCreateRenewalOrder={(planCode) => void billing.handleCreateRenewalOrder(planCode)}
             onCancelOrder={(orderId) => void billing.handleCancelOrder(orderId)}
+          />
+          <PlanChangeSection
+            subscriptionOverview={overview}
+            downgradeOverview={planChanges.overview}
+            resolutions={planChanges.resolutions}
+            loading={planChanges.loading}
+            submitting={planChanges.submitting}
+            error={planChanges.error}
+            feedback={planChanges.feedback}
+            onCreateUpgradeOrder={(code) => void planChanges.handleCreateUpgradeOrder(code)}
+            onScheduleDowngrade={(params) => void planChanges.handleScheduleDowngrade(params)}
+            onCancelDowngrade={() => void planChanges.handleCancelDowngrade()}
+            onAcknowledgeResolution={(id) => void planChanges.handleAcknowledgeResolution(id)}
+            onStartRegularizationOrder={(id) => void planChanges.handleStartRegularizationOrder(id)}
           />
         </>
       )}

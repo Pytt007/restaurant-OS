@@ -2,16 +2,25 @@
 
 import type {
   ActivateRestaurantResponseData,
+  AdminFinancialResolutionsListData,
   CreateRenewalOrderResponseData,
+  CreateUpgradeOrderResponseData,
   DashboardResponseData,
+  DowngradeOverviewData,
+  FinancialResolutionActionKindDto,
+  FinancialResolutionCaseTypeDto,
+  FinancialResolutionDto,
   MeResponseData,
   OperationalReservationItem,
   OrderDetailData,
   OrderDto,
   OrdersListData,
+  PlanChangeRequestDto,
   ReservationEventDto,
+  ScheduleDowngradeResponseData,
   SubscriptionCyclesResponseData,
   SubscriptionOverviewData,
+  TenantFinancialResolutionsListData,
 } from "@ros/contracts";
 
 export class ApiClientError extends Error {
@@ -531,4 +540,143 @@ export async function cancelOrder(
     method: "POST",
     body: reason ? { reason } : {},
   });
+}
+
+// --- Lot 9 (L09) : Changements de formule & Super Administration Financière SaaS ---
+
+export async function fetchDowngradeOverview(
+  restaurantId: string,
+): Promise<DowngradeOverviewData> {
+  return apiRequest<DowngradeOverviewData>(
+    `/api/v1/restaurants/${restaurantId}/subscription/downgrade-request`,
+  );
+}
+
+export async function scheduleDowngrade(
+  restaurantId: string,
+  body: {
+    targetPlanCode: "starter" | "pro" | "premium";
+    retainMemberIds: string[];
+    retainZoneIds: string[];
+    clientAcknowledged: true;
+  },
+): Promise<ScheduleDowngradeResponseData> {
+  return apiRequest<ScheduleDowngradeResponseData>(
+    `/api/v1/restaurants/${restaurantId}/subscription/downgrade-request`,
+    {
+      method: "POST",
+      idempotencyKey: crypto.randomUUID(),
+      body,
+    },
+  );
+}
+
+export async function cancelScheduledDowngrade(
+  restaurantId: string,
+  reason?: string,
+): Promise<{ request: PlanChangeRequestDto }> {
+  return apiRequest<{ request: PlanChangeRequestDto }>(
+    `/api/v1/restaurants/${restaurantId}/subscription/downgrade-request/cancel`,
+    {
+      method: "POST",
+      body: reason ? { reason } : {},
+    },
+  );
+}
+
+export async function createUpgradeOrder(
+  restaurantId: string,
+  body: { targetPlanCode: "starter" | "pro" | "premium"; clientAcknowledged: true },
+): Promise<CreateUpgradeOrderResponseData> {
+  return apiRequest<CreateUpgradeOrderResponseData>(
+    `/api/v1/restaurants/${restaurantId}/subscription/upgrade-order`,
+    {
+      method: "POST",
+      idempotencyKey: crypto.randomUUID(),
+      body,
+    },
+  );
+}
+
+export async function createAdminRegularizationOrder(
+  restaurantId: string,
+  body: { financialResolutionId: string; clientAcknowledged: true },
+): Promise<CreateRenewalOrderResponseData> {
+  return apiRequest<CreateRenewalOrderResponseData>(
+    `/api/v1/restaurants/${restaurantId}/subscription/regularization-order`,
+    {
+      method: "POST",
+      idempotencyKey: crypto.randomUUID(),
+      body,
+    },
+  );
+}
+
+export async function fetchTenantFinancialResolutions(
+  restaurantId: string,
+): Promise<TenantFinancialResolutionsListData> {
+  return apiRequest<TenantFinancialResolutionsListData>(
+    `/api/v1/restaurants/${restaurantId}/financial-resolutions`,
+  );
+}
+
+export async function acknowledgeTenantFinancialResolution(
+  restaurantId: string,
+  resolutionId: string,
+): Promise<{ resolution: FinancialResolutionDto }> {
+  return apiRequest<{ resolution: FinancialResolutionDto }>(
+    `/api/v1/restaurants/${restaurantId}/financial-resolutions/${resolutionId}/acknowledge`,
+    {
+      method: "POST",
+      body: { clientAcknowledged: true },
+    },
+  );
+}
+
+export async function fetchAdminFinancialResolutions(): Promise<AdminFinancialResolutionsListData> {
+  return apiRequest<AdminFinancialResolutionsListData>(`/api/v1/admin/financial-resolutions`);
+}
+
+export async function openAdminFinancialResolution(body: {
+  restaurantId: string;
+  caseType: FinancialResolutionCaseTypeDto;
+  justification: string;
+  relatedCycles?: string[];
+}): Promise<{ resolution: FinancialResolutionDto }> {
+  return apiRequest<{ resolution: FinancialResolutionDto }>(`/api/v1/admin/financial-resolutions`, {
+    method: "POST",
+    body,
+  });
+}
+
+export async function proposeAdminFinancialResolution(
+  resolutionId: string,
+  body: {
+    actionKind: FinancialResolutionActionKindDto;
+    targetPlanCode: "starter" | "pro" | "premium";
+    summary: string;
+    noRetroactiveBillingConfirmed: true;
+    noAutoRefundOrProrataConfirmed: true;
+  },
+): Promise<{ resolution: FinancialResolutionDto }> {
+  return apiRequest<{ resolution: FinancialResolutionDto }>(
+    `/api/v1/admin/financial-resolutions/${resolutionId}/propose`,
+    {
+      method: "POST",
+      body,
+    },
+  );
+}
+
+export async function closeAdminFinancialResolution(
+  resolutionId: string,
+  body: { outcome: "closed_resolved" | "closed_rejected"; reason: string },
+): Promise<{ resolution: FinancialResolutionDto }> {
+  return apiRequest<{ resolution: FinancialResolutionDto }>(
+    `/api/v1/admin/financial-resolutions/${resolutionId}/close`,
+    {
+      method: "POST",
+      body,
+    },
+  );
 }

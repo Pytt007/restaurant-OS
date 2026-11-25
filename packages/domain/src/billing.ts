@@ -23,7 +23,9 @@ export type OrderPurpose =
   | "renewal"
   | "trial_conversion"
   | "grace_regularization"
-  | "late_regularization";
+  | "late_regularization"
+  | "upgrade"
+  | "admin_regularization";
 
 export type OrderState =
   | "created"

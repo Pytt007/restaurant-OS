@@ -91,6 +91,10 @@ function purposeLabel(purpose: OrderPurposeDto): string {
       return "Régularisation grâce";
     case "late_regularization":
       return "Régularisation tardive";
+    case "upgrade":
+      return "Montée en gamme immédiate";
+    case "admin_regularization":
+      return "Reprise (dossier financier SaaS)";
   }
 }
 

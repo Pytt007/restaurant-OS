@@ -59,6 +59,12 @@ export async function GET(request: Request) {
           [authCtx.session.id, authCtx.user.id],
         );
 
+        const adminCheckRes = await client.query<{ user_id: string }>(
+          `SELECT user_id FROM saas_admins WHERE user_id = $1 AND status = 'active' LIMIT 1`,
+          [authCtx.user.id],
+        );
+        const isSaasAdmin = adminCheckRes.rowCount !== null && adminCheckRes.rowCount > 0;
+
         const accessibleIds = new Set(restRes.rows.map((r) => r.id));
         const storedActive = activeCtxRes.rows[0]?.active_restaurant_id ?? null;
         const activeRestaurantId =
@@ -73,6 +79,7 @@ export async function GET(request: Request) {
             name: authCtx.user.name,
             twoFactorEnabled: authCtx.user.twoFactorEnabled,
           },
+          isSaasAdmin,
           organizations: orgsRes.rows.map((o) => ({
             id: o.id,
             name: o.name,

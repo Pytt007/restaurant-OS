@@ -390,6 +390,16 @@ export async function syncAndLoadRestaurantSubscriptionInTx(
       sub = updSub.rows[0]!;
     }
 
+    // Réconciliation atomique d'une descente programmée arrivée à échéance (L09 : DEC-029, DEC-036, DEC-052, DEC-053, PLAN-014)
+    if (clockEval.clearScheduledPlan) {
+      const { applyDueScheduledDowngradeInTx } = await import("./plan-change-engine");
+      await applyDueScheduledDowngradeInTx(client, {
+        restaurantId,
+        subscriptionId: sub.id,
+        nowUtc,
+      });
+    }
+
     // Synchronisation de la projection restaurants.current_plan_code & quota_cycle_anchor_day
     if (
       rest.current_plan_code !== sub.current_plan_code ||

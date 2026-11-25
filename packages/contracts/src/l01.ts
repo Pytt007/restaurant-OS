@@ -82,6 +82,7 @@ export const meResponseDataSchema = z.object({
     name: z.string(),
     twoFactorEnabled: z.boolean(),
   }),
+  isSaasAdmin: z.boolean().default(false),
   organizations: z.array(organizationSummarySchema),
   restaurants: z.array(restaurantSummarySchema),
   activeRestaurantId: z.string().uuid().nullable(),

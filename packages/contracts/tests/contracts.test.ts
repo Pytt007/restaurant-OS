@@ -42,7 +42,7 @@ describe("@ros/contracts — invariants RBAC et codes d'erreur V4.2", () => {
     };
 
     expect(spec.openapi).toBe("3.1.0");
-    expect(spec.info.version).toBe("1.8.0-l08");
+    expect(spec.info.version).toBe("1.9.0-l09");
 
     const dashGet = spec.paths["/restaurants/{restaurantId}/dashboard"]?.get;
     expect(dashGet).toBeDefined();
@@ -138,5 +138,54 @@ describe("@ros/contracts — invariants RBAC et codes d'erreur V4.2", () => {
     expect(spec.components.schemas).toHaveProperty("OrdersListResponse");
     expect(spec.components.schemas).toHaveProperty("OrderDetailResponse");
     expect(spec.components.schemas).toHaveProperty("WebhookProcessResponse");
+
+    // Contrats L09 — Upgrades, Downgrades programmés & Super Administration Financière SaaS
+    const upgradePost = spec.paths["/restaurants/{restaurantId}/subscription/upgrade-order"]?.post;
+    expect(upgradePost?.["x-required-permissions"]).toEqual(["billing:change"]);
+    expect(Object.keys(upgradePost?.responses ?? {})).toEqual(
+      expect.arrayContaining(["200", "201", "401", "403", "409", "422", "503"]),
+    );
+
+    const regOrderPost =
+      spec.paths["/restaurants/{restaurantId}/subscription/regularization-order"]?.post;
+    expect(regOrderPost?.["x-required-permissions"]).toEqual(["billing:change"]);
+
+    const downgradeGet =
+      spec.paths["/restaurants/{restaurantId}/subscription/downgrade-request"]?.get;
+    const downgradePost =
+      spec.paths["/restaurants/{restaurantId}/subscription/downgrade-request"]?.post;
+    expect(downgradeGet?.["x-required-permissions"]).toEqual(["billing:change"]);
+    expect(downgradePost?.["x-required-permissions"]).toEqual(["billing:change"]);
+    expect(Object.keys(downgradePost?.responses ?? {})).toEqual(
+      expect.arrayContaining(["200", "201", "401", "403", "409", "422"]),
+    );
+
+    const downgradeCancel =
+      spec.paths["/restaurants/{restaurantId}/subscription/downgrade-request/cancel"]?.post;
+    expect(downgradeCancel?.["x-required-permissions"]).toEqual(["billing:change"]);
+
+    const tenantFinGet = spec.paths["/restaurants/{restaurantId}/financial-resolutions"]?.get;
+    expect(tenantFinGet?.["x-required-permissions"]).toEqual(["billing:change"]);
+
+    const tenantFinAck =
+      spec.paths["/restaurants/{restaurantId}/financial-resolutions/{resolutionId}/acknowledge"]
+        ?.post;
+    expect(tenantFinAck?.["x-required-permissions"]).toEqual(["billing:change"]);
+
+    const adminFinGet = spec.paths["/admin/financial-resolutions"]?.get;
+    const adminFinPost = spec.paths["/admin/financial-resolutions"]?.post;
+    const adminFinPropose = spec.paths["/admin/financial-resolutions/{resolutionId}/propose"]?.post;
+    const adminFinClose = spec.paths["/admin/financial-resolutions/{resolutionId}/close"]?.post;
+    expect(adminFinGet?.["x-required-permissions"]).toEqual(["saas_admin"]);
+    expect(adminFinPost?.["x-required-permissions"]).toEqual(["saas_admin"]);
+    expect(adminFinPropose?.["x-required-permissions"]).toEqual(["saas_admin"]);
+    expect(adminFinClose?.["x-required-permissions"]).toEqual(["saas_admin"]);
+
+    expect(spec.components.schemas).toHaveProperty("PlanChangeRequestItem");
+    expect(spec.components.schemas).toHaveProperty("DowngradeOverviewResponse");
+    expect(spec.components.schemas).toHaveProperty("ScheduleDowngradeResponse");
+    expect(spec.components.schemas).toHaveProperty("FinancialResolutionItem");
+    expect(spec.components.schemas).toHaveProperty("FinancialResolutionsListResponse");
+    expect(spec.components.schemas).toHaveProperty("AdminFinancialResolutionsResponse");
   });
 });

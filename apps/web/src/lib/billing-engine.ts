@@ -25,8 +25,11 @@ import {
 } from "@ros/db";
 import {
   BILLING_POLICY_V42,
+  computeAnchoredMonthlyBoundaryUtc,
   computeOrderExpiresAtUtc,
   evaluateRenewalOrderEligibility,
+  evaluateUpgradeOrderEligibility,
+  formatUtcCycleKey,
   isOrderTransitionAllowed,
   reconcileWebhookWithProviderStatus,
   type PlanCode,
@@ -73,6 +76,7 @@ interface OrderRow {
   period_ends_at: Date;
   target_cycle_key: string;
   is_prepaid_future_target: boolean;
+  financial_resolution_id?: string | null;
   client_acknowledged_at: Date;
   expires_at: Date;
   verified_paid_at: Date | null;
@@ -537,6 +541,588 @@ export async function createRenewalOrderInTx(
 }
 
 /**
+ * Crée atomiquement une commande d'upgrade immédiat sans prorata (Lot 9 : PLAN-011, PLAN-012,
+ * DEC-007, DEC-020, DEC-049, DEC-059, DEC-076).
+ * L'upgrade n'est JAMAIS activé à la création ni au retour navigateur : uniquement après webhook vérifié.
+ */
+export async function createUpgradeOrderInTx(
+  client: PoolClient,
+  params: {
+    restaurantId: string;
+    actorUserId: string;
+    targetPlanCode: PlanCode;
+    idempotencyKey: string;
+    requestHash: string;
+    nowUtc?: Date | undefined;
+  },
+): Promise<{ httpStatus: 200 | 201; data: CreateRenewalOrderResponseData }> {
+  const nowUtc = params.nowUtc ?? new Date();
+  const gateway = getJekoPaymentGateway();
+
+  const synced = await syncAndLoadRestaurantSubscriptionInTx(client, params.restaurantId, {
+    nowUtc,
+    lockRestaurant: true,
+  });
+  if (!synced) {
+    throw new BillingEngineError(404, "NOT_FOUND", "Établissement introuvable.");
+  }
+
+  // Contrôle d'idempotence avant toute création
+  const existingOrderRes = await client.query<OrderRow>(
+    `SELECT id, restaurant_id, subscription_id, cycle_id, plan_version_id, plan_code,
+            order_reference, idempotency_key, request_hash, purpose, state,
+            amount_minor, currency, period_starts_at, period_ends_at, target_cycle_key,
+            is_prepaid_future_target, financial_resolution_id, client_acknowledged_at,
+            expires_at, verified_paid_at, version, created_at
+     FROM orders
+     WHERE restaurant_id = $1 AND idempotency_key = $2
+     LIMIT 1`,
+    [params.restaurantId, params.idempotencyKey],
+  );
+  if (existingOrderRes.rows[0]) {
+    const existing = existingOrderRes.rows[0];
+    if (existing.request_hash !== params.requestHash) {
+      throw new BillingEngineError(
+        409,
+        "CONFLICT",
+        "Clé d'idempotence déjà utilisée avec un payload différent.",
+      );
+    }
+    const existingAttemptRes = await client.query<PaymentAttemptRow>(
+      `SELECT id, restaurant_id, order_id, provider, provider_ref, requested_amount_minor,
+              currency, provider_status, checkout_url, merchant_id, verified_amount_minor,
+              verified_at, incident_reason, version, created_at
+       FROM payment_attempts
+       WHERE restaurant_id = $1 AND order_id = $2
+       ORDER BY created_at DESC
+       LIMIT 1`,
+      [params.restaurantId, existing.id],
+    );
+    const attempt = existingAttemptRes.rows[0];
+    if (!attempt) {
+      throw new BillingEngineError(409, "CONFLICT", "Tentative de paiement introuvable.");
+    }
+    return {
+      httpStatus: 200,
+      data: {
+        order: mapOrderRowToDto(existing),
+        attempt: mapAttemptRowToDto(attempt),
+        checkoutUrl: attempt.checkout_url,
+        simulatorMode: true,
+        idempotentReplay: true,
+      },
+    };
+  }
+
+  if (!synced.subscription) {
+    throw new BillingEngineError(
+      422,
+      "BUSINESS_RULE",
+      "Activez d'abord l'établissement avant d'initier une montée en gamme.",
+    );
+  }
+
+  await expireStalePendingOrdersInTx(client, params.restaurantId, nowUtc);
+
+  const openRes = await client.query<{ cnt: number }>(
+    `SELECT count(*)::int AS cnt
+     FROM orders
+     WHERE restaurant_id = $1
+       AND subscription_id = $2
+       AND state IN ('created', 'pending', 'under_review')`,
+    [params.restaurantId, synced.subscription.id],
+  );
+  const hasOpenOrder = (openRes.rows[0]?.cnt ?? 0) > 0;
+
+  const pvRes = await client.query<{
+    id: string;
+    plan_code: PlanCode;
+    version: number;
+    price_amount: number | null;
+    currency: "XOF";
+    price_approved: boolean;
+  }>(
+    `SELECT id, plan_code, version, price_amount, currency, price_approved
+     FROM plan_versions
+     WHERE plan_code = $1
+     ORDER BY version DESC
+     LIMIT 1`,
+    [params.targetPlanCode],
+  );
+  const pv = pvRes.rows[0];
+  if (!pv) {
+    throw new BillingEngineError(404, "NOT_FOUND", "Version de formule cible introuvable.");
+  }
+
+  const eligibility = evaluateUpgradeOrderEligibility({
+    subscriptionState: synced.subscription.state,
+    currentPlanCode: synced.subscription.currentPlanCode,
+    targetPlanCode: params.targetPlanCode,
+    priceApproved: pv.price_approved,
+    priceAmountMinor: pv.price_amount !== null ? Number(pv.price_amount) : null,
+    hasPrepaidFutureCycle: synced.subscription.nextPrepaidCycle !== null,
+    hasOpenOrder,
+    nowUtc,
+  });
+
+  if (!eligibility.eligible) {
+    throw new BillingEngineError(eligibility.httpStatus, eligibility.code, eligibility.message);
+  }
+
+  const orderReference = generateReference("ORD", nowUtc);
+  const expiresAtUtc = computeOrderExpiresAtUtc(nowUtc);
+  const priceSnapshot = {
+    planCode: pv.plan_code,
+    planVersionId: pv.id,
+    version: Number(pv.version),
+    amountMinor: eligibility.amountMinor,
+    currency: eligibility.currency,
+    priceApproved: pv.price_approved,
+    provider: gateway.providerId,
+    upgradeNoProrata: true,
+    fromPlanCode: synced.subscription.currentPlanCode,
+  };
+
+  let insertedOrder: OrderRow;
+  try {
+    const orderIns = await client.query<OrderRow>(
+      `INSERT INTO orders (
+         restaurant_id, subscription_id, cycle_id, plan_version_id, plan_code,
+         order_reference, idempotency_key, request_hash, purpose, state,
+         amount_minor, currency, period_starts_at, period_ends_at, target_cycle_key,
+         is_prepaid_future_target, price_snapshot, client_acknowledged_at, expires_at,
+         created_by_user_id, version
+       )
+       VALUES (
+         $1, $2, NULL, $3, $4,
+         $5, $6, $7, 'upgrade', 'created',
+         $8, 'XOF', $9::timestamptz, $10::timestamptz, $11,
+         false, $12::jsonb, $13::timestamptz, $14::timestamptz,
+         $15, 1
+       )
+       RETURNING id, restaurant_id, subscription_id, cycle_id, plan_version_id, plan_code,
+                 order_reference, idempotency_key, request_hash, purpose, state,
+                 amount_minor, currency, period_starts_at, period_ends_at, target_cycle_key,
+                 is_prepaid_future_target, financial_resolution_id, client_acknowledged_at,
+                 expires_at, verified_paid_at, version, created_at`,
+      [
+        params.restaurantId,
+        synced.subscription.id,
+        pv.id,
+        params.targetPlanCode,
+        orderReference,
+        params.idempotencyKey,
+        params.requestHash,
+        eligibility.amountMinor,
+        eligibility.periodStartsAtUtc.toISOString(),
+        eligibility.periodEndsAtUtc.toISOString(),
+        eligibility.targetCycleKey,
+        JSON.stringify(priceSnapshot),
+        nowUtc.toISOString(),
+        expiresAtUtc.toISOString(),
+        params.actorUserId,
+      ],
+    );
+    insertedOrder = orderIns.rows[0]!;
+  } catch (err) {
+    if ((err as { code?: string })?.code === "23505") {
+      throw new BillingEngineError(
+        409,
+        "CONFLICT",
+        "Une commande concurrente ou identique existe déjà pour cet abonnement.",
+      );
+    }
+    throw err;
+  }
+
+  const initResp = await gateway.initiateCheckout({
+    idempotencyKey: `attempt:${insertedOrder.id}`,
+    orderId: insertedOrder.id,
+    amountMinor: eligibility.amountMinor,
+    currency: "XOF",
+  });
+
+  const updOrder = await client.query<OrderRow>(
+    `UPDATE orders
+     SET state = 'pending', version = version + 1, updated_at = now()
+     WHERE restaurant_id = $1 AND id = $2
+     RETURNING id, restaurant_id, subscription_id, cycle_id, plan_version_id, plan_code,
+               order_reference, idempotency_key, request_hash, purpose, state,
+               amount_minor, currency, period_starts_at, period_ends_at, target_cycle_key,
+               is_prepaid_future_target, financial_resolution_id, client_acknowledged_at,
+               expires_at, verified_paid_at, version, created_at`,
+    [params.restaurantId, insertedOrder.id],
+  );
+  const pendingOrder = updOrder.rows[0]!;
+
+  const attemptIns = await client.query<PaymentAttemptRow>(
+    `INSERT INTO payment_attempts (
+       restaurant_id, order_id, provider, provider_ref, idempotency_key,
+       requested_amount_minor, currency, provider_status, checkout_url, merchant_id, version
+     )
+     VALUES ($1, $2, $3, $4, $5, $6, 'XOF', 'pending', $7, $8, 1)
+     RETURNING id, restaurant_id, order_id, provider, provider_ref, requested_amount_minor,
+               currency, provider_status, checkout_url, merchant_id, verified_amount_minor,
+               verified_at, incident_reason, version, created_at`,
+    [
+      params.restaurantId,
+      pendingOrder.id,
+      gateway.providerId,
+      initResp.providerRef,
+      `attempt:${pendingOrder.id}`,
+      eligibility.amountMinor,
+      initResp.checkoutUrl,
+      gateway.merchantId,
+    ],
+  );
+  const attempt = attemptIns.rows[0]!;
+
+  await client.query(
+    `INSERT INTO order_events (
+       restaurant_id, order_id, actor_user_id, actor_kind, from_state, to_state, event_type, metadata_redacted
+     )
+     VALUES ($1, $2, $3, 'staff', 'created', 'pending', 'upgrade_order_initiated_simulator', $4::jsonb)`,
+    [
+      params.restaurantId,
+      pendingOrder.id,
+      params.actorUserId,
+      JSON.stringify({
+        fromPlanCode: synced.subscription.currentPlanCode,
+        targetPlanCode: params.targetPlanCode,
+        amountMinor: eligibility.amountMinor,
+        noProrata: true,
+      }),
+    ],
+  );
+
+  await client.query(
+    `INSERT INTO security_events (restaurant_id, user_id, event_type, risk_level, outcome, metadata_redacted)
+     VALUES ($1, $2, 'billing_upgrade_order_created', 'medium', 'success', $3::jsonb)`,
+    [
+      params.restaurantId,
+      params.actorUserId,
+      JSON.stringify({
+        orderId: pendingOrder.id,
+        orderReference: pendingOrder.order_reference,
+        fromPlanCode: synced.subscription.currentPlanCode,
+        targetPlanCode: params.targetPlanCode,
+      }),
+    ],
+  );
+
+  return {
+    httpStatus: 201,
+    data: {
+      order: mapOrderRowToDto(pendingOrder),
+      attempt: mapAttemptRowToDto(attempt),
+      checkoutUrl: attempt.checkout_url,
+      simulatorMode: true,
+      idempotentReplay: false,
+    },
+  };
+}
+
+/**
+ * Crée une commande de reprise (`purpose = 'admin_regularization'`) strictement adossée à un dossier
+ * `financial_resolutions` à l'état `owner_acknowledged` (`DEC-028`, `DEC-058`, `DEC-059`, `DEC-076`).
+ * Le cycle ne démarre JAMAIS sans paiement vérifié par webhook fournisseur.
+ */
+export async function createAdminRegularizationOrderInTx(
+  client: PoolClient,
+  params: {
+    restaurantId: string;
+    actorUserId: string;
+    financialResolutionId: string;
+    idempotencyKey: string;
+    requestHash: string;
+    nowUtc?: Date | undefined;
+  },
+): Promise<{ httpStatus: 200 | 201; data: CreateRenewalOrderResponseData }> {
+  const nowUtc = params.nowUtc ?? new Date();
+  const gateway = getJekoPaymentGateway();
+
+  const synced = await syncAndLoadRestaurantSubscriptionInTx(client, params.restaurantId, {
+    nowUtc,
+    lockRestaurant: true,
+  });
+  if (!synced) {
+    throw new BillingEngineError(404, "NOT_FOUND", "Établissement introuvable.");
+  }
+
+  const existingOrderRes = await client.query<OrderRow>(
+    `SELECT id, restaurant_id, subscription_id, cycle_id, plan_version_id, plan_code,
+            order_reference, idempotency_key, request_hash, purpose, state,
+            amount_minor, currency, period_starts_at, period_ends_at, target_cycle_key,
+            is_prepaid_future_target, financial_resolution_id, client_acknowledged_at,
+            expires_at, verified_paid_at, version, created_at
+     FROM orders
+     WHERE restaurant_id = $1 AND idempotency_key = $2
+     LIMIT 1`,
+    [params.restaurantId, params.idempotencyKey],
+  );
+  if (existingOrderRes.rows[0]) {
+    const existing = existingOrderRes.rows[0];
+    if (existing.request_hash !== params.requestHash) {
+      throw new BillingEngineError(
+        409,
+        "CONFLICT",
+        "Clé d'idempotence déjà utilisée avec un payload différent.",
+      );
+    }
+    const existingAttemptRes = await client.query<PaymentAttemptRow>(
+      `SELECT id, restaurant_id, order_id, provider, provider_ref, requested_amount_minor,
+              currency, provider_status, checkout_url, merchant_id, verified_amount_minor,
+              verified_at, incident_reason, version, created_at
+       FROM payment_attempts
+       WHERE restaurant_id = $1 AND order_id = $2
+       ORDER BY created_at DESC
+       LIMIT 1`,
+      [params.restaurantId, existing.id],
+    );
+    const attempt = existingAttemptRes.rows[0];
+    if (!attempt) {
+      throw new BillingEngineError(409, "CONFLICT", "Tentative de paiement introuvable.");
+    }
+    return {
+      httpStatus: 200,
+      data: {
+        order: mapOrderRowToDto(existing),
+        attempt: mapAttemptRowToDto(attempt),
+        checkoutUrl: attempt.checkout_url,
+        simulatorMode: true,
+        idempotentReplay: true,
+      },
+    };
+  }
+
+  if (!synced.subscription) {
+    throw new BillingEngineError(422, "BUSINESS_RULE", "Aucun abonnement actif ou restreint trouvé.");
+  }
+
+  await expireStalePendingOrdersInTx(client, params.restaurantId, nowUtc);
+
+  const openRes = await client.query<{ cnt: number }>(
+    `SELECT count(*)::int AS cnt
+     FROM orders
+     WHERE restaurant_id = $1
+       AND subscription_id = $2
+       AND state IN ('created', 'pending', 'under_review')`,
+    [params.restaurantId, synced.subscription.id],
+  );
+  if ((openRes.rows[0]?.cnt ?? 0) > 0) {
+    throw new BillingEngineError(
+      409,
+      "CONFLICT",
+      "Une commande de paiement est déjà ouverte ou en attente de vérification.",
+    );
+  }
+
+  const frRes = await client.query<{
+    id: string;
+    status: string;
+    proposal: { actionKind?: string; targetPlanCode?: PlanCode } | null;
+  }>(
+    `SELECT id, status, proposal
+     FROM financial_resolutions
+     WHERE restaurant_id = $1 AND id = $2
+     FOR UPDATE`,
+    [params.restaurantId, params.financialResolutionId],
+  );
+  const fr = frRes.rows[0];
+  if (!fr) {
+    throw new BillingEngineError(404, "NOT_FOUND", "Dossier de résolution financière introuvable.");
+  }
+  if (fr.status !== "owner_acknowledged") {
+    throw new BillingEngineError(
+      422,
+      "BUSINESS_RULE",
+      "Le dossier financier doit être formellement approuvé par le propriétaire (owner_acknowledged) avant d'initier le paiement (DEC-059).",
+    );
+  }
+  if (fr.proposal?.actionKind !== "allow_fresh_restart_order" || !fr.proposal.targetPlanCode) {
+    throw new BillingEngineError(
+      422,
+      "BUSINESS_RULE",
+      "Ce dossier financier n'autorise pas la création d'une commande de reprise.",
+    );
+  }
+
+  const targetPlanCode = fr.proposal.targetPlanCode;
+  const pvRes = await client.query<{
+    id: string;
+    plan_code: PlanCode;
+    version: number;
+    price_amount: number | null;
+    currency: "XOF";
+    price_approved: boolean;
+  }>(
+    `SELECT id, plan_code, version, price_amount, currency, price_approved
+     FROM plan_versions
+     WHERE plan_code = $1
+     ORDER BY version DESC
+     LIMIT 1`,
+    [targetPlanCode],
+  );
+  const pv = pvRes.rows[0];
+  if (!pv || !pv.price_approved || pv.price_amount === null || Number(pv.price_amount) <= 0) {
+    throw new BillingEngineError(
+      422,
+      "BUSINESS_RULE",
+      "Aucun tarif commercial approuvé n'est publié pour cette formule (DEC-076). Commande de régularisation bloquée côté serveur.",
+    );
+  }
+
+  const amountMinor = Number(pv.price_amount);
+  const anchorDay = nowUtc.getUTCDate();
+  const periodStartsAtUtc = nowUtc;
+  const periodEndsAtUtc = computeAnchoredMonthlyBoundaryUtc(periodStartsAtUtc, anchorDay, 1);
+  const targetCycleKey = formatUtcCycleKey(periodStartsAtUtc);
+  const orderReference = generateReference("ORD", nowUtc);
+  const expiresAtUtc = computeOrderExpiresAtUtc(nowUtc);
+
+  const priceSnapshot = {
+    planCode: pv.plan_code,
+    planVersionId: pv.id,
+    version: Number(pv.version),
+    amountMinor,
+    currency: "XOF",
+    priceApproved: true,
+    provider: gateway.providerId,
+    financialResolutionId: fr.id,
+    noRetroactiveBilling: true,
+  };
+
+  let insertedOrder: OrderRow;
+  try {
+    const orderIns = await client.query<OrderRow>(
+      `INSERT INTO orders (
+         restaurant_id, subscription_id, cycle_id, plan_version_id, plan_code,
+         order_reference, idempotency_key, request_hash, purpose, state,
+         amount_minor, currency, period_starts_at, period_ends_at, target_cycle_key,
+         is_prepaid_future_target, financial_resolution_id, price_snapshot,
+         client_acknowledged_at, expires_at, created_by_user_id, version
+       )
+       VALUES (
+         $1, $2, NULL, $3, $4,
+         $5, $6, $7, 'admin_regularization', 'created',
+         $8, 'XOF', $9::timestamptz, $10::timestamptz, $11,
+         false, $12, $13::jsonb,
+         $14::timestamptz, $15::timestamptz, $16, 1
+       )
+       RETURNING id, restaurant_id, subscription_id, cycle_id, plan_version_id, plan_code,
+                 order_reference, idempotency_key, request_hash, purpose, state,
+                 amount_minor, currency, period_starts_at, period_ends_at, target_cycle_key,
+                 is_prepaid_future_target, financial_resolution_id, client_acknowledged_at,
+                 expires_at, verified_paid_at, version, created_at`,
+      [
+        params.restaurantId,
+        synced.subscription.id,
+        pv.id,
+        targetPlanCode,
+        orderReference,
+        params.idempotencyKey,
+        params.requestHash,
+        amountMinor,
+        periodStartsAtUtc.toISOString(),
+        periodEndsAtUtc.toISOString(),
+        targetCycleKey,
+        fr.id,
+        JSON.stringify(priceSnapshot),
+        nowUtc.toISOString(),
+        expiresAtUtc.toISOString(),
+        params.actorUserId,
+      ],
+    );
+    insertedOrder = orderIns.rows[0]!;
+  } catch (err) {
+    if ((err as { code?: string })?.code === "23505") {
+      throw new BillingEngineError(
+        409,
+        "CONFLICT",
+        "Une commande concurrente ou identique existe déjà pour cet abonnement.",
+      );
+    }
+    throw err;
+  }
+
+  const initResp = await gateway.initiateCheckout({
+    idempotencyKey: `attempt:${insertedOrder.id}`,
+    orderId: insertedOrder.id,
+    amountMinor,
+    currency: "XOF",
+  });
+
+  const updOrder = await client.query<OrderRow>(
+    `UPDATE orders
+     SET state = 'pending', version = version + 1, updated_at = now()
+     WHERE restaurant_id = $1 AND id = $2
+     RETURNING id, restaurant_id, subscription_id, cycle_id, plan_version_id, plan_code,
+               order_reference, idempotency_key, request_hash, purpose, state,
+               amount_minor, currency, period_starts_at, period_ends_at, target_cycle_key,
+               is_prepaid_future_target, financial_resolution_id, client_acknowledged_at,
+               expires_at, verified_paid_at, version, created_at`,
+    [params.restaurantId, insertedOrder.id],
+  );
+  const pendingOrder = updOrder.rows[0]!;
+
+  const attemptIns = await client.query<PaymentAttemptRow>(
+    `INSERT INTO payment_attempts (
+       restaurant_id, order_id, provider, provider_ref, idempotency_key,
+       requested_amount_minor, currency, provider_status, checkout_url, merchant_id, version
+     )
+     VALUES ($1, $2, $3, $4, $5, $6, 'XOF', 'pending', $7, $8, 1)
+     RETURNING id, restaurant_id, order_id, provider, provider_ref, requested_amount_minor,
+               currency, provider_status, checkout_url, merchant_id, verified_amount_minor,
+               verified_at, incident_reason, version, created_at`,
+    [
+      params.restaurantId,
+      pendingOrder.id,
+      gateway.providerId,
+      initResp.providerRef,
+      `attempt:${pendingOrder.id}`,
+      amountMinor,
+      initResp.checkoutUrl,
+      gateway.merchantId,
+    ],
+  );
+  const attempt = attemptIns.rows[0]!;
+
+  await client.query(
+    `INSERT INTO order_events (
+       restaurant_id, order_id, actor_user_id, actor_kind, from_state, to_state, event_type, metadata_redacted
+     )
+     VALUES ($1, $2, $3, 'staff', 'created', 'pending', 'admin_regularization_order_initiated', $4::jsonb)`,
+    [
+      params.restaurantId,
+      pendingOrder.id,
+      params.actorUserId,
+      JSON.stringify({ financialResolutionId: fr.id, targetPlanCode, amountMinor }),
+    ],
+  );
+
+  await client.query(
+    `INSERT INTO security_events (restaurant_id, user_id, event_type, risk_level, outcome, metadata_redacted)
+     VALUES ($1, $2, 'billing_admin_regularization_order_created', 'high', 'success', $3::jsonb)`,
+    [
+      params.restaurantId,
+      params.actorUserId,
+      JSON.stringify({ orderId: pendingOrder.id, financialResolutionId: fr.id }),
+    ],
+  );
+
+  return {
+    httpStatus: 201,
+    data: {
+      order: mapOrderRowToDto(pendingOrder),
+      attempt: mapAttemptRowToDto(attempt),
+      checkoutUrl: attempt.checkout_url,
+      simulatorMode: true,
+      idempotentReplay: false,
+    },
+  };
+}
+
+/**
  * Liste les commandes, tentatives et documents de facturation d'un restaurant (propriétaire `billing:change`).
  */
 export async function listOrdersAndBillingInTx(
@@ -947,8 +1533,8 @@ export async function processJekoWebhook(params: {
         `SELECT id, restaurant_id, subscription_id, cycle_id, plan_version_id, plan_code,
                 order_reference, idempotency_key, request_hash, purpose, state,
                 amount_minor, currency, period_starts_at, period_ends_at, target_cycle_key,
-                is_prepaid_future_target, client_acknowledged_at, expires_at, verified_paid_at,
-                version, created_at
+                is_prepaid_future_target, financial_resolution_id, client_acknowledged_at,
+                expires_at, verified_paid_at, version, created_at
          FROM orders
          WHERE restaurant_id = $1 AND id = $2
          FOR UPDATE`,
@@ -1204,7 +1790,9 @@ export async function processJekoWebhook(params: {
         );
       } else {
         const nextAnchorDay =
-          order.purpose === "trial_conversion"
+          order.purpose === "trial_conversion" ||
+          order.purpose === "upgrade" ||
+          order.purpose === "admin_regularization"
             ? new Date(order.period_starts_at).getUTCDate()
             : synced.subscription.billingAnchorDay;
 
@@ -1239,6 +1827,51 @@ export async function processJekoWebhook(params: {
            WHERE id = $1`,
           [lookup.restaurant_id, order.plan_code, nextAnchorDay],
         );
+
+        // Si un upgrade immédiat est confirmé payé, annule proprement toute descente programmée antérieure
+        if (order.purpose === "upgrade") {
+          await client.query(
+            `UPDATE plan_change_requests
+             SET state = 'canceled',
+                 canceled_at = $3::timestamptz,
+                 reconciliation_summary = reconciliation_summary || '{"canceledByVerifiedUpgrade":true}'::jsonb,
+                 version = version + 1,
+                 updated_at = now()
+             WHERE restaurant_id = $1 AND subscription_id = $2 AND state = 'scheduled'`,
+            [lookup.restaurant_id, order.subscription_id, nowUtc.toISOString()],
+          );
+        }
+
+        // Si une régularisation admin approuvée est confirmée payée par webhook, clôt le dossier financier automatiquement
+        if (order.purpose === "admin_regularization" && order.financial_resolution_id) {
+          const frUpd = await client.query<{ id: string }>(
+            `UPDATE financial_resolutions
+             SET status = 'closed_resolved',
+                 closed_reason = 'Nouveau cycle activé après paiement vérifié par webhook fournisseur (sans facturation rétroactive).',
+                 closed_at = $3::timestamptz,
+                 version = version + 1,
+                 updated_at = now()
+             WHERE restaurant_id = $1
+               AND id = $2
+               AND status = 'owner_acknowledged'
+             RETURNING id`,
+            [lookup.restaurant_id, order.financial_resolution_id, nowUtc.toISOString()],
+          );
+          if (frUpd.rows[0]) {
+            await client.query(
+              `INSERT INTO financial_resolution_events (
+                 restaurant_id, resolution_id, actor_user_id, actor_kind,
+                 from_status, to_status, event_type, metadata_redacted
+               )
+               VALUES ($1, $2, NULL, 'system', 'owner_acknowledged', 'closed_resolved', 'resolution_closed_on_verified_payment', $3::jsonb)`,
+              [
+                lookup.restaurant_id,
+                order.financial_resolution_id,
+                JSON.stringify({ orderId: order.id, cycleId: newCycleId }),
+              ],
+            );
+          }
+        }
       }
 
       await client.query(

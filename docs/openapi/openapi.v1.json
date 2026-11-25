@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Restaurant OS API",
-    "version": "1.8.0-l08",
-    "description": "Contrat REST versionné /api/v1 (Lots 0 à 8 : auth/2FA, tenants RLS, RBAC/invitations/transfert, services/horaires/zones/tables/disponibilités, moteur de réservation transactionnel, site public & widget Pro/Premium CORS/CSP, dashboard opérationnel, calendrier, gestion des réservations, plan de salle 2D, abonnements/cycles/grâce/quotas, commandes, simulateur local Jèko, webhooks HMAC signés et registre de facturation FNE). Conforme à Restaurant OS V4.2 (DEC-001 à DEC-090)."
+    "version": "1.9.0-l09",
+    "description": "Contrat REST versionné /api/v1 (Lots 0 à 9 : auth/2FA, tenants RLS, RBAC/invitations/transfert, services/horaires/zones/tables/disponibilités, moteur de réservation transactionnel, site public & widget Pro/Premium CORS/CSP, dashboard opérationnel, calendrier, gestion des réservations, plan de salle 2D, abonnements/cycles/grâce/quotas, commandes, simulateur local Jèko, webhooks HMAC signés, registre de facturation FNE, parcours commerciaux upgrade/downgrade et Super Administration Financière SaaS). Conforme à Restaurant OS V4.2 (DEC-001 à DEC-090)."
   },
   "servers": [
     {
@@ -2066,6 +2066,648 @@
           }
         }
       }
+    },
+    "/restaurants/{restaurantId}/subscription/upgrade-order": {
+      "post": {
+        "operationId": "createUpgradeOrder",
+        "summary": "Créer une commande d'upgrade immédiat sans prorata via simulateur local (L09 — PLAN-011, PLAN-012)",
+        "x-required-permissions": [
+          "billing:change"
+        ],
+        "parameters": [
+          {
+            "name": "restaurantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 4,
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Rejeu idempotent",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreateRenewalOrderResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Commande d'upgrade initialisée",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreateRenewalOrderResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Entrée invalide",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentification requise",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Permission protégée billing:change requise",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Restaurant introuvable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflit cycle futur prépayé (DEC-049/PLAN-012) ou commande ouverte",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Tarif non approuvé (DEC-076) ou cible non supérieure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Simulateur bloqué hors local/test",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/restaurants/{restaurantId}/subscription/regularization-order": {
+      "post": {
+        "operationId": "createAdminRegularizationOrder",
+        "summary": "Créer une commande de reprise après accord propriétaire sur dossier financier SaaS (L09 — DEC-028, DEC-058, DEC-059)",
+        "x-required-permissions": [
+          "billing:change"
+        ],
+        "parameters": [
+          {
+            "name": "restaurantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 4,
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Rejeu idempotent",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreateRenewalOrderResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Commande de reprise initialisée",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreateRenewalOrderResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentification requise",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Permission billing:change requise",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Dossier ou restaurant introuvable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Commande déjà ouverte",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Dossier non approuvé par le propriétaire ou tarif non approuvé (DEC-076)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Simulateur bloqué hors local/test",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/restaurants/{restaurantId}/subscription/downgrade-request": {
+      "get": {
+        "operationId": "getDowngradeOverview",
+        "summary": "Prévisualiser les impacts d'une descente de formule (sièges, zones, réservations futures — L09)",
+        "x-required-permissions": [
+          "billing:change"
+        ],
+        "parameters": [
+          {
+            "name": "restaurantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Aperçu des impacts et demande programmée",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DowngradeOverviewResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentification requise",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Permission billing:change requise",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Restaurant introuvable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "scheduleDowngrade",
+        "summary": "Programmer une descente de formule à la fin du cycle courant (L09 — PLAN-013, PLAN-014, DEC-029..053)",
+        "x-required-permissions": [
+          "billing:change"
+        ],
+        "parameters": [
+          {
+            "name": "restaurantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 4,
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Rejeu idempotent",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduleDowngradeResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Descente programmée",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduleDowngradeResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentification requise",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Permission billing:change requise",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Restaurant introuvable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Cycle futur prépayé (DEC-049) ou descente déjà programmée",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Préconditions non satisfaites (réservations futures en zone désactivée PLAN-013, plafond sièges/zones)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/restaurants/{restaurantId}/subscription/downgrade-request/cancel": {
+      "post": {
+        "operationId": "cancelScheduledDowngrade",
+        "summary": "Annuler une descente de formule programmée avant son échéance (L09)",
+        "x-required-permissions": [
+          "billing:change"
+        ],
+        "parameters": [
+          {
+            "name": "restaurantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Descente annulée"
+          },
+          "401": {
+            "description": "Authentification requise"
+          },
+          "403": {
+            "description": "Permission billing:change requise"
+          },
+          "404": {
+            "description": "Aucune descente programmée"
+          }
+        }
+      }
+    },
+    "/restaurants/{restaurantId}/financial-resolutions": {
+      "get": {
+        "operationId": "listTenantFinancialResolutions",
+        "summary": "Consulter les dossiers de résolution financière propres au restaurant (L09 — DEC-059)",
+        "x-required-permissions": [
+          "billing:change"
+        ],
+        "parameters": [
+          {
+            "name": "restaurantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Liste des dossiers du restaurant",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FinancialResolutionsListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentification requise"
+          },
+          "403": {
+            "description": "Permission billing:change requise"
+          },
+          "404": {
+            "description": "Restaurant introuvable"
+          }
+        }
+      }
+    },
+    "/restaurants/{restaurantId}/financial-resolutions/{resolutionId}/acknowledge": {
+      "post": {
+        "operationId": "acknowledgeTenantFinancialResolution",
+        "summary": "Enregistrer l'accord explicite du propriétaire sur une proposition financière SaaS (L09 — DEC-059)",
+        "x-required-permissions": [
+          "billing:change"
+        ],
+        "parameters": [
+          {
+            "name": "restaurantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "resolutionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Accord propriétaire enregistré"
+          },
+          "401": {
+            "description": "Authentification requise"
+          },
+          "403": {
+            "description": "Permission billing:change requise"
+          },
+          "404": {
+            "description": "Dossier introuvable"
+          },
+          "422": {
+            "description": "Transition non autorisée"
+          }
+        }
+      }
+    },
+    "/admin/financial-resolutions": {
+      "get": {
+        "operationId": "listAdminFinancialResolutions",
+        "summary": "Super Administration Financière SaaS — Lister dossiers financiers et états commerciaux (L09)",
+        "x-required-permissions": [
+          "saas_admin"
+        ],
+        "responses": {
+          "200": {
+            "description": "Console Super Admin Finance",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminFinancialResolutionsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentification requise"
+          },
+          "403": {
+            "description": "Réservé aux administrateurs actifs saas_admins"
+          }
+        }
+      },
+      "post": {
+        "operationId": "openAdminFinancialResolution",
+        "summary": "Super Administration Financière SaaS — Ouvrir un dossier documenté (L09 — DEC-028, DEC-049, DEC-058)",
+        "x-required-permissions": [
+          "saas_admin"
+        ],
+        "responses": {
+          "201": {
+            "description": "Dossier ouvert"
+          },
+          "400": {
+            "description": "Entrée invalide"
+          },
+          "401": {
+            "description": "Authentification requise"
+          },
+          "403": {
+            "description": "Réservé aux administrateurs actifs saas_admins"
+          },
+          "404": {
+            "description": "Restaurant introuvable"
+          }
+        }
+      }
+    },
+    "/admin/financial-resolutions/{resolutionId}/propose": {
+      "post": {
+        "operationId": "proposeAdminFinancialResolution",
+        "summary": "Super Administration Financière SaaS — Émettre une proposition sans activer ni marquer payé (L09 — DEC-059)",
+        "x-required-permissions": [
+          "saas_admin"
+        ],
+        "parameters": [
+          {
+            "name": "resolutionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Proposition enregistrée"
+          },
+          "401": {
+            "description": "Authentification requise"
+          },
+          "403": {
+            "description": "Réservé aux administrateurs actifs saas_admins"
+          },
+          "404": {
+            "description": "Dossier introuvable"
+          },
+          "422": {
+            "description": "Transition non autorisée"
+          }
+        }
+      }
+    },
+    "/admin/financial-resolutions/{resolutionId}/close": {
+      "post": {
+        "operationId": "closeAdminFinancialResolution",
+        "summary": "Super Administration Financière SaaS — Clôturer un dossier après accord propriétaire (L09 — DEC-059)",
+        "x-required-permissions": [
+          "saas_admin"
+        ],
+        "parameters": [
+          {
+            "name": "resolutionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Dossier clôturé"
+          },
+          "401": {
+            "description": "Authentification requise"
+          },
+          "403": {
+            "description": "Réservé aux administrateurs actifs saas_admins"
+          },
+          "404": {
+            "description": "Dossier introuvable"
+          },
+          "422": {
+            "description": "Accord propriétaire ou paiement webhook vérifié manquant"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -3753,6 +4395,413 @@
                   "null"
                 ],
                 "format": "uuid"
+              }
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ApiMeta"
+          }
+        }
+      },
+      "PlanChangeRequestItem": {
+        "type": "object",
+        "required": [
+          "id",
+          "restaurantId",
+          "subscriptionId",
+          "changeType",
+          "fromPlanCode",
+          "targetPlanCode",
+          "state",
+          "effectiveAt",
+          "retainMemberIds",
+          "retainZoneIds",
+          "version",
+          "createdAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "restaurantId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "subscriptionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "changeType": {
+            "type": "string",
+            "enum": [
+              "upgrade",
+              "downgrade"
+            ]
+          },
+          "fromPlanCode": {
+            "type": "string",
+            "enum": [
+              "starter",
+              "pro",
+              "premium"
+            ]
+          },
+          "targetPlanCode": {
+            "type": "string",
+            "enum": [
+              "starter",
+              "pro",
+              "premium"
+            ]
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "scheduled",
+              "applied",
+              "applied_with_conflict",
+              "canceled",
+              "failed"
+            ]
+          },
+          "effectiveAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "retainMemberIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "retainZoneIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "reconciliationSummary": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "canceledAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "appliedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "DowngradeOverviewResponse": {
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": [
+              "restaurantId",
+              "currentPlanCode",
+              "subscriptionState",
+              "hasPrepaidFutureCycle",
+              "eligibleDowngradeTargets",
+              "eligibleUpgradeTargets",
+              "activeMembers",
+              "activeZones",
+              "futureActiveReservations"
+            ],
+            "properties": {
+              "restaurantId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "currentPlanCode": {
+                "type": "string",
+                "enum": [
+                  "starter",
+                  "pro",
+                  "premium"
+                ]
+              },
+              "subscriptionState": {
+                "$ref": "#/components/schemas/SubscriptionState"
+              },
+              "hasPrepaidFutureCycle": {
+                "type": "boolean"
+              },
+              "effectiveAt": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time"
+              },
+              "eligibleDowngradeTargets": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "eligibleUpgradeTargets": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "scheduledRequest": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/PlanChangeRequestItem"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "recentRequests": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/PlanChangeRequestItem"
+                }
+              },
+              "activeMembers": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              },
+              "pendingInvitationsCount": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "activeZones": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              },
+              "futureActiveReservations": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ApiMeta"
+          }
+        }
+      },
+      "ScheduleDowngradeResponse": {
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": [
+              "request",
+              "idempotentReplay"
+            ],
+            "properties": {
+              "request": {
+                "$ref": "#/components/schemas/PlanChangeRequestItem"
+              },
+              "idempotentReplay": {
+                "type": "boolean"
+              }
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ApiMeta"
+          }
+        }
+      },
+      "FinancialResolutionItem": {
+        "type": "object",
+        "required": [
+          "id",
+          "restaurantId",
+          "caseReference",
+          "caseType",
+          "status",
+          "justification",
+          "version",
+          "createdAt",
+          "events"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "restaurantId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "restaurantName": {
+            "type": "string"
+          },
+          "restaurantSlug": {
+            "type": "string"
+          },
+          "caseReference": {
+            "type": "string"
+          },
+          "caseType": {
+            "type": "string",
+            "enum": [
+              "multi_cycle_unpaid",
+              "prepaid_plan_change_conflict",
+              "uncertain_payment_review",
+              "downgrade_transition_conflict"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "open",
+              "proposed",
+              "owner_acknowledged",
+              "closed_resolved",
+              "closed_rejected"
+            ]
+          },
+          "relatedCycles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "justification": {
+            "type": "string"
+          },
+          "proposal": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": true
+          },
+          "clientAckAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "closedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": true
+            }
+          }
+        }
+      },
+      "FinancialResolutionsListResponse": {
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": [
+              "restaurantId",
+              "resolutions"
+            ],
+            "properties": {
+              "restaurantId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "resolutions": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/FinancialResolutionItem"
+                }
+              }
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ApiMeta"
+          }
+        }
+      },
+      "AdminFinancialResolutionsResponse": {
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": [
+              "resolutions",
+              "restaurants",
+              "securityNotice"
+            ],
+            "properties": {
+              "resolutions": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/FinancialResolutionItem"
+                }
+              },
+              "restaurants": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              },
+              "securityNotice": {
+                "type": "string"
               }
             }
           },

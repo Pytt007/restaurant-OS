@@ -6,6 +6,8 @@ export const orderPurposeSchema = z.enum([
   "trial_conversion",
   "grace_regularization",
   "late_regularization",
+  "upgrade",
+  "admin_regularization",
 ]);
 
 export const orderStateSchema = z.enum([

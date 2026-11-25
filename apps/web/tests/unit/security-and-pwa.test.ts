@@ -19,11 +19,34 @@ describe("apps/web — sécurité HTTP, PWA et Spike B (Better Auth + TOTP)", ()
 
     const publicHeaders = buildSecurityHeaders("/", "req-2");
     expect(publicHeaders["Referrer-Policy"]).toBe("strict-origin-when-cross-origin");
+    expect(publicHeaders["Content-Security-Policy"]).toBe("frame-ancestors 'none'");
+
+    const manageHeaders = buildSecurityHeaders("/reservations/ROS-123456", "req-3");
+    expect(manageHeaders["Referrer-Policy"]).toBe("no-referrer");
+    expect(manageHeaders["X-Frame-Options"]).toBe("DENY");
+    expect(manageHeaders["Content-Security-Policy"]).toBe("frame-ancestors 'none'");
+
+    const widgetAllowedHeaders = buildSecurityHeaders("/widget/le-maquis", "req-4", {
+      widgetFrameAncestors: "frame-ancestors 'self' https://lemaquis.ci",
+    });
+    expect(widgetAllowedHeaders["Referrer-Policy"]).toBe("no-referrer");
+    expect(widgetAllowedHeaders["X-Frame-Options"]).toBeUndefined();
+    expect(widgetAllowedHeaders["Content-Security-Policy"]).toContain(
+      "frame-ancestors 'self' https://lemaquis.ci",
+    );
+
+    const widgetBlockedHeaders = buildSecurityHeaders("/widget/starter-resto", "req-5", {
+      widgetBlocked: true,
+    });
+    expect(widgetBlockedHeaders["X-Frame-Options"]).toBe("DENY");
+    expect(widgetBlockedHeaders["Content-Security-Policy"]).toContain("frame-ancestors 'none'");
   });
 
-  it("interdit la mise en cache PWA sur /api/*, /r/*, /app/* et /admin/*", () => {
+  it("interdit la mise en cache PWA sur /api/*, /r/*, /reservations/*, /widget/*, /app/* et /admin/*", () => {
     expect(isPathCacheableByPwa("/api/v1/health")).toBe(false);
     expect(isPathCacheableByPwa("/r/mon-resto")).toBe(false);
+    expect(isPathCacheableByPwa("/reservations/ROS-ABC123")).toBe(false);
+    expect(isPathCacheableByPwa("/widget/mon-resto")).toBe(false);
     expect(isPathCacheableByPwa("/app/reservations")).toBe(false);
     expect(isPathCacheableByPwa("/admin/paiements")).toBe(false);
     expect(isPathCacheableByPwa("/icon.svg")).toBe(true);

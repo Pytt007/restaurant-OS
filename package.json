@@ -28,6 +28,8 @@
     "verify:l03:visual": "node scripts/verify-l03-visual-playwright.mjs",
     "verify:l04:workers": "pnpm --filter @ros/web workers:build && node scripts/verify-l04-workers-local.mjs",
     "verify:l04:visual": "node scripts/verify-l04-visual-playwright.mjs",
+    "verify:l05:workers": "pnpm --filter @ros/web workers:build && node scripts/verify-l05-workers-local.mjs",
+    "verify:l05:visual": "node scripts/verify-l05-visual-playwright.mjs",
     "db:migrate": "pnpm --filter @ros/db db:migrate",
     "openapi:generate": "pnpm --filter @ros/contracts openapi:generate",
     "db:up": "docker compose -f infra/docker/docker-compose.yml up -d",

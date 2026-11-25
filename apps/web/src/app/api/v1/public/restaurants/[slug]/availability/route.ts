@@ -1,16 +1,30 @@
 import { apiError, apiSuccess, apiValidationError, getRequestId, logServerError } from "@/lib/api-response";
 import { loadRestaurantAvailabilitySnapshot } from "@/lib/availability-db";
 import { withAppPool } from "@/lib/db-request";
+import {
+  applyPublicWidgetCors,
+  handlePublicWidgetPreflight,
+  loadPublicRestaurantBySlug,
+} from "@/lib/widget-cors";
 import { availabilityQuerySchema } from "@ros/contracts";
-import { withPublicSlugLookup, withTenantTransaction } from "@ros/db";
+import { withTenantTransaction } from "@ros/db";
 import { AVAILABILITY_POLICY_V42, computeAvailabilitySlots } from "@ros/domain";
 
-const SLUG_REGEX = /^[a-z0-9][a-z0-9-]{1,78}[a-z0-9]$/;
+/**
+ * OPTIONS /api/v1/public/restaurants/{slug}/availability — preflight CORS widget strict.
+ */
+export async function OPTIONS(
+  request: Request,
+  context: { params: Promise<{ slug: string }> },
+) {
+  const requestId = getRequestId(request);
+  const { slug } = await context.params;
+  return handlePublicWidgetPreflight(request, slug, "GET, OPTIONS", requestId);
+}
 
 /**
- * GET /api/v1/public/restaurants/{slug}/availability (04_Contrats_API.md §B — lecture seule L03).
+ * GET /api/v1/public/restaurants/{slug}/availability (04_Contrats_API.md §B — lecture seule L03/L05).
  * Ne révèle jamais les IDs internes de tables/combinaisons, l'équipe, le CRM ni les paramètres privés.
- * Aucune création de réservation ici (périmètre Lot 4).
  */
 export async function GET(
   request: Request,
@@ -19,10 +33,6 @@ export async function GET(
   const requestId = getRequestId(request);
   try {
     const { slug } = await context.params;
-    const normalizedSlug = slug.trim().toLowerCase();
-    if (!SLUG_REGEX.test(normalizedSlug)) {
-      return apiError(404, "NOT_FOUND", "Établissement introuvable.", requestId);
-    }
 
     const url = new URL(request.url);
     const parsedQuery = availabilityQuerySchema.safeParse({
@@ -34,19 +44,12 @@ export async function GET(
       return apiValidationError(parsedQuery.error, requestId);
     }
 
+    const resolved = await loadPublicRestaurantBySlug(slug);
+    if (!resolved) {
+      return apiError(404, "NOT_FOUND", "Établissement introuvable.", requestId);
+    }
+
     return await withAppPool(async (pool) => {
-      const resolved = await withPublicSlugLookup(pool, normalizedSlug, async (client) => {
-        const res = await client.query<{ id: string; name: string; slug: string; timezone: string }>(
-          `SELECT id, name, slug, timezone FROM restaurants WHERE slug = $1 LIMIT 1`,
-          [normalizedSlug],
-        );
-        return res.rows[0] ?? null;
-      });
-
-      if (!resolved) {
-        return apiError(404, "NOT_FOUND", "Établissement introuvable.", requestId);
-      }
-
       const computed = await withTenantTransaction(
         pool,
         resolved.id,
@@ -79,7 +82,7 @@ export async function GET(
       }
 
       // Réponse publique minimisée : jamais d'IDs de tables ou de combinaisons exposés au client
-      return apiSuccess(
+      const response = apiSuccess(
         {
           slug: resolved.slug,
           restaurantName: resolved.name,
@@ -104,6 +107,8 @@ export async function GET(
         },
         requestId,
       );
+      response.headers.set("Cache-Control", "no-store");
+      return applyPublicWidgetCors(response, request, resolved, "GET, OPTIONS");
     });
   } catch (error) {
     logServerError("GET /api/v1/public/restaurants/[slug]/availability failed", requestId, error);

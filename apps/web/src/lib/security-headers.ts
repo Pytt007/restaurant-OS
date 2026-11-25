@@ -1,20 +1,66 @@
-export const PWA_NEVER_CACHE_PREFIXES = ["/api/", "/r/", "/app/", "/admin/"] as const;
+export const PWA_NEVER_CACHE_PREFIXES = [
+  "/api/",
+  "/r/",
+  "/reservations/",
+  "/widget/",
+  "/app/",
+  "/admin/",
+] as const;
 
 export function isPathCacheableByPwa(pathname: string): boolean {
   return !PWA_NEVER_CACHE_PREFIXES.some((prefix) => pathname.startsWith(prefix));
 }
 
-export function buildSecurityHeaders(pathname: string, requestId: string): Record<string, string> {
-  const isPrivateTokenRoute = pathname.startsWith("/r/") || pathname.startsWith("/api/");
+export function buildWidgetCspHeader(frameAncestorsDirective: string): string {
+  return [
+    "default-src 'self'",
+    "script-src 'self' 'unsafe-inline'",
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data:",
+    "font-src 'self'",
+    "connect-src 'self'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    frameAncestorsDirective,
+  ].join("; ");
+}
 
-  return {
+export function buildSecurityHeaders(
+  pathname: string,
+  requestId: string,
+  options?: { widgetFrameAncestors?: string; widgetBlocked?: boolean },
+): Record<string, string> {
+  const isWidgetRoute = pathname.startsWith("/widget/");
+  const isPrivateTokenRoute =
+    pathname.startsWith("/r/") ||
+    pathname.startsWith("/reservations/") ||
+    pathname.startsWith("/widget/") ||
+    pathname.startsWith("/api/");
+
+  const headers: Record<string, string> = {
     "X-Request-ID": requestId,
     "X-Content-Type-Options": "nosniff",
-    "X-Frame-Options": "DENY",
     "Referrer-Policy": isPrivateTokenRoute ? "no-referrer" : "strict-origin-when-cross-origin",
     "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
-    "Cross-Origin-Opener-Policy": "same-origin",
   };
+
+  if (isWidgetRoute) {
+    const frameDirective =
+      options?.widgetBlocked === true
+        ? "frame-ancestors 'none'"
+        : (options?.widgetFrameAncestors ?? "frame-ancestors 'self'");
+    headers["Content-Security-Policy"] = buildWidgetCspHeader(frameDirective);
+    if (options?.widgetBlocked === true) {
+      headers["X-Frame-Options"] = "DENY";
+    }
+    headers["Cache-Control"] = "no-store";
+  } else {
+    headers["X-Frame-Options"] = "DENY";
+    headers["Content-Security-Policy"] = "frame-ancestors 'none'";
+    headers["Cross-Origin-Opener-Policy"] = "same-origin";
+  }
+
+  return headers;
 }
 
 /**

@@ -2,6 +2,7 @@ export * from "./availability";
 export * from "./rbac-seats";
 export * from "./reservations";
 export * from "./tenant";
+export * from "./widget";
 
 /**
  * Restaurant OS — Socle @ros/domain (constantes d'invariants V4.2 + règles L01).

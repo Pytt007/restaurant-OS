@@ -9,9 +9,9 @@ const openapiSpec = {
   openapi: "3.1.0",
   info: {
     title: "Restaurant OS API",
-    version: "1.4.0-l04",
+    version: "1.5.0-l05",
     description:
-      "Contrat REST versionné /api/v1 (Lots 0, 1, 2, 3 & 4 : auth/2FA, tenants RLS, RBAC/invitations/transfert, services/horaires/zones/tables/disponibilités & moteur de réservation transactionnel, pending, quota Starter, liens privés et récupération double preuve). Conforme à Restaurant OS V4.2 (DEC-001 à DEC-090).",
+      "Contrat REST versionné /api/v1 (Lots 0 à 5 : auth/2FA, tenants RLS, RBAC/invitations/transfert, services/horaires/zones/tables/disponibilités, moteur de réservation transactionnel & site public, liens privés sécurisés et widget Pro/Premium CORS/CSP). Conforme à Restaurant OS V4.2 (DEC-001 à DEC-090).",
   },
   servers: [{ url: "/api/v1", description: "API v1 locale" }],
   paths: {
@@ -359,6 +359,32 @@ const openapiSpec = {
         operationId: "getRestaurantAvailability",
         summary: "Calculer les créneaux disponibles [début, fin) pour vérification opérationnelle (L03, DEC-062, RES-003)",
         responses: { "200": { description: "Créneaux calculés" } },
+      },
+    },
+    "/public/restaurants/{slug}": {
+      get: {
+        operationId: "getPublicRestaurantProfile",
+        summary: "Consulter les métadonnées publiques d'un restaurant (nom, fuseau, horaires publics, éligibilité widget — L05, 04_Contrats_API.md §B)",
+        responses: { "200": { description: "Profil public minimisé" }, "404": { description: "Établissement introuvable" } },
+      },
+    },
+    "/public/restaurants/{slug}/widget-policy": {
+      get: {
+        operationId: "getPublicWidgetPolicy",
+        summary: "Lire la politique CSP frame-ancestors du widget sans PII (L05, DEC-009)",
+        responses: { "200": { description: "Politique widget" }, "404": { description: "Établissement introuvable" } },
+      },
+    },
+    "/restaurants/{restaurantId}/widget-settings": {
+      get: {
+        operationId: "getRestaurantWidgetSettings",
+        summary: "Consulter les origines autorisées du widget intégrable et la description publique (L05)",
+        responses: { "200": { description: "Configuration widget" } },
+      },
+      put: {
+        operationId: "updateRestaurantWidgetSettings",
+        summary: "Configurer les origines autorisées CORS/CSP du widget (Pro/Premium uniquement, Starter 403 — L05, DEC-009)",
+        responses: { "200": { description: "Configuration enregistrée" }, "403": { description: "Starter non éligible ou permission manquante" } },
       },
     },
     "/public/restaurants/{slug}/availability": {

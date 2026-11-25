@@ -12,15 +12,34 @@ import {
   readRequiredIdempotencyKey,
 } from "@/lib/reservation-engine";
 import { mapReservationEngineError } from "@/lib/reservation-route-helpers";
+import {
+  applyPublicWidgetCors,
+  handlePublicWidgetPreflight,
+  loadPublicRestaurantBySlug,
+  resolveTrustedSameOrigins,
+} from "@/lib/widget-cors";
 import { createPublicReservationBodySchema } from "@ros/contracts";
-import { withPublicSlugLookup, withTenantTransaction } from "@ros/db";
-
-const SLUG_REGEX = /^[a-z0-9][a-z0-9-]{1,78}[a-z0-9]$/;
+import { withTenantTransaction } from "@ros/db";
+import { isOriginAllowedForWidget, isWidgetEnabledForPlan } from "@ros/domain";
 
 /**
- * POST /api/v1/public/restaurants/{slug}/reservations (04_Contrats_API.md §B)
- * - Réservation sans compte client
+ * OPTIONS /api/v1/public/restaurants/{slug}/reservations — preflight CORS widget strict.
+ */
+export async function OPTIONS(
+  request: Request,
+  context: { params: Promise<{ slug: string }> },
+) {
+  const requestId = getRequestId(request);
+  const { slug } = await context.params;
+  return handlePublicWidgetPreflight(request, slug, "POST, OPTIONS", requestId);
+}
+
+/**
+ * POST /api/v1/public/restaurants/{slug}/reservations (04_Contrats_API.md §B, L04 & L05)
+ * - Réservation sans compte client via le moteur transactionnel L04
  * - Idempotency-Key obligatoire (même clé + payload différent => 409)
+ * - Entitlement widget contrôlé serveur : Starter + source='widget' => 403 FORBIDDEN (DEC-009)
+ * - CORS strict : aucune origine tierce non autorisée pour le widget
  * - Aucune table imposée par le client
  */
 export async function POST(
@@ -30,43 +49,70 @@ export async function POST(
   const requestId = getRequestId(request);
   try {
     const { slug } = await context.params;
-    const normalizedSlug = slug.trim().toLowerCase();
-    if (!SLUG_REGEX.test(normalizedSlug)) {
+    const resolved = await loadPublicRestaurantBySlug(slug);
+    if (!resolved) {
       return apiError(404, "NOT_FOUND", "Établissement introuvable.", requestId);
     }
 
     const idempotencyKey = readRequiredIdempotencyKey(request);
     if (!idempotencyKey) {
-      return apiError(
+      const errRes = apiError(
         400,
         "INVALID_INPUT",
         "En-tête Idempotency-Key obligatoire (4 à 128 caractères).",
         requestId,
       );
+      return applyPublicWidgetCors(errRes, request, resolved, "POST, OPTIONS");
     }
 
     const parsedJson = await parseJsonBody(request, requestId);
-    if (!parsedJson.ok) return parsedJson.response;
+    if (!parsedJson.ok) {
+      return applyPublicWidgetCors(parsedJson.response, request, resolved, "POST, OPTIONS");
+    }
 
     const parsed = createPublicReservationBodySchema.safeParse(parsedJson.body);
     if (!parsed.success) {
-      return apiValidationError(parsed.error, requestId);
+      return applyPublicWidgetCors(
+        apiValidationError(parsed.error, requestId),
+        request,
+        resolved,
+        "POST, OPTIONS",
+      );
+    }
+
+    // Garde-fou L05 (DEC-009) : Starter interdit pour source='widget'
+    if (parsed.data.source === "widget") {
+      if (!isWidgetEnabledForPlan(resolved.planCode)) {
+        return apiError(
+          403,
+          "FORBIDDEN",
+          "Le widget intégrable est réservé aux formules Pro et Premium (DEC-009).",
+          requestId,
+        );
+      }
+
+      const reqOrigin = request.headers.get("origin");
+      if (
+        reqOrigin &&
+        !isOriginAllowedForWidget({
+          requestOrigin: reqOrigin,
+          planCode: resolved.planCode,
+          allowedOrigins: resolved.widgetAllowedOrigins,
+          trustedSameOrigins: resolveTrustedSameOrigins(),
+        })
+      ) {
+        return apiError(
+          403,
+          "FORBIDDEN",
+          "Origine non autorisée pour le widget de cet établissement.",
+          requestId,
+        );
+      }
     }
 
     return await withAppPool(async (pool) => {
-      const resolved = await withPublicSlugLookup(pool, normalizedSlug, async (client) => {
-        const res = await client.query<{ id: string; slug: string; name: string }>(
-          `SELECT id, slug, name FROM restaurants WHERE slug = $1 LIMIT 1`,
-          [normalizedSlug],
-        );
-        return res.rows[0] ?? null;
-      });
-      if (!resolved) {
-        return apiError(404, "NOT_FOUND", "Établissement introuvable.", requestId);
-      }
-
       const requestHash = hashRequestPayload({
-        slug: normalizedSlug,
+        slug: resolved.slug,
         ...parsed.data,
       });
 
@@ -75,7 +121,7 @@ export async function POST(
           restaurantId: resolved.id,
           actorUserId: null,
           actorKind: "guest",
-          actorScope: `public:${normalizedSlug}`,
+          actorScope: `public:${resolved.slug}`,
           idempotencyKey,
           requestHash,
           startsAtUtc: new Date(parsed.data.startsAt),
@@ -93,7 +139,7 @@ export async function POST(
 
       // Réponse publique minimisée : jamais d'IDs internes de tables exposés au client
       const { reservation, privateToken, privateLink } = result.data;
-      return apiSuccess(
+      const response = apiSuccess(
         {
           reservationReference: reservation.publicReference,
           state: reservation.state,
@@ -110,6 +156,8 @@ export async function POST(
         requestId,
         result.httpStatus,
       );
+      response.headers.set("Cache-Control", "no-store");
+      return applyPublicWidgetCors(response, request, resolved, "POST, OPTIONS");
     });
   } catch (error) {
     return mapReservationEngineError(

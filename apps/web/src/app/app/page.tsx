@@ -16,6 +16,36 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 
+function roleLabelFr(roleCode: string): string {
+  switch (roleCode) {
+    case "owner":
+      return "Propriétaire";
+    case "manager":
+      return "Manager";
+    case "receptionist":
+      return "Réceptionniste";
+    case "custom":
+      return "Personnalisé";
+    default:
+      return roleCode;
+  }
+}
+
+function restaurantStatusLabelFr(status: string): string {
+  switch (status) {
+    case "active":
+      return "Actif";
+    case "draft":
+      return "Brouillon";
+    case "suspended":
+      return "Suspendu";
+    case "closed":
+      return "Fermé";
+    default:
+      return status;
+  }
+}
+
 export default function AppWorkspacePage() {
   const router = useRouter();
   const [me, setMe] = useState<MeResponseData | null>(null);
@@ -176,7 +206,7 @@ export default function AppWorkspacePage() {
               Contexte établissement &amp; Sécurité
             </h1>
             <p className="mt-1 text-sm text-[var(--ros-text-muted)]">
-              Gestion de votre identité, du restaurant actif et du second facteur TOTP (L01).
+              Gestion de votre identité, du restaurant actif et de la double authentification TOTP.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -221,7 +251,7 @@ export default function AppWorkspacePage() {
                 >
                   {me.restaurants.map((r) => (
                     <option key={r.id} value={r.id}>
-                      {r.name} ({r.slug}) — {r.roleCode}
+                      {r.name} ({r.slug}) — {roleLabelFr(r.roleCode)}
                     </option>
                   ))}
                 </FieldSelect>
@@ -229,8 +259,18 @@ export default function AppWorkspacePage() {
                 {activeRestaurant ? (
                   <form onSubmit={handleUpdateRestaurant} className="flex flex-col gap-3 border-t border-[var(--ros-border)] pt-3">
                     <div className="flex flex-wrap items-center gap-2">
-                      <NeutralBadge>Rôle : {activeRestaurant.roleCode}</NeutralBadge>
-                      <StatusBadge variant="pending">Statut : {activeRestaurant.status}</StatusBadge>
+                      <NeutralBadge>Rôle : {roleLabelFr(activeRestaurant.roleCode)}</NeutralBadge>
+                      <StatusBadge
+                        variant={
+                          activeRestaurant.status === "active"
+                            ? "success"
+                            : activeRestaurant.status === "draft"
+                              ? "pending"
+                              : "danger"
+                        }
+                      >
+                        Statut : {restaurantStatusLabelFr(activeRestaurant.status)}
+                      </StatusBadge>
                     </div>
                     <FieldInput
                       id="edit-resto-name"
@@ -262,7 +302,7 @@ export default function AppWorkspacePage() {
             </h2>
             <p className="mt-1 text-xs text-[var(--ros-text-muted)]">
               Recommandée pour protéger le compte propriétaire et requise pour les opérations
-              sensibles (DEC-066).
+              sensibles.
             </p>
 
             {!me.user.twoFactorEnabled && !totpSetup ? (

@@ -144,9 +144,19 @@ export function ReservationDetailPanel({
               {r.publicReference}
             </h2>
             <StatusBadge variant={reservationStateVariant(r.state)}>
-              {reservationStateLabel(r.state)} (v{r.version})
+              {reservationStateLabel(r.state)}
             </StatusBadge>
-            <NeutralBadge>{r.source}</NeutralBadge>
+            <NeutralBadge>
+              {r.source === "public"
+                ? "Page publique"
+                : r.source === "widget"
+                  ? "Widget"
+                  : r.source === "staff"
+                    ? "Équipe"
+                    : r.source === "imported"
+                      ? "Importée"
+                      : r.source}
+            </NeutralBadge>
           </div>
           <p className="mt-1 text-xs text-[var(--ros-text-muted)]">
             {r.serviceName} · {formatLocalSlotSpan(r.startsAt, r.endsAt, timeZone)} ({timeZone})
@@ -183,7 +193,7 @@ export function ReservationDetailPanel({
         </div>
         {r.expiresAt && r.state === "pending" ? (
           <div className="sm:col-span-2">
-            <dt className="text-[var(--ros-text-muted)]">Expiration pending (limite exclusive)</dt>
+            <dt className="text-[var(--ros-text-muted)]">Expiration de la demande en attente</dt>
             <dd className="font-semibold text-[var(--ros-pending)]">
               {formatLocalDateTime(r.expiresAt, timeZone)}
             </dd>
@@ -207,7 +217,7 @@ export function ReservationDetailPanel({
       {isActiveState ? (
         <div className="flex flex-col gap-3">
           <h3 className="text-xs font-semibold tracking-wide text-[var(--ros-text-muted)] uppercase">
-            Actions sur le statut (v{r.version})
+            Actions sur le statut
           </h3>
           <div className="flex flex-wrap gap-2">
             {r.state === "pending" && hasPerm("reservation:confirm") ? (
@@ -339,7 +349,7 @@ export function ReservationDetailPanel({
               variant="secondary"
               disabled={busy || (!targetTableId && !targetZoneId)}
             >
-              Réaffecter (v{r.version})
+              Réaffecter
             </ActionButton>
           </div>
         </form>
@@ -368,7 +378,7 @@ export function ReservationDetailPanel({
               className="flex flex-col gap-3 rounded-[var(--ros-radius-control)] border border-[var(--ros-border)] p-3"
             >
               <h3 className="text-xs font-semibold tracking-wide text-[var(--ros-text-muted)] uppercase">
-                Modifier la réservation (v{r.version})
+                Modifier la réservation
               </h3>
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 <FieldInput
@@ -425,8 +435,8 @@ export function ReservationDetailPanel({
                     {eventTypeLabel(ev.eventType)}
                   </span>{" "}
                   <span className="text-[var(--ros-text-muted)]">
-                    ({ev.fromState ? `${ev.fromState} → ` : ""}
-                    {ev.toState} · {ev.actorKind})
+                    ({ev.fromState ? `${reservationStateLabel(ev.fromState)} → ` : ""}
+                    {reservationStateLabel(ev.toState)})
                   </span>
                 </div>
                 <time className="text-[var(--ros-text-muted)]">

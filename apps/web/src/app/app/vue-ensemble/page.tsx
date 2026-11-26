@@ -70,7 +70,7 @@ export default function VueEnsemblePage() {
             ? `${data.restaurant.name} · Fuseau ${data.restaurant.timezone}${
                 data.period.crossesMidnight ? " · Service traversant minuit inclus" : ""
               }`
-            : "Indicateurs opérationnels en temps réel depuis PostgreSQL."
+            : "Indicateurs opérationnels en temps réel."
         }
         actions={
           <>
@@ -239,7 +239,7 @@ export default function VueEnsemblePage() {
                           Répartition réelle des couverts attendus ({data.restaurant.timezone})
                         </p>
                       </div>
-                      <NeutralBadge>Données PostgreSQL</NeutralBadge>
+                      <NeutralBadge>Temps réel</NeutralBadge>
                     </div>
 
                     {data.timeline.length === 0 || maxBucketCovers === 0 ? (
@@ -250,51 +250,57 @@ export default function VueEnsemblePage() {
                         />
                       </div>
                     ) : (
-                      <div className="mt-5">
-                        <div
-                          role="img"
-                          aria-label="Répartition des couverts par tranche horaire"
-                          className="flex h-40 items-end gap-2 border-b border-[var(--ros-border)] pb-1"
-                        >
+                      <div
+                        role="region"
+                        tabIndex={0}
+                        aria-label="Répartition des couverts par tranche horaire"
+                        className="mt-5 overflow-x-auto pb-1"
+                      >
+                        <div className="flex w-full items-end gap-1 sm:gap-2">
                           {data.timeline.map((bucket) => {
                             const heightPct =
-                              maxBucketCovers > 0
+                              maxBucketCovers > 0 && bucket.coversCount > 0
                                 ? Math.max(
-                                    bucket.coversCount > 0 ? 12 : 3,
+                                    14,
                                     Math.round((bucket.coversCount / maxBucketCovers) * 100),
                                   )
-                                : 3;
+                                : 0;
+                            const compactLabel = bucket.label.endsWith(":00")
+                              ? `${bucket.label.slice(0, 2)}h`
+                              : bucket.label;
                             return (
                               <div
                                 key={bucket.startsAtUtc}
+                                data-hour-bucket={bucket.label}
                                 title={`${bucket.label} : ${bucket.coversCount} couverts (${bucket.reservationsCount} rés.)`}
-                                className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1"
+                                className="flex min-w-[20px] flex-1 flex-col items-center"
                               >
-                                {bucket.coversCount > 0 ? (
-                                  <span className="text-[10px] font-semibold text-[var(--ros-ink)]">
-                                    {bucket.coversCount}
-                                  </span>
-                                ) : null}
-                                <div
-                                  style={{ height: `${heightPct}%` }}
-                                  className={`w-full rounded-t-[var(--ros-radius-icon)] transition-all duration-150 ${
-                                    bucket.isPeak
-                                      ? "bg-[var(--ros-brand-primary)]"
-                                      : bucket.coversCount > 0
-                                        ? "bg-[var(--ros-neutral-badge-border)]"
-                                        : "bg-[var(--ros-bg)]"
-                                  }`}
-                                />
+                                <span className="mb-1 h-4 text-[10px] font-semibold tabular-nums text-[var(--ros-ink)]">
+                                  {bucket.coversCount > 0 ? bucket.coversCount : ""}
+                                </span>
+                                <div className="flex h-36 w-full items-end border-b border-[var(--ros-border)] px-0.5 pb-1">
+                                  <div
+                                    role="img"
+                                    aria-label={`${bucket.label} : ${bucket.coversCount} couverts (${bucket.reservationsCount} réservations)`}
+                                    style={{ height: heightPct > 0 ? `${heightPct}%` : "3px" }}
+                                    className={`w-full rounded-t-[var(--ros-radius-icon)] transition-all duration-150 ${
+                                      bucket.isPeak
+                                        ? "bg-[var(--ros-brand-primary)]"
+                                        : bucket.coversCount > 0
+                                          ? "bg-[var(--ros-neutral-badge-border)]"
+                                          : "bg-[var(--ros-bg)]"
+                                    }`}
+                                  />
+                                </div>
+                                <span className="mt-1.5 text-[10px] font-medium whitespace-nowrap tabular-nums text-[var(--ros-text-muted)] sm:hidden">
+                                  {compactLabel}
+                                </span>
+                                <span className="mt-1.5 hidden text-[11px] font-medium whitespace-nowrap tabular-nums text-[var(--ros-text-muted)] sm:inline">
+                                  {bucket.label}
+                                </span>
                               </div>
                             );
                           })}
-                        </div>
-                        <div className="mt-2 flex justify-between gap-1 overflow-x-auto text-[11px] text-[var(--ros-text-muted)]">
-                          {data.timeline.map((bucket) => (
-                            <span key={bucket.startsAtUtc} className="shrink-0">
-                              {bucket.label}
-                            </span>
-                          ))}
                         </div>
                       </div>
                     )}
@@ -316,7 +322,7 @@ export default function VueEnsemblePage() {
 
                     {!data.canReadReservations ? (
                       <div className="mt-4">
-                        <AlertBanner variant="pending" title="Liste masquée (minimisation PII)">
+                        <AlertBanner variant="pending" title="Liste masquée (minimisation des données)">
                           Votre rôle ne dispose pas de la permission{" "}
                           <code className="font-mono">reservation:read</code>. Seuls les indicateurs
                           agrégés sont affichés.
@@ -340,61 +346,101 @@ export default function VueEnsemblePage() {
                         />
                       </div>
                     ) : (
-                      <DataTable ariaLabel="Prochaines arrivées du service" minWidthClass="min-w-[520px]">
-                        <thead>
-                          <tr className="border-b border-[var(--ros-border)] text-xs font-medium text-[var(--ros-text-muted)]">
-                            <th scope="col" className="py-2.5 pr-3">
-                              Heure
-                            </th>
-                            <th scope="col" className="py-2.5 pr-3">
-                              Client
-                            </th>
-                            <th scope="col" className="py-2.5 pr-3">
-                              Couverts
-                            </th>
-                            <th scope="col" className="py-2.5 pr-3">
-                              Statut
-                            </th>
-                            <th scope="col" className="py-2.5 text-right">
-                              Table
-                            </th>
-                          </tr>
-                        </thead>
-                        <tbody>
+                      <>
+                        {/* Vue cartes mobile (< 640px) — FIX-09 */}
+                        <ul className="mt-4 flex flex-col gap-2.5 sm:hidden" aria-label="Prochaines arrivées">
                           {data.upcomingArrivals.map((item) => (
-                            <tr
+                            <li
                               key={item.id}
-                              className="border-b border-[var(--ros-border)] last:border-b-0"
+                              className="rounded-[var(--ros-radius-control)] border border-[var(--ros-border)] bg-[var(--ros-bg)] p-3 text-xs"
                             >
-                              <td className="py-3 pr-3 font-medium whitespace-nowrap text-[var(--ros-ink)]">
-                                {item.localStartTime}
-                              </td>
-                              <td className="py-3 pr-3">
-                                <Link
-                                  href={`/app/reservations?reservationId=${item.id}`}
-                                  className="font-medium text-[var(--ros-ink)] hover:text-[var(--ros-brand-primary)] hover:underline"
-                                >
-                                  {item.customerName}
-                                </Link>
-                                <div className="font-mono text-[11px] text-[var(--ros-text-muted)]">
-                                  {item.publicReference}
+                              <div className="flex items-start justify-between gap-2">
+                                <div className="min-w-0">
+                                  <Link
+                                    href={`/app/reservations?reservationId=${item.id}`}
+                                    className="block truncate text-sm font-semibold text-[var(--ros-ink)] hover:text-[var(--ros-brand-primary)] hover:underline"
+                                  >
+                                    {item.localStartTime} · {item.customerName}
+                                  </Link>
+                                  <p className="mt-0.5 font-mono text-[11px] text-[var(--ros-text-muted)]">
+                                    {item.publicReference}
+                                  </p>
                                 </div>
-                              </td>
-                              <td className="py-3 pr-3 text-[var(--ros-ink)]">{item.partySize}</td>
-                              <td className="py-3 pr-3 whitespace-nowrap">
                                 <StatusBadge variant={reservationStateVariant(item.state)}>
                                   {reservationStateLabel(item.state)}
                                 </StatusBadge>
-                              </td>
-                              <td className="py-3 text-right text-xs text-[var(--ros-text-muted)]">
-                                {item.tableLabels.length > 0
-                                  ? item.tableLabels.join(" + ")
-                                  : "À attribuer"}
-                              </td>
-                            </tr>
+                              </div>
+                              <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[var(--ros-text-muted)]">
+                                <span>{item.partySize} couvert(s)</span>
+                                <span className="font-medium text-[var(--ros-ink)]">
+                                  {item.tableLabels.length > 0
+                                    ? item.tableLabels.join(" + ")
+                                    : "À attribuer"}
+                                </span>
+                              </div>
+                            </li>
                           ))}
-                        </tbody>
-                      </DataTable>
+                        </ul>
+
+                        {/* Vue tableau desktop/tablette (>= 640px) */}
+                        <div className="hidden sm:block">
+                          <DataTable ariaLabel="Prochaines arrivées du service" minWidthClass="min-w-[520px]">
+                            <thead>
+                              <tr className="border-b border-[var(--ros-border)] text-xs font-medium text-[var(--ros-text-muted)]">
+                                <th scope="col" className="py-2.5 pr-3">
+                                  Heure
+                                </th>
+                                <th scope="col" className="py-2.5 pr-3">
+                                  Client
+                                </th>
+                                <th scope="col" className="py-2.5 pr-3">
+                                  Couverts
+                                </th>
+                                <th scope="col" className="py-2.5 pr-3">
+                                  Statut
+                                </th>
+                                <th scope="col" className="py-2.5 text-right">
+                                  Table
+                                </th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {data.upcomingArrivals.map((item) => (
+                                <tr
+                                  key={item.id}
+                                  className="border-b border-[var(--ros-border)] last:border-b-0"
+                                >
+                                  <td className="py-3 pr-3 font-medium whitespace-nowrap text-[var(--ros-ink)]">
+                                    {item.localStartTime}
+                                  </td>
+                                  <td className="py-3 pr-3">
+                                    <Link
+                                      href={`/app/reservations?reservationId=${item.id}`}
+                                      className="font-medium text-[var(--ros-ink)] hover:text-[var(--ros-brand-primary)] hover:underline"
+                                    >
+                                      {item.customerName}
+                                    </Link>
+                                    <div className="font-mono text-[11px] text-[var(--ros-text-muted)]">
+                                      {item.publicReference}
+                                    </div>
+                                  </td>
+                                  <td className="py-3 pr-3 text-[var(--ros-ink)]">{item.partySize}</td>
+                                  <td className="py-3 pr-3 whitespace-nowrap">
+                                    <StatusBadge variant={reservationStateVariant(item.state)}>
+                                      {reservationStateLabel(item.state)}
+                                    </StatusBadge>
+                                  </td>
+                                  <td className="py-3 text-right text-xs text-[var(--ros-text-muted)]">
+                                    {item.tableLabels.length > 0
+                                      ? item.tableLabels.join(" + ")
+                                      : "À attribuer"}
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </DataTable>
+                        </div>
+                      </>
                     )}
                   </Card>
                 </div>
@@ -418,8 +464,8 @@ export default function VueEnsemblePage() {
                         </p>
                         <p className="mt-0.5 text-[var(--ros-text-muted)]">
                           {data.kpis.pendingCount > 0
-                            ? `${data.kpis.pendingCount} demande(s) pending à confirmer ou refuser avant expiration.`
-                            : "Aucune demande pending sur cette période."}
+                            ? `${data.kpis.pendingCount} demande(s) en attente à confirmer ou refuser avant expiration.`
+                            : "Aucune demande en attente sur cette période."}
                         </p>
                       </li>
                       <li className="py-2.5">

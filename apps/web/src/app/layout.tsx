@@ -4,9 +4,12 @@ import type { ReactNode } from "react";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Restaurant OS — Socle Technique Lot 0",
+  title: {
+    default: "Restaurant OS — Réservations & gestion de salle",
+    template: "%s — Restaurant OS",
+  },
   description:
-    "Socle technique Lot 0 (Design System ClickUp V0.4, PWA responsive, sécurité multi-tenant).",
+    "Plateforme de gestion de réservations en ligne, plan de salle, horaires et relation client pour restaurants.",
   manifest: "/manifest.webmanifest",
 };
 

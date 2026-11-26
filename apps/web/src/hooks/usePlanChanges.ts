@@ -154,7 +154,7 @@ export function usePlanChanges(
       try {
         const res = await acknowledgeTenantFinancialResolution(restaurantId, resolutionId);
         setFeedback(
-          `Accord propriétaire enregistré sur le dossier ${res.resolution.caseReference} (DEC-059).`,
+          `Accord propriétaire enregistré sur le dossier ${res.resolution.caseReference}.`,
         );
         await refresh();
         onMutated?.();

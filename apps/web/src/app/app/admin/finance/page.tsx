@@ -13,7 +13,8 @@ import { AlertBanner, Card } from "@ros/ui";
  */
 export default function AdminFinancePage() {
   const { me, loading: meLoading, error: meError } = useMeSession();
-  const finance = useAdminFinance(Boolean(me));
+  const isSaasAdmin = Boolean(me?.isSaasAdmin);
+  const finance = useAdminFinance(isSaasAdmin);
 
   if (meLoading || !me) {
     return (
@@ -28,7 +29,7 @@ export default function AdminFinancePage() {
   return (
     <AppShellL02 me={me}>
       {meError ? <AlertBanner variant="danger">{meError}</AlertBanner> : null}
-      {finance.forbidden ? (
+      {!isSaasAdmin || finance.forbidden ? (
         <AlertBanner variant="danger" title="Accès strictement réservé">
           {finance.error ??
             "Cet espace est réservé aux administrateurs actifs de la Super Administration Financière SaaS."}

@@ -1,5 +1,12 @@
 import { ActionLink, Card, getActionButtonClassName, NeutralBadge, StatusBadge } from "@ros/ui";
+import type { Metadata } from "next";
 import Link from "next/link";
+
+export const metadata: Metadata = {
+  title: {
+    absolute: "Restaurant OS — Réservations & gestion de salle",
+  },
+};
 
 /**
  * Site commercial Restaurant OS (Lot 5 — Maquette 09_site_commercial.html, Design System ClickUp V0.4).
@@ -40,9 +47,6 @@ export default function CommercialHomePage() {
             <a href="#fonctionnement" className="hover:text-[var(--ros-ink)]">
               Comment ça marche
             </a>
-            <Link href="/connexion" className="hover:text-[var(--ros-ink)]">
-              Connexion
-            </Link>
           </nav>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -353,14 +357,23 @@ export default function CommercialHomePage() {
       <footer className="border-t border-[var(--ros-border)] bg-[var(--ros-surface)]">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-5 text-xs text-[var(--ros-text-muted)] sm:px-6">
           <span>Restaurant OS — Plateforme de réservation et gestion de salle</span>
-          <div className="flex flex-wrap items-center gap-4">
-            <Link href="/connexion" className="hover:text-[var(--ros-ink)]">
+          <div className="flex flex-wrap items-center gap-3">
+            <Link
+              href="/connexion"
+              className="inline-flex min-h-[40px] items-center px-1.5 hover:text-[var(--ros-ink)]"
+            >
               Connexion
             </Link>
-            <Link href="/inscription" className="hover:text-[var(--ros-ink)]">
+            <Link
+              href="/inscription"
+              className="inline-flex min-h-[40px] items-center px-1.5 hover:text-[var(--ros-ink)]"
+            >
               Créer un compte
             </Link>
-            <Link href="/app" className="hover:text-[var(--ros-ink)]">
+            <Link
+              href="/app"
+              className="inline-flex min-h-[40px] items-center px-1.5 hover:text-[var(--ros-ink)]"
+            >
               Espace restaurant
             </Link>
           </div>

@@ -70,32 +70,51 @@ function AnalyticsChart({ analytics }: { analytics: ReportAnalyticsSnapshotDto }
       </div>
 
       <div>
-        <h3 className="text-sm font-semibold text-[var(--ros-ink)]">
-          Répartition ({analytics.periodLabel})
-        </h3>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-sm font-semibold text-[var(--ros-ink)]">
+            Répartition ({analytics.periodLabel})
+          </h3>
+          {analytics.buckets.length > 0 ? (
+            <span className="text-[11px] text-[var(--ros-text-muted)]">
+              Pic : {maxVal} réservation(s)
+            </span>
+          ) : null}
+        </div>
         {analytics.buckets.length === 0 ? (
           <p className="mt-2 text-xs text-[var(--ros-text-muted)]">
             Aucune donnée sur la période sélectionnée.
           </p>
         ) : (
-          <div className="mt-3 overflow-x-auto">
-            <div className="flex h-40 min-w-[280px] items-end gap-2 rounded-[var(--ros-radius-control)] border border-[var(--ros-border)] bg-[var(--ros-bg)] px-3 pt-4 pb-2">
+          <div className="mt-3 overflow-x-auto pb-1">
+            <div className="flex min-w-[280px] items-end gap-2 rounded-[var(--ros-radius-control)] border border-[var(--ros-border)] bg-[var(--ros-bg)] px-3 pt-4 pb-2">
               {analytics.buckets.slice(-14).map((bucket) => {
-                const heightPct = Math.max(8, Math.round((bucket.reservations / maxVal) * 100));
+                const hasValue = bucket.reservations > 0;
+                const heightPct = hasValue
+                  ? Math.max(12, Math.round((bucket.reservations / maxVal) * 100))
+                  : 0;
                 return (
                   <div
                     key={bucket.label}
-                    className="flex flex-1 flex-col items-center gap-1"
+                    data-report-bucket={bucket.label}
+                    className="flex min-w-[36px] flex-1 flex-col items-center gap-1"
                     title={`${bucket.label} : ${bucket.reservations} rés. / ${bucket.covers} couverts`}
                   >
-                    <span className="text-[10px] font-medium text-[var(--ros-text-muted)]">
+                    <span className="h-4 text-[10px] font-semibold tabular-nums text-[var(--ros-ink)]">
                       {bucket.reservations}
                     </span>
-                    <div
-                      className="w-full max-w-[36px] rounded-t-md bg-[var(--ros-brand-primary)] transition-all duration-150"
-                      style={{ height: `${heightPct}%` }}
-                    />
-                    <span className="max-w-full truncate text-[10px] text-[var(--ros-text-muted)]">
+                    <div className="flex h-28 w-full items-end justify-center border-b border-[var(--ros-border)] pb-0.5">
+                      <div
+                        role="img"
+                        aria-label={`${bucket.label} : ${bucket.reservations} réservation(s), ${bucket.covers} couvert(s)`}
+                        className={`w-full max-w-[36px] rounded-t-md transition-all duration-150 ${
+                          hasValue
+                            ? "bg-[var(--ros-brand-primary)]"
+                            : "bg-[var(--ros-border)]"
+                        }`}
+                        style={{ height: hasValue ? `${heightPct}%` : "2px" }}
+                      />
+                    </div>
+                    <span className="max-w-full truncate text-[10px] tabular-nums text-[var(--ros-text-muted)]">
                       {bucket.label.slice(-5)}
                     </span>
                   </div>
@@ -252,7 +271,7 @@ export function PremiumReportsView({
           {showCreate && data.permissions.canCreate ? (
             <Card>
               <h2 className="text-base font-semibold text-[var(--ros-ink)]">
-                Nouveau rapport sauvegardé (privé par défaut — DEC-040)
+                Nouveau rapport sauvegardé (privé par défaut)
               </h2>
               <form
                 onSubmit={(e) => void handleCreateSubmit(e)}
@@ -421,10 +440,10 @@ export function PremiumReportsView({
                       <div className="flex flex-wrap items-center gap-2">
                         <NeutralBadge>
                           {activeReport.historicalReadonly
-                            ? "Archive lecture seule (DEC-047)"
+                            ? "Archive lecture seule"
                             : activeReport.scope === "shared_with_me"
-                              ? "Partagé · Lecture seule (DEC-045)"
-                              : "Rapport privé (DEC-040)"}
+                              ? "Partagé · Lecture seule"
+                              : "Rapport privé"}
                         </NeutralBadge>
                         {activeReport.originalReportId ? (
                           <StatusBadge variant="success">Copie modifiable</StatusBadge>

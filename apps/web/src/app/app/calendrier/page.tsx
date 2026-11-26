@@ -69,7 +69,7 @@ export default function CalendrierPage() {
 
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [guestName, setGuestName] = useState("");
-  const [guestPhone, setGuestPhone] = useState("+2250701020304");
+  const [guestPhone, setGuestPhone] = useState("");
   const [guestEmail, setGuestEmail] = useState("");
   const [partySize, setPartySize] = useState("2");
   const [createTime, setCreateTime] = useState("19:30");
@@ -175,6 +175,7 @@ export default function CalendrierPage() {
               label="Téléphone E.164"
               value={guestPhone}
               onChange={(e) => setGuestPhone(e.target.value)}
+              placeholder="+2250701020304"
             />
             <FieldInput
               id="cal-guest-email"
@@ -280,7 +281,7 @@ export default function CalendrierPage() {
           >
             <option value="all">Tous statuts</option>
             <option value="active">Actives (en attente → placées)</option>
-            <option value="pending">En attente (pending)</option>
+            <option value="pending">En attente</option>
             <option value="confirmed">Confirmées</option>
             <option value="checked_in">Arrivées</option>
             <option value="seated">Placées</option>

@@ -272,7 +272,7 @@ export default function TransfertProprietePage() {
             ) : data?.isPrimaryOwner ? (
               <form onSubmit={handleInitiate} className="flex flex-col gap-4">
                 {!me.user.twoFactorEnabled ? (
-                  <AlertBanner variant="danger" title="TOTP obligatoire (DEC-043, DEC-066)">
+                  <AlertBanner variant="danger" title="TOTP obligatoire">
                     Vous devez d&apos;abord activer la double authentification TOTP dans
                     « Contexte &amp; Sécurité » avant de transférer la propriété.
                   </AlertBanner>
@@ -366,7 +366,7 @@ export default function TransfertProprietePage() {
             <AlertBanner variant="pending">
               Le transfert ne devient effectif qu&apos;après l&apos;acceptation authentifiée du
               bénéficiaire. En cas d&apos;indisponibilité du propriétaire, seule une procédure
-              exceptionnelle validée par deux administrateurs SaaS distincts est admissible (DEC-067).
+              exceptionnelle validée par deux administrateurs SaaS distincts est admissible.
             </AlertBanner>
           </div>
         </Card>

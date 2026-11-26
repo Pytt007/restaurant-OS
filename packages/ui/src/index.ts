@@ -4,10 +4,14 @@ export {
   type BusinessStatusVariant,
 } from "./tokens";
 export {
+  AppShell,
+  type AppShellNavItem,
+  type AppShellProps,
+} from "./app-shell";
+export {
   ActionButton,
   ActionLink,
   AlertBanner,
-  AppShell,
   Card,
   DataTable,
   EmptyState,
@@ -23,8 +27,6 @@ export {
   type ActionButtonProps,
   type ActionLinkProps,
   type AlertBannerProps,
-  type AppShellNavItem,
-  type AppShellProps,
   type CardProps,
   type DataTableProps,
   type EmptyStateProps,

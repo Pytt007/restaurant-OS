@@ -14,7 +14,10 @@ import Link from "next/link";
 export default function DataExportPage() {
   const { me, loading: meLoading, error: meError } = useMeSession();
   const restaurantId = me?.activeRestaurantId ?? null;
-  const exp = useDataExport(restaurantId);
+  const activeRestaurant =
+    me?.restaurants.find((r) => r.id === restaurantId) ?? null;
+  const isPrimaryOwner = Boolean(activeRestaurant?.isPrimaryOwner);
+  const exp = useDataExport(isPrimaryOwner ? restaurantId : null);
 
   if (meLoading || !me) {
     return (
@@ -42,10 +45,10 @@ export default function DataExportPage() {
             }
           />
         </Card>
-      ) : exp.forbidden ? (
+      ) : !isPrimaryOwner || exp.forbidden ? (
         <AlertBanner variant="danger" title="Accès strictement réservé au propriétaire principal">
           {exp.error ??
-            "L'export complet de portabilité est strictement réservé au propriétaire principal (DEC-081)."}
+            "L'export complet de portabilité est strictement réservé au propriétaire principal."}
         </AlertBanner>
       ) : (
         <ExportPortabilityPanel

@@ -13,7 +13,15 @@ import { AlertBanner } from "@ros/ui";
 export default function AuditPage() {
   const { me, loading: meLoading, error: meError } = useMeSession();
   const activeRestaurantId = me?.activeRestaurantId ?? null;
-  const audit = usePremiumAudit(activeRestaurantId, Boolean(me?.isSaasAdmin));
+  const activeRestaurant =
+    me?.restaurants.find((r) => r.id === activeRestaurantId) ?? null;
+  const canQueryTenantAudit = Boolean(
+    activeRestaurantId && activeRestaurant?.currentPlanCode === "premium",
+  );
+  const audit = usePremiumAudit(
+    canQueryTenantAudit ? activeRestaurantId : null,
+    Boolean(me?.isSaasAdmin),
+  );
 
   if (meLoading || !me) {
     return (
@@ -24,6 +32,9 @@ export default function AuditPage() {
       </main>
     );
   }
+
+  const isTenantAuditForbidden =
+    audit.forbidden || Boolean(activeRestaurantId && !canQueryTenantAudit);
 
   return (
     <AppShellL02 me={me}>
@@ -41,7 +52,7 @@ export default function AuditPage() {
           dateTo={audit.dateTo}
           loading={audit.loading}
           loadingMore={audit.loadingMore}
-          forbidden={audit.forbidden}
+          forbidden={isTenantAuditForbidden}
           error={audit.error}
           isSaasAdmin={me.isSaasAdmin}
           adminOrgs={audit.adminOrgs}

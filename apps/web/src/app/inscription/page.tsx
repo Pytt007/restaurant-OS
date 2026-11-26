@@ -1,5 +1,6 @@
 "use client";
 
+import { formatAuthErrorFr, type AuthErrorPayload } from "@/lib/auth-errors";
 import { ActionButton, AlertBanner, Card, FieldInput, NeutralBadge } from "@ros/ui";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -29,9 +30,9 @@ export default function InscriptionPage() {
         }),
       });
 
-      const payload = (await response.json().catch(() => ({}))) as { message?: string };
+      const payload = (await response.json().catch(() => ({}))) as AuthErrorPayload;
       if (!response.ok) {
-        setError(payload.message ?? "Impossible de créer le compte. Vérifiez les champs saisis.");
+        setError(formatAuthErrorFr(response.status, payload, "signup"));
         return;
       }
 
@@ -59,7 +60,7 @@ export default function InscriptionPage() {
         <h1 className="text-xl font-semibold text-[var(--ros-ink)]">Créer votre compte</h1>
         <p className="mt-1 text-sm text-[var(--ros-text-muted)]">
           Aucune carte bancaire requise. L&apos;essai Pro de 14 jours ne démarre qu&apos;après la
-          configuration et l&apos;activation de votre établissement (DEC-013).
+          configuration et l&apos;activation de votre établissement.
         </p>
 
         <form onSubmit={handleSubmit} className="mt-5 flex flex-col gap-4" noValidate>

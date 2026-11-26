@@ -93,29 +93,28 @@ export default function EquipePage() {
     const rid = meJson.data.activeRestaurantId;
     if (!rid) return;
 
-    const [membersRes, rolesRes] = await Promise.all([
-      fetch(`/api/v1/restaurants/${rid}/members`, { cache: "no-store" }),
-      fetch(`/api/v1/restaurants/${rid}/roles`, { cache: "no-store" }),
-    ]);
+    const membersRes = await fetch(`/api/v1/restaurants/${rid}/members`, { cache: "no-store" });
 
     if (membersRes.ok) {
       const mJson = (await membersRes.json()) as { data: MembersPayload };
       setData(mJson.data);
+      if (mJson.data.actorPermissions.includes("member:invite")) {
+        const rolesRes = await fetch(`/api/v1/restaurants/${rid}/roles`, { cache: "no-store" });
+        if (rolesRes.ok) {
+          const rJson = (await rolesRes.json()) as { data: { roles: RoleItem[] } };
+          const assignable = rJson.data.roles.filter((r) => r.code !== "owner");
+          setRoles(assignable);
+          if (assignable.length > 0 && !selectedRoleId) {
+            setSelectedRoleId(assignable[0]!.id);
+          }
+        }
+      }
     } else {
       const errJson = (await membersRes.json().catch(() => ({}))) as { error?: { message: string } };
       setFeedback({
         type: "danger",
         message: errJson.error?.message ?? "Accès refusé à la liste d'équipe.",
       });
-    }
-
-    if (rolesRes.ok) {
-      const rJson = (await rolesRes.json()) as { data: { roles: RoleItem[] } };
-      const assignable = rJson.data.roles.filter((r) => r.code !== "owner");
-      setRoles(assignable);
-      if (assignable.length > 0 && !selectedRoleId) {
-        setSelectedRoleId(assignable[0]!.id);
-      }
     }
   }
 

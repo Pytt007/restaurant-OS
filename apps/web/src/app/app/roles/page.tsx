@@ -191,7 +191,7 @@ export default function RolesPage() {
       {data && !data.customRolesAllowed ? (
         <AlertBanner variant="pending" title="Rôles personnalisés réservés à la formule Premium">
           Votre formule actuelle ({data.planCode.toUpperCase()}) utilise les rôles standards. Les
-          rôles personnalisés granulaires sont disponibles en formule Premium (DEC-031).
+          rôles personnalisés granulaires sont disponibles en formule Premium.
         </AlertBanner>
       ) : null}
 
@@ -318,7 +318,7 @@ export default function RolesPage() {
                 <div className="mt-5 rounded-[var(--ros-radius-control)] border border-[var(--ros-pending-border)] bg-[var(--ros-pending-bg)] p-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <p className="text-sm font-semibold text-[var(--ros-pending)]">
-                      Droits protégés non délégables (DEC-039 &amp; DEC-081)
+                      Droits protégés non délégables
                     </p>
                     <StatusBadge variant="pending">Verrouillés propriétaire</StatusBadge>
                   </div>

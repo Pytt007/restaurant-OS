@@ -1,5 +1,6 @@
 "use client";
 
+import { formatAuthErrorFr, type AuthErrorPayload } from "@/lib/auth-errors";
 import { ActionButton, AlertBanner, Card, FieldInput, NeutralBadge } from "@ros/ui";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -30,13 +31,12 @@ export default function ConnexionPage() {
         }),
       });
 
-      const payload = (await response.json().catch(() => ({}))) as {
+      const payload = (await response.json().catch(() => ({}))) as AuthErrorPayload & {
         twoFactorRedirect?: boolean;
-        message?: string;
       };
 
       if (!response.ok) {
-        setError(payload.message ?? "Identifiants invalides.");
+        setError(formatAuthErrorFr(response.status, payload, "login"));
         return;
       }
 
@@ -71,13 +71,10 @@ export default function ConnexionPage() {
         body: JSON.stringify({ code }),
       });
 
-      const payload = (await response.json().catch(() => ({}))) as { message?: string };
+      const payload = (await response.json().catch(() => ({}))) as AuthErrorPayload;
       if (!response.ok) {
         setError(
-          payload.message ??
-            (step === "totp"
-              ? "Code TOTP invalide ou expiré."
-              : "Code de secours invalide ou déjà utilisé."),
+          formatAuthErrorFr(response.status, payload, step === "totp" ? "totp" : "backup"),
         );
         return;
       }

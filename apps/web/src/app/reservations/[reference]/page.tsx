@@ -175,6 +175,7 @@ export default function PrivateReservationManagePage() {
         tokenRef.current = rawToken;
         setDetail(json.data);
         setStatus("ready");
+        document.title = `Réservation ${json.data.reservationReference} — ${json.data.restaurantName} | Restaurant OS`;
       } catch {
         setStatus("error");
         setErrorMessage("Erreur réseau. Veuillez réessayer.");

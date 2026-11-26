@@ -14,7 +14,10 @@ import Link from "next/link";
 export default function DataImportPage() {
   const { me, loading: meLoading, error: meError } = useMeSession();
   const restaurantId = me?.activeRestaurantId ?? null;
-  const imp = useDataImport(restaurantId);
+  const activeRestaurant =
+    me?.restaurants.find((r) => r.id === restaurantId) ?? null;
+  const isPrimaryOwner = Boolean(activeRestaurant?.isPrimaryOwner);
+  const imp = useDataImport(isPrimaryOwner ? restaurantId : null);
 
   if (meLoading || !me) {
     return (
@@ -42,10 +45,10 @@ export default function DataImportPage() {
             }
           />
         </Card>
-      ) : imp.forbidden ? (
+      ) : !isPrimaryOwner || imp.forbidden ? (
         <AlertBanner variant="danger" title="Accès strictement réservé au propriétaire principal">
           {imp.error ??
-            "L'import de données de portabilité est strictement réservé au propriétaire principal (DEC-081)."}
+            "L'import de données de portabilité est strictement réservé au propriétaire principal."}
         </AlertBanner>
       ) : (
         <ImportWizard

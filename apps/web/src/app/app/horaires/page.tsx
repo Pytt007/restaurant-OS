@@ -317,11 +317,10 @@ export default function HorairesPage() {
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div className="flex-1">
             <h2 className="text-base font-semibold text-[var(--ros-ink)]">
-              Fuseau horaire &amp; règles V4.2
+              Fuseau horaire &amp; règles de réservation
             </h2>
             <p className="mt-1 text-xs text-[var(--ros-text-muted)]">
-              Règles métier figées (DEC-062, DEC-064) : pas de 15 min, préavis 30 min, horizon 90
-              jours, intervalles semi-ouverts [début, fin).
+              Règles de réservation : pas de 15 min, préavis minimal de 30 min, horizon de 90 jours.
             </p>
             <div className="mt-3 flex flex-wrap gap-2">
               <NeutralBadge>Pas : 15 min</NeutralBadge>
@@ -605,14 +604,14 @@ export default function HorairesPage() {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="text-base font-semibold text-[var(--ros-ink)]">
-              Vérification des disponibilités (lecture seule L03)
+              Vérification des disponibilités (simulation)
             </h2>
             <p className="mt-1 text-xs text-[var(--ros-text-muted)]">
               Simule le moteur serveur à partir des horaires enregistrés, tables, combinaisons et
               blocs d&apos;occupation.
             </p>
           </div>
-          <NeutralBadge>Moteur L03</NeutralBadge>
+          <NeutralBadge>Simulation temps réel</NeutralBadge>
         </div>
 
         <form
@@ -646,7 +645,7 @@ export default function HorairesPage() {
           <div className="mt-4">
             <AlertBanner variant="pending">
               {simReason === "HORIZON_EXCEEDED"
-                ? "Date au-delà de l'horizon de réservation de 90 jours (DEC-062)."
+                ? "Date au-delà de l'horizon de réservation de 90 jours."
                 : "Aucun créneau réservable en raison du préavis minimal de 30 minutes."}
             </AlertBanner>
           </div>

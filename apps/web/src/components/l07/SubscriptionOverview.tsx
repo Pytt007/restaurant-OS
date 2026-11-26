@@ -81,6 +81,79 @@ function subscriptionStateVariant(state: SubscriptionState | null): BusinessStat
   }
 }
 
+function paymentStatusLabel(status: string | null | undefined): string {
+  switch (status) {
+    case "paid":
+      return "Payé";
+    case "trial":
+      return "Essai gratuit";
+    case "pending":
+      return "En attente";
+    case "grace":
+      return "Période de grâce";
+    case "unpaid":
+      return "Impayé";
+    case "past_due":
+      return "Échéance dépassée";
+    case "none":
+    case null:
+    case undefined:
+      return "Aucun";
+    default:
+      return status;
+  }
+}
+
+function subscriptionEventLabel(eventType: string): string {
+  switch (eventType) {
+    case "restaurant_activated":
+    case "subscription_activated":
+      return "Activation de l'établissement";
+    case "trial_started":
+      return "Début d'essai Pro";
+    case "trial_expired":
+    case "trial_ended":
+      return "Fin de l'essai Pro";
+    case "grace_started":
+      return "Entrée en grâce 72h";
+    case "grace_expired":
+    case "subscription_restricted":
+      return "Passage en mode restreint";
+    case "cycle_paid":
+    case "payment_verified":
+    case "renewal_paid":
+      return "Cycle renouvelé (paiement vérifié)";
+    case "plan_upgraded":
+      return "Montée en gamme appliquée";
+    case "downgrade_scheduled":
+      return "Descente programmée";
+    case "downgrade_canceled":
+      return "Descente annulée";
+    case "downgrade_applied":
+      return "Descente appliquée";
+    default:
+      return eventType.replace(/_/g, " ");
+  }
+}
+
+function actorKindLabel(actorKind: string): string {
+  switch (actorKind) {
+    case "user":
+    case "owner":
+      return "Propriétaire";
+    case "system":
+      return "Système";
+    case "webhook":
+    case "provider":
+      return "Paiement vérifié";
+    case "admin":
+    case "saas_admin":
+      return "Administration SaaS";
+    default:
+      return actorKind;
+  }
+}
+
 function cyclePaidStateLabel(state: CyclePaidState): string {
   switch (state) {
     case "trial":
@@ -299,12 +372,12 @@ export function SubscriptionOverview({
           value={subscriptionStateLabel(sub?.state ?? null)}
           detail={
             sub
-              ? `Ancre mensuelle : jour ${sub.billingAnchorDay} · Statut paiement : ${sub.paymentStatus}`
+              ? `Ancre mensuelle : jour ${sub.billingAnchorDay} · Paiement : ${paymentStatusLabel(sub.paymentStatus)}`
               : "Aucun cycle démarré tant que brouillon"
           }
           badge={
             <StatusBadge variant={subscriptionStateVariant(sub?.state ?? null)}>
-              {sub?.state ?? "draft"}
+              {subscriptionStateLabel(sub?.state ?? null)}
             </StatusBadge>
           }
         />
@@ -336,7 +409,7 @@ export function SubscriptionOverview({
               Consommation &amp; garde-fous serveur
             </h2>
             <p className="mt-0.5 text-xs text-[var(--ros-text-muted)]">
-              Toutes les limites ci-dessous sont vérifiées de façon atomique côté PostgreSQL.
+              Toutes les limites ci-dessous sont vérifiées automatiquement côté serveur.
             </p>
           </div>
 
@@ -463,7 +536,7 @@ export function SubscriptionOverview({
               paiement en ligne n&apos;est requis à cette étape.
             </p>
           </div>
-          <NeutralBadge>Catalogue PostgreSQL</NeutralBadge>
+          <NeutralBadge>Catalogue officiel</NeutralBadge>
         </div>
 
         <DataTable ariaLabel="Comparatif des formules Starter, Pro et Premium" minWidthClass="min-w-[640px]">
@@ -617,14 +690,17 @@ export function SubscriptionOverview({
                         <td className="py-2 pr-3 text-xs text-[var(--ros-text-muted)]">
                           {formatDateTimeFr(ev.occurredAt)}
                         </td>
-                        <td className="py-2 pr-3 font-mono text-xs text-[var(--ros-ink)]">
-                          {ev.eventType}
+                        <td className="py-2 pr-3 text-xs font-medium text-[var(--ros-ink)]">
+                          {subscriptionEventLabel(ev.eventType)}
                         </td>
                         <td className="py-2 pr-3 text-xs text-[var(--ros-ink)]">
-                          {ev.fromState ?? "initial"} → {ev.toState}
+                          {ev.fromState
+                            ? subscriptionStateLabel(ev.fromState as SubscriptionState)
+                            : "Initial"}{" "}
+                          → {subscriptionStateLabel(ev.toState as SubscriptionState)}
                         </td>
                         <td className="py-2 text-xs text-[var(--ros-text-muted)]">
-                          {ev.actorKind}
+                          {actorKindLabel(ev.actorKind)}
                         </td>
                       </tr>
                     ))}

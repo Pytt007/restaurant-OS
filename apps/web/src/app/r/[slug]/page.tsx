@@ -2,9 +2,22 @@ import { PublicBookingFlow } from "@/components/PublicBookingFlow";
 import { loadPublicRestaurantBySlug } from "@/lib/widget-cors";
 import { AVAILABILITY_POLICY_V42, isWidgetEnabledForPlan } from "@ros/domain";
 import { Card, getActionButtonClassName, NeutralBadge } from "@ros/ui";
+import type { Metadata } from "next";
 import Link from "next/link";
 
 export const dynamic = "force-dynamic";
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ slug: string }>;
+}): Promise<Metadata> {
+  const { slug } = await params;
+  const ctx = await loadPublicRestaurantBySlug(slug);
+  return {
+    title: ctx ? `Réserver — ${ctx.name}` : "Établissement introuvable",
+  };
+}
 
 /**
  * Page publique de réservation client `/r/{slug}` (Lot 5 — Maquettes 02 & 16, ClickUp V0.4).

@@ -1,5 +1,6 @@
 "use client";
 
+import { reservationStateLabel } from "@/components/l06/reservation-format";
 import {
   ApiClientError,
   createStaffReservation,
@@ -137,7 +138,7 @@ export function useReservationsManager(
         }
         setFeedback({
           type: "success",
-          message: `Réservation ${created.reservation.publicReference} créée (${created.reservation.state}, tables : ${created.reservation.tableLabels.join(" + ")}).`,
+          message: `Réservation ${created.reservation.publicReference} créée (${reservationStateLabel(created.reservation.state)}, tables : ${created.reservation.tableLabels.join(" + ")}).`,
         });
         await refresh();
         return created.reservation;
@@ -208,7 +209,7 @@ export function useReservationsManager(
         });
         setFeedback({
           type: "success",
-          message: `Réservation ${updated.publicReference} réaffectée vers ${updated.tableLabels.join(" + ") || "nouvelle allocation"} (v${updated.version}).`,
+          message: `Réservation ${updated.publicReference} réaffectée vers ${updated.tableLabels.join(" + ") || "nouvelle allocation"}.`,
         });
         await refresh();
         if (selectedId === reservation.id) {
@@ -243,7 +244,7 @@ export function useReservationsManager(
         });
         setFeedback({
           type: "success",
-          message: `Réservation ${updated.publicReference} mise à jour (v${updated.version}).`,
+          message: `Réservation ${updated.publicReference} mise à jour.`,
         });
         await refresh();
         if (selectedId === reservation.id) {

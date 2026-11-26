@@ -56,6 +56,7 @@ export function AppShell({
   const drawerId = useId();
   const menuButtonRef = useRef<HTMLButtonElement | null>(null);
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
+  const drawerPanelRef = useRef<HTMLDivElement | null>(null);
   const wasOpenRef = useRef(false);
 
   const groupedSections = useMemo(() => groupNavItems(navItems), [navItems]);
@@ -69,23 +70,47 @@ export function AppShell({
     setDrawerOpen(false);
   }, [activeHref]);
 
-  // Gestion clavier (Escape), verrouillage du scroll et restitution du focus
+  // Gestion clavier (Escape + piège de focus Tab/Shift+Tab), verrouillage du scroll arrière-plan et restitution du focus
   useEffect(() => {
     if (drawerOpen) {
       wasOpenRef.current = true;
-      const previousOverflow = document.body.style.overflow;
+      const previousBodyOverflow = document.body.style.overflow;
+      const previousHtmlOverflow = document.documentElement.style.overflow;
       document.body.style.overflow = "hidden";
+      document.documentElement.style.overflow = "hidden";
       closeButtonRef.current?.focus();
 
       const onKeyDown = (event: KeyboardEvent) => {
         if (event.key === "Escape") {
           event.preventDefault();
           setDrawerOpen(false);
+          return;
+        }
+        if (event.key === "Tab" && drawerPanelRef.current) {
+          const focusables = Array.from(
+            drawerPanelRef.current.querySelectorAll<HTMLElement>(
+              'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+            ),
+          ).filter((el) => el.offsetParent !== null);
+          if (focusables.length === 0) return;
+          const first = focusables[0]!;
+          const last = focusables[focusables.length - 1]!;
+          const active = document.activeElement as HTMLElement | null;
+          if (event.shiftKey) {
+            if (!active || active === first || !drawerPanelRef.current.contains(active)) {
+              event.preventDefault();
+              last.focus();
+            }
+          } else if (!active || active === last || !drawerPanelRef.current.contains(active)) {
+            event.preventDefault();
+            first.focus();
+          }
         }
       };
       window.addEventListener("keydown", onKeyDown);
       return () => {
-        document.body.style.overflow = previousOverflow;
+        document.body.style.overflow = previousBodyOverflow;
+        document.documentElement.style.overflow = previousHtmlOverflow;
         window.removeEventListener("keydown", onKeyDown);
       };
     }
@@ -188,6 +213,7 @@ export function AppShell({
             onClick={() => setDrawerOpen(false)}
           />
           <div
+            ref={drawerPanelRef}
             id={drawerId}
             role="dialog"
             aria-modal="true"
@@ -216,7 +242,10 @@ export function AppShell({
               </button>
             </div>
 
-            <div className="flex-1 overflow-y-auto px-3 py-4">
+            <div
+              data-drawer-scroll="true"
+              className="flex-1 overflow-y-auto overscroll-contain px-3 py-4"
+            >
               {renderGroupedNav("Navigation mobile", () => setDrawerOpen(false))}
             </div>
 

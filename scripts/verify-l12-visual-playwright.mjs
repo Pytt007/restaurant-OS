@@ -232,8 +232,8 @@ async function main() {
       if (metrics.overflow > 1) {
         throw new Error(`Overflow horizontal détecté sur ${label} (${vp.name}) : ${metrics.overflow}px`);
       }
-      if (metrics.primaryToken !== "#6647f0") {
-        throw new Error(`Token V0.4 --ros-brand-primary inattendu : ${metrics.primaryToken}`);
+      if (metrics.primaryToken !== "#b45309") {
+        throw new Error(`Token --ros-brand-primary inattendu : ${metrics.primaryToken}`);
       }
       if (FORBIDDEN_PRICE_REGEX.test(metrics.bodyText)) {
         throw new Error(`Tarif FCFA hypothétique interdit détecté (DEC-076) sur ${label}`);
@@ -280,7 +280,7 @@ async function main() {
           screenshotsDir: screenshotDir,
           viewports: VIEWPORTS.map((v) => v.name),
           screensVerified: screens.map((s) => s.path),
-          tokenBrandPrimary: "#6647f0",
+          tokenBrandPrimary: "#b45309",
           zeroForbiddenFcfaPrices: true,
           zeroOverflow: true,
         },

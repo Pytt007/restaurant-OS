@@ -40,6 +40,7 @@ export default function ReservationsPage() {
     state?: string | undefined;
     date?: string | undefined;
     reservationId?: string | undefined;
+    search?: string | undefined;
   }>(() => {
     if (typeof window === "undefined") return {};
     const sp = new URLSearchParams(window.location.search);
@@ -47,6 +48,7 @@ export default function ReservationsPage() {
       state: sp.get("state") || undefined,
       date: sp.get("date") || undefined,
       reservationId: sp.get("reservationId") || undefined,
+      search: sp.get("search") || undefined,
     };
   });
 
@@ -89,6 +91,18 @@ export default function ReservationsPage() {
     utcToLocalDateString(new Date(Date.now() + 2 * 24 * 60 * 60 * 1000), "Africa/Abidjan"),
   );
   const [timeInput, setTimeInput] = useState("19:00");
+
+  // Synchronise les filtres URL (?search=, ?state=, ?date=, ?reservationId=) au montage client
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const sp = new URLSearchParams(window.location.search);
+    const qSearch = sp.get("search");
+    const qState = sp.get("state");
+    const qDate = sp.get("date");
+    if (qSearch) setSearchQuery(qSearch);
+    if (qState) setStateFilter(qState);
+    if (qDate) setDateFilter(qDate);
+  }, [setSearchQuery, setStateFilter, setDateFilter]);
 
   // Pré-sélectionne automatiquement la première réservation si aucune sélection après chargement
   useEffect(() => {

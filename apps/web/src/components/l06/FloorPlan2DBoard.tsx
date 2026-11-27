@@ -239,7 +239,7 @@ export function FloorPlan2DBoard({
             <div>
               <h2 className="text-base font-semibold text-[var(--ros-ink)]">
                 {effectiveMode === "map"
-                  ? "Plan de salle 2D opérationnel"
+                  ? "Plan de salle 2D"
                   : "Occupation des tables (vue liste)"}
               </h2>
               <p className="mt-0.5 text-xs text-[var(--ros-text-muted)]">
@@ -295,8 +295,11 @@ export function FloorPlan2DBoard({
                         style={{
                           minWidth: `${group.layout.canvasMinWidthPx}px`,
                           height: `${group.layout.canvasHeightPx}px`,
+                          backgroundImage:
+                            "radial-gradient(#DEDED9 0.75px, transparent 0.75px)",
+                          backgroundSize: "17px 17px",
                         }}
-                        className="relative rounded-[var(--ros-radius-control)] border border-[var(--ros-border)] bg-[var(--ros-bg)]"
+                        className="relative rounded-[var(--ros-radius-card)] border border-[var(--ros-border)] bg-[#F9F9F7]"
                       >
                         {group.tables.map((t) => {
                           const placement = group.layout.placementsById[t.id] ?? {
@@ -328,12 +331,12 @@ export function FloorPlan2DBoard({
                                 left: `${placement.leftPercent}%`,
                                 top: `${placement.topPercent}%`,
                               }}
-                              className={`absolute flex min-h-[70px] w-[104px] flex-col items-center justify-center rounded-[var(--ros-radius-control)] border px-2 py-2 text-center shadow-[var(--ros-shadow-card)] transition-all duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ros-brand-primary)] sm:w-28 sm:px-2.5 ${
+                              className={`absolute flex min-h-[70px] w-[104px] flex-col items-center justify-center rounded-[var(--ros-radius-control)] border px-2 py-2 text-center shadow-[var(--ros-shadow-card)] transition-[transform,box-shadow,opacity,border-color] duration-[180ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-safe:active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ros-brand-primary)] sm:w-28 sm:px-2.5 ${
                                 pill.tileClass
                               } ${
                                 isSelected
-                                  ? "z-10 ring-2 ring-[var(--ros-brand-primary)] ring-offset-2"
-                                  : "hover:opacity-95"
+                                  ? "z-10 shadow-md ring-2 ring-[var(--ros-brand-accent)] ring-offset-2 motion-safe:-translate-y-0.5"
+                                  : "hover:shadow-md motion-safe:hover:-translate-y-0.5"
                               }`}
                             >
                               <strong className="text-sm font-semibold">{t.label}</strong>
@@ -491,7 +494,10 @@ export function FloorPlan2DBoard({
         <div className="flex min-w-0 flex-col gap-4">
           <Card className="flex flex-col gap-4">
             {activeSelectedTable && selectedStatus ? (
-              <>
+              <div
+                key={activeSelectedTable.id}
+                className="ros-anim-panel-swap flex flex-col gap-4"
+              >
                 <div className="flex items-center justify-between gap-2">
                   <div>
                     <h3 className="text-base font-semibold text-[var(--ros-ink)]">
@@ -710,7 +716,7 @@ export function FloorPlan2DBoard({
                     permission <code className="font-mono">reservation:read</code>.
                   </p>
                 ) : null}
-              </>
+              </div>
             ) : (
               <EmptyState
                 title="Aucune table sélectionnée"
@@ -719,9 +725,9 @@ export function FloorPlan2DBoard({
             )}
           </Card>
 
-          <AlertBanner variant="pending" title="Placement contrôlé côté serveur">
-            Toute attribution, placement ou réaffectation est vérifiée côté serveur (capacité,
-            absence de chevauchement et protection contre les conflits simultanés).
+          <AlertBanner variant="pending" title="Attribution sécurisée des tables">
+            Chaque placement vérifie automatiquement le nombre de places et empêche toute double
+            réservation sur la même table.
           </AlertBanner>
         </div>
       </div>

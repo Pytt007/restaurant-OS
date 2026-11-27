@@ -1,12 +1,14 @@
 "use client";
 
+import { NavIcon } from "@/components/AppNavIcons";
 import type { MeResponseData } from "@ros/contracts";
-import { ActionButton, AppShell, NeutralBadge, type AppShellNavItem } from "@ros/ui";
+import { ActionButton, AppShell, type AppShellNavItem } from "@ros/ui";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 
 interface AppNavDefinition extends AppShellNavItem {
+  readonly iconName: string;
   readonly requiresRestaurant?: boolean;
   readonly requiresProOrPremium?: boolean;
   readonly requiresPremiumOrAdmin?: boolean;
@@ -15,17 +17,18 @@ interface AppNavDefinition extends AppShellNavItem {
 }
 
 const NAV_DEFINITIONS: readonly AppNavDefinition[] = [
-  { href: "/app/vue-ensemble", label: "Vue d’ensemble", section: "Exploitation", requiresRestaurant: true },
-  { href: "/app/calendrier", label: "Calendrier", section: "Exploitation", requiresRestaurant: true },
-  { href: "/app/reservations", label: "Réservations", section: "Exploitation", requiresRestaurant: true },
-  { href: "/app/notifications", label: "Notifications & rappels", section: "Exploitation", requiresRestaurant: true },
-  { href: "/app/salle", label: "Salle & tables", section: "Salle & clients", requiresRestaurant: true },
-  { href: "/app/horaires", label: "Horaires & services", section: "Salle & clients", requiresRestaurant: true },
-  { href: "/app/clients", label: "Clients", section: "Salle & clients", requiresRestaurant: true },
+  { href: "/app/vue-ensemble", label: "Vue d’ensemble", section: "Exploitation", iconName: "grid", requiresRestaurant: true },
+  { href: "/app/calendrier", label: "Calendrier", section: "Exploitation", iconName: "calendar", requiresRestaurant: true },
+  { href: "/app/reservations", label: "Réservations", section: "Exploitation", iconName: "list", requiresRestaurant: true },
+  { href: "/app/notifications", label: "Notifications & rappels", section: "Exploitation", iconName: "bell", requiresRestaurant: true },
+  { href: "/app/salle", label: "Salle & tables", section: "Salle & clients", iconName: "table", requiresRestaurant: true },
+  { href: "/app/horaires", label: "Horaires & services", section: "Salle & clients", iconName: "clock", requiresRestaurant: true },
+  { href: "/app/clients", label: "Clients", section: "Salle & clients", iconName: "users", requiresRestaurant: true },
   {
     href: "/app/rapports",
     label: "Rapports",
     section: "Analyses & conformité",
+    iconName: "chart",
     requiresRestaurant: true,
     requiresProOrPremium: true,
   },
@@ -33,15 +36,17 @@ const NAV_DEFINITIONS: readonly AppNavDefinition[] = [
     href: "/app/audit",
     label: "Supervision & Audit",
     section: "Analyses & conformité",
+    iconName: "shield",
     requiresPremiumOrAdmin: true,
   },
-  { href: "/app/equipe", label: "Équipe & sièges", section: "Administration", requiresRestaurant: true },
-  { href: "/app/roles", label: "Rôles & permissions", section: "Administration", requiresRestaurant: true },
-  { href: "/app/abonnement", label: "Abonnement", section: "Administration", requiresRestaurant: true },
+  { href: "/app/equipe", label: "Équipe & sièges", section: "Administration", iconName: "team", requiresRestaurant: true },
+  { href: "/app/roles", label: "Rôles & permissions", section: "Administration", iconName: "key", requiresRestaurant: true },
+  { href: "/app/abonnement", label: "Abonnement", section: "Administration", iconName: "crown", requiresRestaurant: true },
   {
     href: "/app/import",
     label: "Importer données",
     section: "Administration",
+    iconName: "upload",
     requiresRestaurant: true,
     requiresPrimaryOwner: true,
   },
@@ -49,6 +54,7 @@ const NAV_DEFINITIONS: readonly AppNavDefinition[] = [
     href: "/app/export",
     label: "Exporter données",
     section: "Administration",
+    iconName: "download",
     requiresRestaurant: true,
     requiresPrimaryOwner: true,
   },
@@ -56,17 +62,65 @@ const NAV_DEFINITIONS: readonly AppNavDefinition[] = [
     href: "/app/transfert-propriete",
     label: "Transfert propriété",
     section: "Administration",
+    iconName: "transfer",
     requiresRestaurant: true,
   },
-  { href: "/app", label: "Contexte & Sécurité", section: "Compte" },
-  { href: "/app/onboarding", label: "Nouvel établissement", section: "Compte" },
+  { href: "/app", label: "Contexte & Sécurité", section: "Compte", iconName: "settings" },
+  { href: "/app/onboarding", label: "Nouvel établissement", section: "Compte", iconName: "plus" },
   {
     href: "/app/admin/finance",
     label: "Admin Finance SaaS",
     section: "Super Admin SaaS",
+    iconName: "finance",
     requiresSaasAdmin: true,
   },
 ] as const;
+
+const COMPACT_STORAGE_KEY = "ros_ui_compact";
+const PRIVACY_STORAGE_KEY = "ros_ui_hide_values";
+
+function formatRoleLabelFr(roleCode: string | undefined, isSaasAdmin: boolean): string {
+  switch (roleCode) {
+    case "owner":
+      return "Propriétaire";
+    case "manager":
+      return "Manager";
+    case "receptionist":
+      return "Réceptionniste";
+    case "custom":
+      return "Rôle personnalisé";
+    default:
+      return isSaasAdmin ? "Super Admin SaaS" : "Collaborateur";
+  }
+}
+
+function getInitials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "RO";
+  return parts
+    .slice(0, 2)
+    .map((p) => p[0]?.toUpperCase() ?? "")
+    .join("");
+}
+
+function formatTodayInTimezone(timeZone: string): string {
+  try {
+    return new Intl.DateTimeFormat("fr-FR", {
+      timeZone,
+      weekday: "short",
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+    }).format(new Date());
+  } catch {
+    return new Intl.DateTimeFormat("fr-FR", {
+      weekday: "short",
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+    }).format(new Date());
+  }
+}
 
 export interface AppShellL02Props {
   me: MeResponseData;
@@ -74,16 +128,29 @@ export interface AppShellL02Props {
 }
 
 /**
- * Adaptateur Next.js mince autour du composant générique `@ros/ui` `AppShell` (P1).
- * Conserve le rendu ClickUp V0.4 et applique le filtrage de visibilité par formule et rôle.
+ * Adaptateur Next.js mince autour du composant générique `@ros/ui` `AppShell`.
+ * Préserve 100 % des 18 routes et règles de filtrage RBAC/plan tout en apportant
+ * la topbar sombre (recherche `/`, date IANA réelle, popover notifications & profil réel).
  */
 export function AppShellL02({ me, children }: AppShellL02Props) {
   const pathname = usePathname();
   const router = useRouter();
   const [loggingOut, setLoggingOut] = useState(false);
+  const [globalSearch, setGlobalSearch] = useState("");
+  const [openPopover, setOpenPopover] = useState<"notifications" | "profile" | null>(null);
+  const [compactMode, setCompactMode] = useState(false);
+  const [hideSensitive, setHideSensitive] = useState(false);
+
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const popoverRootRef = useRef<HTMLDivElement | null>(null);
 
   const activeRestaurant =
     me.restaurants.find((r) => r.id === me.activeRestaurantId) ?? null;
+
+  const activeTimezone = activeRestaurant?.timezone ?? "Africa/Abidjan";
+  const todayFormatted = useMemo(() => formatTodayInTimezone(activeTimezone), [activeTimezone]);
+  const userInitials = useMemo(() => getInitials(me.user.name), [me.user.name]);
+  const roleLabel = formatRoleLabelFr(activeRestaurant?.roleCode, me.isSaasAdmin);
 
   // Titre de l'onglet navigateur cohérent par vue (FIX-07)
   useEffect(() => {
@@ -93,6 +160,85 @@ export function AppShellL02({ me, children }: AppShellL02Props) {
       ? `${sectionTitle} — ${activeRestaurant.name} | Restaurant OS`
       : `${sectionTitle} — Restaurant OS`;
   }, [pathname, activeRestaurant]);
+
+  // Synchronisation des préférences d'affichage locales (purement visuelles, localStorage)
+  useEffect(() => {
+    try {
+      const savedCompact = window.localStorage.getItem(COMPACT_STORAGE_KEY) === "1";
+      const savedHide = window.localStorage.getItem(PRIVACY_STORAGE_KEY) === "1";
+      setCompactMode(savedCompact);
+      setHideSensitive(savedHide);
+      document.body.classList.toggle("ros-compact", savedCompact);
+      document.body.classList.toggle("ros-hide-values", savedHide);
+    } catch {
+      // Ignore si stockage bloqué
+    }
+  }, []);
+
+  function toggleCompactMode() {
+    setCompactMode((prev) => {
+      const next = !prev;
+      document.body.classList.toggle("ros-compact", next);
+      try {
+        window.localStorage.setItem(COMPACT_STORAGE_KEY, next ? "1" : "0");
+      } catch {
+        // Ignore
+      }
+      return next;
+    });
+  }
+
+  function toggleHideSensitive() {
+    setHideSensitive((prev) => {
+      const next = !prev;
+      document.body.classList.toggle("ros-hide-values", next);
+      try {
+        window.localStorage.setItem(PRIVACY_STORAGE_KEY, next ? "1" : "0");
+      } catch {
+        // Ignore
+      }
+      return next;
+    });
+  }
+
+  // Raccourci clavier `/` pour la recherche globale + Escape / clic extérieur pour les popovers
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") {
+        setOpenPopover(null);
+      }
+      if (
+        e.key === "/" &&
+        activeRestaurant &&
+        !(e.target instanceof HTMLInputElement) &&
+        !(e.target instanceof HTMLTextAreaElement) &&
+        !(e.target instanceof HTMLSelectElement)
+      ) {
+        e.preventDefault();
+        searchInputRef.current?.focus();
+      }
+    }
+    function onClickOutside(e: MouseEvent) {
+      if (
+        openPopover &&
+        popoverRootRef.current &&
+        !popoverRootRef.current.contains(e.target as Node)
+      ) {
+        setOpenPopover(null);
+      }
+    }
+    document.addEventListener("keydown", onKeyDown);
+    document.addEventListener("mousedown", onClickOutside);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+      document.removeEventListener("mousedown", onClickOutside);
+    };
+  }, [openPopover, activeRestaurant]);
+
+  // Ferme les popovers à chaque navigation
+  useEffect(() => {
+    setOpenPopover(null);
+  }, [pathname]);
 
   const visibleNavItems: readonly AppShellNavItem[] = NAV_DEFINITIONS.filter((item) => {
     if (item.requiresSaasAdmin && !me.isSaasAdmin) return false;
@@ -108,7 +254,22 @@ export function AppShellL02({ me, children }: AppShellL02Props) {
       return false;
     }
     return true;
-  }).map(({ href, label, section }) => ({ href, label, section }));
+  }).map(({ href, label, section, iconName }) => ({
+    href,
+    label,
+    section,
+    icon: <NavIcon name={iconName} className="h-4 w-4" />,
+  }));
+
+  function handleGlobalSearchSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const q = globalSearch.trim();
+    if (!activeRestaurant) return;
+    const targetUrl = q
+      ? `/app/reservations?search=${encodeURIComponent(q)}`
+      : "/app/reservations";
+    router.push(targetUrl);
+  }
 
   async function handleLogout() {
     setLoggingOut(true);
@@ -127,15 +288,30 @@ export function AppShellL02({ me, children }: AppShellL02Props) {
     }
   }
 
+  const showPlanPromo =
+    Boolean(activeRestaurant) && activeRestaurant?.currentPlanCode !== "premium";
+
   return (
     <AppShell
-      brandName="Restaurant OS"
+      brandName="Restaurant"
+      brandSubtitle="OS"
       brandBadge={
-        activeRestaurant ? (
-          <NeutralBadge>{activeRestaurant.currentPlanCode.toUpperCase()}</NeutralBadge>
-        ) : (
-          <NeutralBadge>{me.isSaasAdmin ? "Admin SaaS" : "Espace pro"}</NeutralBadge>
-        )
+        <div className="flex flex-wrap items-center gap-1.5">
+          {activeRestaurant ? (
+            <>
+              <span className="inline-flex items-center rounded-full border border-[#F59E0B]/30 bg-[#F59E0B]/10 px-2.5 py-0.5 text-[10px] font-bold tracking-wider text-[var(--ros-brand-gold)] uppercase">
+                {activeRestaurant.currentPlanCode}
+              </span>
+              <span className="max-w-[130px] truncate text-xs font-medium text-[#D4D4D8]">
+                {activeRestaurant.name}
+              </span>
+            </>
+          ) : (
+            <span className="inline-flex items-center rounded-full border border-white/15 bg-white/[0.08] px-2.5 py-0.5 text-[10px] font-bold tracking-wider text-[#E4E4E7] uppercase">
+              {me.isSaasAdmin ? "Admin SaaS" : "Espace pro"}
+            </span>
+          )}
+        </div>
       }
       navItems={visibleNavItems}
       activeHref={pathname}
@@ -146,26 +322,289 @@ export function AppShellL02({ me, children }: AppShellL02Props) {
           aria-current={isActive ? "page" : undefined}
           className={className}
         >
-          {item.label}
+          {item.icon ? (
+            <span
+              className={
+                isActive ? "drop-shadow-[0_0_6px_rgba(245,158,11,0.45)]" : "opacity-80"
+              }
+            >
+              {item.icon}
+            </span>
+          ) : null}
+          <span className="truncate">{item.label}</span>
+          {item.badge ?? null}
         </Link>
       )}
-      sidebarFooter={
-        <>
-          {activeRestaurant ? (
-            <p className="mb-2 truncate text-xs font-medium text-[var(--ros-ink)]">
-              {activeRestaurant.name}
-            </p>
-          ) : null}
-          <p className="truncate text-xs font-medium text-[var(--ros-ink)]">{me.user.name}</p>
-          <p className="truncate text-xs text-[var(--ros-text-muted)]">{me.user.email}</p>
-          <ActionButton
-            variant="secondary"
-            onClick={handleLogout}
-            disabled={loggingOut}
-            className="mt-3 w-full"
+      topbarLeft={
+        activeRestaurant ? (
+          <form onSubmit={handleGlobalSearchSubmit} className="w-full max-w-[380px]">
+            <label className="flex h-10 w-full items-center gap-2 rounded-[9px] border border-white/[0.07] bg-[var(--ros-shell-surface)] px-3 text-xs text-[#E4E4E7] focus-within:border-[var(--ros-brand-accent)]/60">
+              <NavIcon name="search" className="h-3.5 w-3.5 text-[#A0A0A6]" />
+              <input
+                ref={searchInputRef}
+                type="search"
+                value={globalSearch}
+                onChange={(e) => setGlobalSearch(e.target.value)}
+                placeholder="Rechercher une réservation, un client…"
+                aria-label="Rechercher une réservation ou un client"
+                className="h-full min-h-[38px] w-full min-w-0 border-0 bg-transparent py-2 text-xs text-[#F4F4F5] outline-none placeholder:text-[#84848D]"
+              />
+              <kbd className="hidden rounded border border-white/15 px-1.5 py-0.5 font-mono text-[10px] text-[#9A9AA3] sm:inline-block">
+                /
+              </kbd>
+            </label>
+          </form>
+        ) : (
+          <span className="text-xs font-semibold text-[#D4D4D8]">
+            {me.isSaasAdmin ? "Super Administration Restaurant OS" : "Configuration de votre espace"}
+          </span>
+        )
+      }
+      topbarRight={
+        <div ref={popoverRootRef} className="flex items-center gap-2 sm:gap-3">
+          {/* Date réelle dans le fuseau IANA du restaurant actif */}
+          <div
+            className="hidden items-center gap-2 rounded-[8px] border border-white/[0.07] bg-[var(--ros-shell-surface)] px-3 py-1.5 text-xs text-[#D4D4D8] md:flex"
+            title={`Fuseau horaire : ${activeTimezone}`}
           >
-            {loggingOut ? "Déconnexion..." : "Déconnexion"}
-          </ActionButton>
+            <NavIcon name="calendar" className="h-3.5 w-3.5 text-[var(--ros-brand-gold)]" />
+            <span className="capitalize whitespace-nowrap">{todayFormatted}</span>
+          </div>
+
+          {/* Popover Notifications & raccourcis */}
+          {activeRestaurant ? (
+            <div className="relative">
+              <button
+                type="button"
+                aria-label="Ouvrir le panneau notifications et raccourcis"
+                aria-expanded={openPopover === "notifications"}
+                aria-controls="ros-topbar-notifications"
+                onClick={() =>
+                  setOpenPopover((prev) => (prev === "notifications" ? null : "notifications"))
+                }
+                className="relative inline-flex h-9 w-9 items-center justify-center rounded-[9px] border border-white/[0.07] bg-[var(--ros-shell-surface)] text-[#D4D4D8] transition-[background-color,color,transform] duration-150 hover:bg-white/10 hover:text-white active:scale-[0.96]"
+              >
+                <NavIcon name="bell" className="h-4 w-4" />
+                <span
+                  aria-hidden="true"
+                  className="absolute top-1.5 right-2 h-1.5 w-1.5 rounded-full bg-[var(--ros-brand-accent)]"
+                />
+              </button>
+
+              {openPopover === "notifications" ? (
+                <section
+                  id="ros-topbar-notifications"
+                  aria-label="Raccourcis notifications"
+                  className="ros-anim-popover fixed top-[72px] right-4 z-40 w-[min(300px,calc(100vw-32px))] rounded-[14px] border border-[var(--ros-border)] bg-white p-4 text-[var(--ros-ink)] shadow-2xl sm:absolute sm:top-11 sm:right-0"
+                >
+                  <h2 className="text-sm font-bold text-[var(--ros-ink)]">
+                    Suivi des notifications
+                  </h2>
+                  <p className="mt-1 text-xs leading-relaxed text-[var(--ros-text-muted)]">
+                    Établissement actif : <strong>{activeRestaurant.name}</strong> ({activeTimezone}
+                    ).
+                  </p>
+                  <div className="mt-3 flex flex-col gap-2 border-t border-[var(--ros-border)] pt-3">
+                    <Link
+                      href="/app/notifications"
+                      className="flex min-h-[38px] items-center justify-between rounded-[9px] bg-[var(--ros-bg)] px-3 py-2 text-xs font-semibold text-[var(--ros-ink)] hover:bg-[#ECECEF]"
+                    >
+                      <span>File des notifications &amp; rappels</span>
+                      <span aria-hidden="true">→</span>
+                    </Link>
+                    <Link
+                      href="/app/reservations?state=pending"
+                      className="flex min-h-[38px] items-center justify-between rounded-[9px] bg-[var(--ros-bg)] px-3 py-2 text-xs font-semibold text-[var(--ros-ink)] hover:bg-[#ECECEF]"
+                    >
+                      <span>Demandes en attente</span>
+                      <span aria-hidden="true">→</span>
+                    </Link>
+                  </div>
+                </section>
+              ) : null}
+            </div>
+          ) : null}
+
+          {/* Popover Profil réel + préférences locales d'affichage + Déconnexion */}
+          <div className="relative">
+            <button
+              type="button"
+              aria-label="Ouvrir le menu profil et préférences"
+              aria-expanded={openPopover === "profile"}
+              aria-controls="ros-topbar-profile"
+              onClick={() => setOpenPopover((prev) => (prev === "profile" ? null : "profile"))}
+              className="flex min-h-[40px] items-center gap-2 rounded-[10px] px-1.5 py-1 text-left transition-[background-color,transform] duration-150 hover:bg-white/[0.06] active:scale-[0.98]"
+            >
+              <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[#E7DDD1] text-xs font-bold text-[#443825]">
+                {userInitials}
+              </span>
+              <span className="hidden min-w-0 sm:block">
+                <strong className="block max-w-[125px] truncate text-xs font-semibold text-[#F4F4F5]">
+                  {me.user.name}
+                </strong>
+                <small className="block max-w-[125px] truncate text-[10px] text-[#A0A0A8]">
+                  {roleLabel}
+                </small>
+              </span>
+              <NavIcon
+                name="chevron"
+                className={`hidden h-3.5 w-3.5 text-[#A0A0A8] transition-transform duration-150 sm:block ${
+                  openPopover === "profile" ? "rotate-180" : ""
+                }`}
+              />
+            </button>
+
+            {openPopover === "profile" ? (
+              <div
+                id="ros-topbar-profile"
+                className="ros-anim-popover fixed top-[72px] right-4 z-40 w-[min(280px,calc(100vw-32px))] rounded-[14px] border border-[var(--ros-border)] bg-white p-4 text-[var(--ros-ink)] shadow-2xl sm:absolute sm:top-11 sm:right-0"
+              >
+                <div className="border-b border-[var(--ros-border)] pb-3">
+                  <p className="truncate text-sm font-bold text-[var(--ros-ink)]">{me.user.name}</p>
+                  <p className="truncate text-xs text-[var(--ros-text-muted)]">{me.user.email}</p>
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    <span className="inline-flex rounded-full bg-[var(--ros-bg)] px-2 py-0.5 text-[11px] font-semibold text-[var(--ros-ink)]">
+                      {roleLabel}
+                    </span>
+                    <span
+                      className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                        me.user.twoFactorEnabled
+                          ? "bg-[var(--ros-success-bg)] text-[var(--ros-success)]"
+                          : "bg-[var(--ros-pending-bg)] text-[var(--ros-pending)]"
+                      }`}
+                    >
+                      {me.user.twoFactorEnabled ? "2FA activé" : "2FA inactif"}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Préférences d'affichage purement visuelles (localStorage) */}
+                <div className="space-y-2.5 border-b border-[var(--ros-border)] py-3">
+                  <p className="text-[10px] font-bold tracking-wider text-[var(--ros-text-muted)] uppercase">
+                    Affichage local
+                  </p>
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className="font-medium text-[var(--ros-ink)]">Affichage compact</span>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={compactMode}
+                      aria-label="Activer l'affichage compact"
+                      onClick={toggleCompactMode}
+                      className={`relative h-5 w-9 shrink-0 rounded-full transition-colors ${
+                        compactMode ? "bg-[var(--ros-brand-accent)]" : "bg-[#D4D4D8]"
+                      }`}
+                    >
+                      <span
+                        className={`block h-4 w-4 translate-y-[2px] rounded-full bg-white shadow-xs transition-transform ${
+                          compactMode ? "translate-x-[18px]" : "translate-x-[2px]"
+                        }`}
+                      />
+                    </button>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className="font-medium text-[var(--ros-ink)]">
+                      Masquer valeurs sensibles
+                    </span>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={hideSensitive}
+                      aria-label="Masquer les valeurs sensibles à l'écran"
+                      onClick={toggleHideSensitive}
+                      className={`relative h-5 w-9 shrink-0 rounded-full transition-colors ${
+                        hideSensitive ? "bg-[var(--ros-brand-accent)]" : "bg-[#D4D4D8]"
+                      }`}
+                    >
+                      <span
+                        className={`block h-4 w-4 translate-y-[2px] rounded-full bg-white shadow-xs transition-transform ${
+                          hideSensitive ? "translate-x-[18px]" : "translate-x-[2px]"
+                        }`}
+                      />
+                    </button>
+                  </div>
+                </div>
+
+                <div className="flex flex-col gap-1 pt-2.5">
+                  <Link
+                    href="/app"
+                    className="flex min-h-[36px] items-center justify-between rounded-[8px] px-2.5 py-1.5 text-xs font-semibold text-[var(--ros-ink)] hover:bg-[var(--ros-bg)]"
+                  >
+                    <span>Contexte &amp; Sécurité</span>
+                    <span aria-hidden="true">→</span>
+                  </Link>
+                  <ActionButton
+                    variant="secondary"
+                    onClick={handleLogout}
+                    disabled={loggingOut}
+                    className="mt-2 w-full"
+                  >
+                    {loggingOut ? "Déconnexion..." : "Déconnexion"}
+                  </ActionButton>
+                </div>
+              </div>
+            ) : null}
+          </div>
+        </div>
+      }
+      sidebarPromo={
+        showPlanPromo ? (
+          <div className="rounded-[14px] border border-white/[0.06] bg-gradient-to-br from-[#282826] to-[#1B1B1B] p-3.5">
+            <NavIcon name="crown" className="h-5 w-5 text-[var(--ros-brand-accent)]" />
+            <strong className="mt-2 block text-xs font-bold text-[#F4F4F5]">
+              Formule {activeRestaurant?.currentPlanCode.toUpperCase()}
+            </strong>
+            <p className="mt-1 text-[11px] leading-relaxed text-[#A1A1AA]">
+              Consultez vos quotas, options salle 2D et formules disponibles.
+            </p>
+            <Link
+              href="/app/abonnement"
+              className="mt-3 flex min-h-[34px] w-full items-center justify-between rounded-full bg-[var(--ros-brand-gold)] px-3 py-1.5 text-[11px] font-bold text-[#181205] transition-colors hover:bg-[#FCD34D]"
+            >
+              <span>Gérer l&apos;abonnement</span>
+              <NavIcon name="arrow" className="h-3.5 w-3.5" />
+            </Link>
+          </div>
+        ) : undefined
+      }
+      sidebarFooter={
+        <div className="flex flex-col gap-2">
+          <div className="flex items-center justify-between gap-2 px-1">
+            <span className="flex items-center gap-1.5 text-[10px] font-semibold tracking-wider text-[#7A7A84] uppercase">
+              <span
+                aria-hidden="true"
+                className="inline-block h-1.5 w-1.5 rounded-full bg-[var(--ros-brand-accent)]"
+              />
+              Restaurant OS
+            </span>
+            <button
+              type="button"
+              onClick={handleLogout}
+              disabled={loggingOut}
+              className="text-[11px] font-semibold text-[#A8A8AD] underline hover:text-white disabled:opacity-50"
+            >
+              {loggingOut ? "..." : "Déconnexion"}
+            </button>
+          </div>
+        </div>
+      }
+      workspaceFooter={
+        <>
+          <span className="inline-flex items-center gap-2">
+            <span
+              aria-hidden="true"
+              className="inline-block h-1.5 w-1.5 rounded-full bg-[var(--ros-brand-accent)]"
+            />
+            {activeRestaurant
+              ? `${activeRestaurant.name} · ${activeRestaurant.timezone} · Formule ${activeRestaurant.currentPlanCode.toUpperCase()}`
+              : "Restaurant OS · Espace sécurisé"}
+          </span>
+          <Link
+            href="/app"
+            className="inline-flex min-h-[38px] items-center font-semibold text-[var(--ros-text-muted)] hover:text-[var(--ros-brand-primary)]"
+          >
+            Contexte &amp; sécurité ↗
+          </Link>
         </>
       }
     >

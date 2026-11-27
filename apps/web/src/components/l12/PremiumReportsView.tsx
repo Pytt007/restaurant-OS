@@ -369,7 +369,7 @@ export function PremiumReportsView({
             ) : null}
           </div>
 
-          <div className="grid gap-5 lg:grid-cols-[320px_1fr]">
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,320px)_minmax(0,1fr)]">
             <Card>
               <h2 className="text-base font-semibold text-[var(--ros-ink)]">
                 Configurations sauvegardées

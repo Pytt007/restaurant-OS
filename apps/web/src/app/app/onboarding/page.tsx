@@ -128,7 +128,7 @@ export default function OnboardingPage() {
     <main className="mx-auto flex min-h-screen max-w-3xl flex-col gap-6 px-4 py-6 sm:px-6 sm:py-8">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <div className="mb-2 flex items-center gap-2">
+          <div className="mb-2 flex flex-wrap items-center gap-2">
             <NeutralBadge>Configuration initiale</NeutralBadge>
             <StatusBadge variant="pending">Brouillon (essai non démarré)</StatusBadge>
           </div>

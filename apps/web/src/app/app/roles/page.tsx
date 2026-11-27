@@ -196,8 +196,8 @@ export default function RolesPage() {
       ) : null}
 
       {data ? (
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1fr_2fr]">
-          <div className="flex flex-col gap-4">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+          <div className="flex min-w-0 flex-col gap-4">
             <Card>
               <h2 className="text-base font-semibold text-[var(--ros-ink)]">Rôles du restaurant</h2>
               <div className="mt-3 flex flex-col gap-2">

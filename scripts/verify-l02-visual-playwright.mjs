@@ -367,11 +367,11 @@ async function main() {
 
           const bodyStyle = getComputedStyle(document.body);
           const firstCard = document.querySelector(
-            "main [data-ros-card], main div[class*='rounded-[17px]']",
+            "main [data-ros-card], main div[class*='rounded-[15px]']",
           );
           const cardStyle = firstCard ? getComputedStyle(firstCard) : null;
           const primaryBtn = [...document.querySelectorAll("button")].find((b) =>
-            getComputedStyle(b).backgroundColor.includes("102, 71, 240"),
+            getComputedStyle(b).backgroundColor.includes("24, 24, 24"),
           );
           const primaryBtnStyle = primaryBtn ? getComputedStyle(primaryBtn) : null;
           const dangerBtn = [...document.querySelectorAll("button")].find((b) =>
@@ -433,15 +433,15 @@ async function main() {
           docOverflow: metrics.docScrollW > metrics.vw || metrics.bodyScrollW > metrics.vw,
           elementOverflowCount: metrics.overflowingElements.length,
           overflowingElements: metrics.overflowingElements,
-          bodyBgOk: metrics.bodyBg === "rgb(248, 249, 253)",
-          bodyColorOk: metrics.bodyColor === "rgb(32, 33, 60)",
-          cardRadiusOk: metrics.cardRadius === "17px",
+          bodyBgOk: metrics.bodyBg === "rgb(247, 247, 248)",
+          bodyColorOk: metrics.bodyColor === "rgb(17, 17, 17)",
+          cardRadiusOk: metrics.cardRadius === "15px",
           cardBgOk: metrics.cardBg === "rgb(255, 255, 255)",
-          primaryBtnOk: metrics.primaryBtnBg === "rgb(102, 71, 240)",
+          primaryBtnOk: metrics.primaryBtnBg === "rgb(24, 24, 24)",
           dangerBtnOk: screen.id !== "08" || metrics.dangerBtnBg === "rgb(169, 53, 76)",
           successBadgeOk:
             screen.id !== "08" ||
-            (metrics.successBadgeBg === "rgb(231, 247, 239)" &&
+            (metrics.successBadgeBg === "rgb(234, 247, 241)" &&
               metrics.successBadgeColor === "rgb(20, 121, 75)"),
           pageErrors: [...pageErrors],
           smallTouchTargets: metrics.smallTouchTargets,
@@ -497,7 +497,7 @@ async function main() {
       test: "Duplicate invitation error banner (409) + V0.4 danger styling",
       passed:
         dupText.length > 0 &&
-        dupAlertStyle.bg === "rgb(253, 236, 238)" &&
+        dupAlertStyle.bg === "rgb(253, 237, 239)" &&
         dupAlertStyle.color === "rgb(169, 53, 76)",
       message: `${dupText} (${dupAlertStyle.bg} / ${dupAlertStyle.color})`,
     });

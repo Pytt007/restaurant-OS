@@ -30,21 +30,21 @@ const __dirname = path.dirname(__filename);
 const DEFAULT_ROOT = path.resolve(__dirname, "..");
 
 const EXPECTED_V04_TOKENS = {
-  "--ros-brand-primary": "#6647F0",
-  "--ros-brand-primary-hover": "#5639DF",
-  "--ros-brand-blue": "#0091FF",
-  "--ros-brand-magenta": "#FF02F0",
-  "--ros-brand-orange": "#FC6D2D",
-  "--ros-bg": "#F8F9FD",
+  "--ros-brand-primary": "#B45309",
+  "--ros-brand-primary-hover": "#92400E",
+  "--ros-brand-accent": "#F59E0B",
+  "--ros-brand-gold": "#FBBF24",
+  "--ros-action-primary-bg": "#181818",
+  "--ros-shell-bg": "#0F0F10",
+  "--ros-bg": "#F7F7F8",
   "--ros-surface": "#FFFFFF",
-  "--ros-ink": "#20213C",
-  "--ros-text-muted": "#62697F",
-  "--ros-border": "#EAEBF4",
+  "--ros-ink": "#111111",
+  "--ros-text-muted": "#5E5E66",
+  "--ros-border": "#E8E8EB",
   "--ros-success": "#14794B",
   "--ros-pending": "#965000",
   "--ros-danger": "#A9354C",
-  "--ros-radius-card": "17px",
-  "--ros-radius-control": "11px",
+  "--ros-radius-card": "15px",
 };
 
 const LIVE_PROVIDER_URL_RULES = [

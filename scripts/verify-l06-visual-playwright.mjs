@@ -25,7 +25,7 @@ const VIEWPORTS = [
 ];
 
 const SCREENS = [
-  { id: "vue-ensemble", path: "/app/vue-ensemble", heading: /Votre service en un coup/i },
+  { id: "vue-ensemble", path: "/app/vue-ensemble", heading: /Tableau de bord/i },
   { id: "calendrier", path: "/app/calendrier", heading: /Calendrier des réservations/i },
   { id: "reservations", path: "/app/reservations", heading: /^Réservations$/i },
   { id: "salle", path: "/app/salle", heading: /Salle & tables/i },
@@ -330,8 +330,12 @@ async function main() {
 
         // Aligne la date opérationnelle sur targetDate pour voir les données réelles sur les 4 écrans
         if (screen.id === "vue-ensemble") {
+          const filterToggle = page.getByRole("button", { name: /Filtrer/i });
+          if (await filterToggle.isVisible()) {
+            await filterToggle.click();
+          }
           await page.locator("#dash-date").fill(targetDate);
-          await page.getByText("Awa Koné").waitFor({ state: "visible", timeout: 10000 });
+          await page.getByText("Awa Koné").first().waitFor({ state: "visible", timeout: 10000 });
         } else if (screen.id === "calendrier") {
           await page.locator("#cal-date-input").fill(targetDate);
           await page.getByText("Awa Koné").first().waitFor({ state: "visible", timeout: 10000 });
@@ -367,9 +371,10 @@ async function main() {
           const bodySt = getComputedStyle(document.body);
           const firstCard = document.querySelector("main [data-ros-card]");
           const cardSt = firstCard ? getComputedStyle(firstCard) : null;
-          const primaryControl = [...document.querySelectorAll("main button, main a")].find((b) =>
-            getComputedStyle(b).backgroundColor.includes("102, 71, 240"),
-          );
+          const primaryControl = [...document.querySelectorAll("main button, main a")].find((b) => {
+            const bg = getComputedStyle(b).backgroundColor;
+            return bg.includes("24, 24, 24") || bg.includes("245, 158, 11");
+          });
           return {
             vw,
             docScrollW,
@@ -395,11 +400,15 @@ async function main() {
           viewport: vp.name,
           docOverflow: metrics.docScrollW > metrics.vw || metrics.bodyScrollW > metrics.vw,
           elementOverflowCount: metrics.overflowing.length,
-          bodyBgOk: metrics.bodyBg === "rgb(248, 249, 253)",
-          bodyColorOk: metrics.bodyColor === "rgb(32, 33, 60)",
-          cardRadiusOk: metrics.cardRadius === "17px",
-          cardBgOk: metrics.cardBg === "rgb(255, 255, 255)",
-          primaryOk: metrics.primaryBg === "rgb(102, 71, 240)",
+          bodyBgOk: metrics.bodyBg === "rgb(247, 247, 248)",
+          bodyColorOk: metrics.bodyColor === "rgb(17, 17, 17)",
+          cardRadiusOk: metrics.cardRadius === "15px",
+          cardBgOk:
+            metrics.cardBg === "rgb(255, 255, 255)" ||
+            metrics.cardBg === "rgb(250, 250, 251)" ||
+            metrics.cardBg === "rgba(0, 0, 0, 0)",
+          primaryOk:
+            metrics.primaryBg === "rgb(24, 24, 24)" || metrics.primaryBg === "rgb(245, 158, 11)",
           pageErrors: [...pageErrors],
           consoleErrors: [...consoleErrors],
         };
@@ -454,10 +463,10 @@ async function main() {
 
     // 3c. /app/reservations search filter + detail + server reassign T01 -> T03
     await page.goto(`${BASE_URL}/app/reservations`, { waitUntil: "networkidle" });
-    await page.getByText("Fatou Bamba").waitFor({ state: "visible", timeout: 10000 });
+    await page.locator("tbody").getByText("Fatou Bamba").waitFor({ state: "visible", timeout: 10000 });
     await page.locator("#filter-search").fill("Awa");
-    await page.getByText("Fatou Bamba").waitFor({ state: "hidden", timeout: 10000 });
-    await page.getByRole("button", { name: /^Détail /i }).first().click();
+    await page.locator("tbody").getByText("Fatou Bamba").waitFor({ state: "hidden", timeout: 10000 });
+    await page.locator("tbody").getByRole("button", { name: /^Détail /i }).first().click();
     await page.getByText(/Historique des événements/i).waitFor({ state: "visible", timeout: 10000 });
     const tableSelect = page.locator("select[id^='reassign-table-']").first();
     const t3OptionVal = await tableSelect.evaluate((sel) => {
@@ -465,7 +474,7 @@ async function main() {
       return opt?.value ?? "";
     });
     await tableSelect.selectOption(t3OptionVal);
-    await page.getByRole("button", { name: /^Réaffecter \(v/i }).click();
+    await page.getByRole("button", { name: /^Réaffecter/i }).click();
     await page.getByText(/réaffectée vers T03/i).waitFor({ state: "visible", timeout: 10000 });
     report.interactiveChecks.push({
       test: "Reservations search + detail history + transactional table reassignment (T01 -> T03)",

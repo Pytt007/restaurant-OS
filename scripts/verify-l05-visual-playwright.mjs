@@ -242,7 +242,7 @@ async function main() {
     const allConsoleLogs = [];
 
     const SCREENS = [
-      { id: "commercial", path: "/", heading: /Chaque service/i },
+      { id: "commercial", path: "/", heading: /Moins de gestion/i },
       { id: "public-booking", path: `/r/${proSlug}`, heading: /Réservez votre table/i },
       { id: "widget-pro", path: `/widget/${proSlug}`, heading: /Réserver/i },
     ];
@@ -300,12 +300,13 @@ async function main() {
           }
           const bodySt = getComputedStyle(document.body);
           const firstCard = document.querySelector(
-            "main [data-ros-card], main div[class*='rounded-[17px]']",
+            "main [data-ros-card], main div[class*='rounded-[15px]']",
           );
           const cardSt = firstCard ? getComputedStyle(firstCard) : null;
-          const primaryEl = [...document.querySelectorAll("a, button")].find((el) =>
-            getComputedStyle(el).backgroundColor.includes("102, 71, 240"),
-          );
+          const primaryEl = [...document.querySelectorAll("a, button")].find((el) => {
+            const bg = getComputedStyle(el).backgroundColor;
+            return bg.includes("24, 24, 24") || bg.includes("245, 158, 11");
+          });
           const inputs = [...document.querySelectorAll("main form input, main form select")];
           const unlabeledInputs = inputs
             .filter((inp) => {
@@ -359,11 +360,12 @@ async function main() {
           viewport: vp.name,
           docOverflow: metrics.docScrollW > metrics.vw || metrics.bodyScrollW > metrics.vw,
           elementOverflowCount: metrics.overflowing.length,
-          bodyBgOk: metrics.bodyBg === "rgb(248, 249, 253)",
-          bodyColorOk: metrics.bodyColor === "rgb(32, 33, 60)",
-          cardRadiusOk: metrics.cardRadius === "17px",
+          bodyBgOk: metrics.bodyBg === "rgb(247, 247, 248)",
+          bodyColorOk: metrics.bodyColor === "rgb(17, 17, 17)",
+          cardRadiusOk: metrics.cardRadius === "15px" || metrics.cardRadius === "20px",
           cardBgOk: metrics.cardBg === "rgb(255, 255, 255)",
-          primaryOk: metrics.primaryBg === "rgb(102, 71, 240)",
+          primaryOk:
+            metrics.primaryBg === "rgb(24, 24, 24)" || metrics.primaryBg === "rgb(245, 158, 11)",
           unlabeledInputs: metrics.unlabeledInputs,
           hasMain: metrics.hasMain,
           cspOk,

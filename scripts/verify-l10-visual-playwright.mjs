@@ -283,7 +283,7 @@ async function main() {
       });
 
       await page.goto(`${BASE_URL}/app/notifications`, { waitUntil: "networkidle" });
-      await page.getByText("Notifications & rappels", { exact: false }).first().waitFor({ timeout: 15000 });
+      await page.getByRole("heading", { name: "Notifications & rappels" }).waitFor({ timeout: 15000 });
       await page.getByText("Suivi des rappels", { exact: false }).first().waitFor({ timeout: 10000 });
 
       const metrics = await page.evaluate(() => {
@@ -297,8 +297,8 @@ async function main() {
       if (metrics.overflow > 1) {
         throw new Error(`Overflow horizontal détecté sur /app/notifications (${vp.name}) : ${metrics.overflow}px`);
       }
-      if (metrics.primaryToken !== "#6647f0") {
-        throw new Error(`Token V0.4 --ros-brand-primary inattendu : ${metrics.primaryToken}`);
+      if (metrics.primaryToken !== "#b45309") {
+        throw new Error(`Token --ros-brand-primary inattendu : ${metrics.primaryToken}`);
       }
 
       await page.screenshot({
@@ -335,7 +335,7 @@ async function main() {
             "/app/notifications (360/390/768/1440px)",
             "/app/notifications (Incidents + Paramètres des canaux 1440px)",
           ],
-          tokenBrandPrimary: "#6647f0",
+          tokenBrandPrimary: "#b45309",
           zeroOverflow: true,
         },
         null,

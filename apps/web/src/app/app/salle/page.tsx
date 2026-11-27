@@ -61,6 +61,7 @@ export default function SallePage() {
 
   const [selectedZoneId, setSelectedZoneId] = useState<string>("all");
   const [selectedTableId, setSelectedTableId] = useState<string | null>(null);
+  const [showAdvancedSettings, setShowAdvancedSettings] = useState(false);
 
   // Formulaires de configuration L03
   const [zoneName, setZoneName] = useState("");
@@ -183,7 +184,7 @@ export default function SallePage() {
       <PageHeader
         eyebrow="Restaurant OS / Opérations"
         title="Salle & tables"
-        description="Visualisez l'occupation en direct, placez ou réaffectez sous contrôle serveur et configurez vos zones et tables."
+        description="Suivez l'occupation de votre salle en direct et placez vos clients sans risque de doublon."
         actions={
           data ? (
             <>
@@ -239,7 +240,7 @@ export default function SallePage() {
               </FieldSelect>
               <FieldInput
                 id="floor-time"
-                label="Créneau précis (optionnel, heure locale)"
+                label="Heure précise (facultatif)"
                 type="time"
                 value={timeSlot}
                 onChange={(e) => setTimeSlot(e.target.value)}
@@ -259,11 +260,48 @@ export default function SallePage() {
             onAssignToTable={assignReservationToTable}
           />
 
-          {/* Configuration L03 : Zones */}
-          <Card>
-            <h2 className="text-base font-semibold text-[var(--ros-ink)]">
-              Configuration — Zones de salle
-            </h2>
+          {/* Séparation claire entre le pilotage du service et les réglages avancés de la salle */}
+          <section
+            aria-label="Réglages avancés de la salle"
+            className="flex flex-col gap-4 rounded-[var(--ros-radius-card)] border border-[var(--ros-border)] bg-[var(--ros-surface-subtle)] p-4 sm:p-5"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-[11px] font-bold tracking-wider text-[var(--ros-brand-primary)] uppercase">
+                  Réglages avancés
+                </p>
+                <h2 className="mt-0.5 text-base font-semibold text-[var(--ros-ink)]">
+                  Configuration de la salle
+                </h2>
+                <p className="mt-0.5 text-xs text-[var(--ros-text-muted)]">
+                  {data.zones.length} espace(s) · {data.tables.length} table(s) ·{" "}
+                  {data.combinations.length} jumelage(s) · {data.occupancyBlocks.length} blocage(s)
+                  actif(s)
+                </p>
+              </div>
+              <ActionButton
+                variant="secondary"
+                aria-expanded={showAdvancedSettings}
+                aria-controls="salle-advanced-settings-panel"
+                onClick={() => setShowAdvancedSettings((prev) => !prev)}
+              >
+                {showAdvancedSettings ? "Masquer les réglages" : "Afficher les réglages"}
+              </ActionButton>
+            </div>
+
+            <div
+              id="salle-advanced-settings-panel"
+              className="ros-collapsible"
+              data-open={showAdvancedSettings ? "true" : "false"}
+              aria-hidden={!showAdvancedSettings}
+            >
+              <div className="ros-collapsible-inner">
+                <div className="flex flex-col gap-4 pt-1">
+                  {/* Espaces & zones de salle */}
+                  <Card>
+                    <h3 className="text-base font-semibold text-[var(--ros-ink)]">
+                      Espaces &amp; zones de salle
+                    </h3>
             {data.permissions.canWriteZones ? (
               <form
                 onSubmit={handleCreateZone}
@@ -308,15 +346,15 @@ export default function SallePage() {
             </div>
           </Card>
 
-          {/* Configuration L03 : Tables & coordonnées 2D */}
+          {/* Tables & nombre de places */}
           <Card>
-            <h2 className="text-base font-semibold text-[var(--ros-ink)]">
-              Configuration — Tables &amp; capacités
-            </h2>
+            <h3 className="text-base font-semibold text-[var(--ros-ink)]">
+              Tables &amp; nombre de places
+            </h3>
             {data.permissions.canWriteTables && data.zones.length > 0 ? (
               <form
                 onSubmit={handleCreateTable}
-                className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-6 lg:items-end"
+                className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3 xl:items-end"
               >
                 <FieldSelect
                   id="table-zone"
@@ -366,7 +404,7 @@ export default function SallePage() {
                   <div className="grid grid-cols-2 gap-2">
                     <FieldInput
                       id="table-x"
-                      label="Position X"
+                      label="Position horizontale"
                       type="number"
                       min={FLOORPLAN_COORD_MIN}
                       max={FLOORPLAN_COORD_MAX}
@@ -376,7 +414,7 @@ export default function SallePage() {
                     />
                     <FieldInput
                       id="table-y"
-                      label="Position Y"
+                      label="Position verticale"
                       type="number"
                       min={FLOORPLAN_COORD_MIN}
                       max={FLOORPLAN_COORD_MAX}
@@ -514,11 +552,14 @@ export default function SallePage() {
             </div>
           </Card>
 
-          {/* Combinaisons explicites */}
+          {/* Tables jumelées */}
           <Card>
-            <h2 className="text-base font-semibold text-[var(--ros-ink)]">
-              Combinaisons explicites de tables
-            </h2>
+            <h3 className="text-base font-semibold text-[var(--ros-ink)]">
+              Tables jumelées (grands groupes)
+            </h3>
+            <p className="mt-1 text-xs text-[var(--ros-text-muted)]">
+              Indiquez les tables pouvant être réunies pour accueillir les grandes tablées.
+            </p>
             {data.permissions.canWriteTables && data.tables.length >= 2 ? (
               <form onSubmit={handleCreateCombination} className="mt-4 flex flex-col gap-3">
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -608,15 +649,19 @@ export default function SallePage() {
             </div>
           </Card>
 
-          {/* Blocs d'occupation manuels [début, fin) */}
+          {/* Blocages ponctuels */}
           <Card>
-            <h2 className="text-base font-semibold text-[var(--ros-ink)]">
-              Blocs d&apos;occupation manuels [début, fin)
-            </h2>
+            <h3 className="text-base font-semibold text-[var(--ros-ink)]">
+              Bloquer une table ponctuellement
+            </h3>
+            <p className="mt-1 text-xs text-[var(--ros-text-muted)]">
+              Rendez une table indisponible à la réservation en ligne sur un créneau précis (table
+              privatisée, réservée en interne ou en maintenance · fuseau {data.restaurant.timezone}).
+            </p>
             {data.permissions.canWriteTables && data.tables.length > 0 ? (
               <form
                 onSubmit={handleCreateBlock}
-                className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5 lg:items-end"
+                className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3 xl:items-end"
               >
                 <FieldSelect
                   id="block-table"
@@ -633,7 +678,7 @@ export default function SallePage() {
 
                 <FieldInput
                   id="block-date"
-                  label={`Date (${data.restaurant.timezone})`}
+                  label="Date"
                   type="date"
                   required
                   value={blockDate}
@@ -642,7 +687,7 @@ export default function SallePage() {
 
                 <FieldInput
                   id="block-start"
-                  label="Début (heure locale)"
+                  label="De"
                   type="time"
                   required
                   value={blockStart}
@@ -651,24 +696,26 @@ export default function SallePage() {
 
                 <FieldInput
                   id="block-end"
-                  label="Fin (heure locale)"
+                  label="À"
                   type="time"
                   required
                   value={blockEnd}
                   onChange={(e) => setBlockEnd(e.target.value)}
                 />
 
-                <FieldInput
-                  id="block-reason"
-                  label="Motif"
-                  required
-                  value={blockReason}
-                  onChange={(e) => setBlockReason(e.target.value)}
-                />
+                <div className="sm:col-span-2 xl:col-span-2">
+                  <FieldInput
+                    id="block-reason"
+                    label="Motif"
+                    required
+                    value={blockReason}
+                    onChange={(e) => setBlockReason(e.target.value)}
+                  />
+                </div>
 
-                <div className="sm:col-span-2 lg:col-span-5">
+                <div className="sm:col-span-2 xl:col-span-3">
                   <ActionButton type="submit" disabled={busy}>
-                    Poser le bloc d&apos;occupation
+                    Bloquer la table
                   </ActionButton>
                 </div>
               </form>
@@ -677,7 +724,7 @@ export default function SallePage() {
             <div className="mt-4 flex flex-col gap-2">
               {data.occupancyBlocks.length === 0 ? (
                 <p className="text-xs text-[var(--ros-text-muted)]">
-                  Aucun bloc d&apos;occupation actif.
+                  Aucun blocage actif.
                 </p>
               ) : (
                 data.occupancyBlocks.map((b) => (
@@ -689,8 +736,7 @@ export default function SallePage() {
                       <strong className="text-[var(--ros-ink)]">{b.tableLabel}</strong> ·{" "}
                       <span className="text-[var(--ros-text-muted)]">
                         {formatLocalDateTime(b.startsAt, data.restaurant.timezone)} →{" "}
-                        {formatLocalDateTime(b.endsAt, data.restaurant.timezone)} (
-                        {data.restaurant.timezone})
+                        {formatLocalDateTime(b.endsAt, data.restaurant.timezone)}
                       </span>{" "}
                       · <span className="text-[var(--ros-ink)]">{b.reason}</span>
                     </div>
@@ -700,7 +746,7 @@ export default function SallePage() {
                         disabled={busy}
                         onClick={() => void removeBlock(b.id)}
                       >
-                        Lever le bloc
+                        Lever le blocage
                       </ActionButton>
                     ) : null}
                   </div>
@@ -708,6 +754,10 @@ export default function SallePage() {
               )}
             </div>
           </Card>
+                </div>
+              </div>
+            </div>
+          </section>
         </>
       ) : null}
     </AppShellL02>

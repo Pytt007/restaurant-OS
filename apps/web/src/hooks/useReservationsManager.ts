@@ -26,13 +26,14 @@ export function useReservationsManager(
     state?: string | undefined;
     date?: string | undefined;
     reservationId?: string | undefined;
+    search?: string | undefined;
   },
 ) {
   const [dateFilter, setDateFilter] = useState<string>(initialFilters?.date ?? "");
   const [serviceFilter, setServiceFilter] = useState<string>("");
   const [zoneFilter, setZoneFilter] = useState<string>("");
   const [stateFilter, setStateFilter] = useState<string>(initialFilters?.state ?? "all");
-  const [searchQuery, setSearchQuery] = useState<string>("");
+  const [searchQuery, setSearchQuery] = useState<string>(initialFilters?.search ?? "");
 
   const [data, setData] = useState<ReservationsListPayload | null>(null);
   const [floorData, setFloorData] = useState<FloorPayload | null>(null);

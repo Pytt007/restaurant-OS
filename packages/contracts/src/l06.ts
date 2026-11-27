@@ -148,6 +148,12 @@ export interface DashboardResponseData {
     ratioPercent: number;
     activeTablesCount: number;
   };
+  sourceBreakdown?: {
+    public: number;
+    widget: number;
+    staff: number;
+    imported: number;
+  };
   quota: {
     planCode: "starter" | "pro" | "premium";
     maxPerCycle: number | null;

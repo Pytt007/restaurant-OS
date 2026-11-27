@@ -1,53 +1,79 @@
-export const ROS_TOKENS_V04 = {
+export const ROS_TOKENS = {
   brand: {
-    primary: "#6647F0",
-    primaryHover: "#5639DF",
-    blue: "#0091FF",
-    magenta: "#FF02F0",
-    orange: "#FC6D2D",
+    primary: "#B45309",
+    primaryHover: "#92400E",
+    accent: "#F59E0B",
+    gold: "#FBBF24",
+    cream: "#FFF8EB",
+    blue: "#2563EB",
+    magenta: "#C026D3",
+    orange: "#F59E0B",
     onPrimary: "#FFFFFF",
   },
+  action: {
+    primaryBg: "#181818",
+    primaryHover: "#2C2A24",
+    primaryText: "#FBBF24",
+  },
+  shell: {
+    bg: "#0F0F10",
+    frame: "#161617",
+    sidebar: "#0B0B0C",
+    surface: "#202021",
+    active: "#2C2C2B",
+    text: "#E4E4E7",
+    muted: "#A8A8AD",
+  },
   surface: {
-    bg: "#F8F9FD",
+    bg: "#F7F7F8",
     card: "#FFFFFF",
-    ink: "#20213C",
-    textMuted: "#62697F",
-    border: "#EAEBF4",
+    subtle: "#FAFAFB",
+    ink: "#111111",
+    textMuted: "#5E5E66",
+    border: "#E8E8EB",
   },
   status: {
     success: "#14794B",
-    successBg: "#E7F7EF",
+    successBg: "#EAF7F1",
     successBorder: "#CBEAD9",
     pending: "#965000",
-    pendingBg: "#FFF4E5",
+    pendingBg: "#FFF4DF",
     pendingBorder: "#F4DFC1",
     danger: "#A9354C",
-    dangerBg: "#FDECEE",
+    dangerBg: "#FDEDEF",
     dangerBorder: "#F5CED6",
     onDanger: "#FFFFFF",
+    info: "#2D5597",
+    infoBg: "#EAF0FF",
+    infoBorder: "#C9DAFC",
   },
   neutralBadge: {
-    bg: "#F1EDFF",
-    text: "#5E45BD",
-    border: "#EAE3FF",
-    activeBorder: "#DCD1FF",
+    bg: "#F4F4F5",
+    text: "#27272A",
+    border: "#E4E4E7",
+    activeBorder: "#D4D4D8",
   },
   radius: {
-    card: "17px",
+    shell: "25px",
+    main: "19px",
+    card: "15px",
     control: "11px",
     panel: "12px",
-    icon: "10px",
+    icon: "9px",
   },
   breakpointsPx: {
     mobileSmall: 360,
     mobile: 390,
-    mobileStack: 700,
+    mobileStack: 760,
     tablet: 768,
-    navCollapse: 1000,
+    navCollapse: 1024,
     desktop: 1280,
     desktopWide: 1440,
   },
 } as const;
 
-export type BusinessStatusVariant = "success" | "pending" | "danger";
-export type ActionVariant = "primary" | "secondary" | "danger";
+/** Alias de compatibilité exporté depuis @ros/ui (refonte Obsidian & Ambre). */
+export const ROS_TOKENS_V04 = ROS_TOKENS;
+
+export type BusinessStatusVariant = "success" | "pending" | "danger" | "info";
+export type ActionVariant = "primary" | "accent" | "secondary" | "danger";

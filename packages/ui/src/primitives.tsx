@@ -16,7 +16,7 @@ export function Card({ children, className = "", ...props }: CardProps) {
   return (
     <div
       data-ros-card="true"
-      className={`rounded-[var(--ros-radius-card)] border border-[var(--ros-border)] bg-[var(--ros-surface)] p-4 sm:p-6 shadow-[var(--ros-shadow-card)] ${className}`.trim()}
+      className={`min-w-0 rounded-[var(--ros-radius-card)] border border-[var(--ros-border)] bg-[var(--ros-surface)] p-4 shadow-[var(--ros-shadow-card)] sm:p-5 ${className}`.trim()}
       {...props}
     >
       {children}
@@ -30,6 +30,7 @@ const STATUS_STYLES: Record<BusinessStatusVariant, string> = {
   pending:
     "bg-[var(--ros-pending-bg)] text-[var(--ros-pending)] border-[var(--ros-pending-border)]",
   danger: "bg-[var(--ros-danger-bg)] text-[var(--ros-danger)] border-[var(--ros-danger-border)]",
+  info: "bg-[var(--ros-info-bg)] text-[var(--ros-info)] border-[var(--ros-info-border)]",
 };
 
 export interface StatusBadgeProps {
@@ -38,13 +39,13 @@ export interface StatusBadgeProps {
 }
 
 /**
- * Badge réservé exclusivement aux statuts métier (confirmé, en attente, erreur/annulé).
- * Ne jamais utiliser pour les étiquettes d'offre ou de démonstration (utiliser NeutralBadge).
+ * Badge réservé exclusivement aux statuts métier (confirmé, en attente, installé, erreur/annulé).
+ * Ne jamais utiliser pour les étiquettes d'offre ou de métadonnées neutres (utiliser NeutralBadge).
  */
 export function StatusBadge({ variant, children }: StatusBadgeProps) {
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium ${STATUS_STYLES[variant]}`}
+      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap ${STATUS_STYLES[variant]}`}
     >
       {children}
     </span>
@@ -53,12 +54,15 @@ export function StatusBadge({ variant, children }: StatusBadgeProps) {
 
 export interface NeutralBadgeProps {
   children: ReactNode;
+  className?: string;
 }
 
-/** Badge neutre violet clair V0.4 : offres, démonstration, métadonnées non-statut. */
-export function NeutralBadge({ children }: NeutralBadgeProps) {
+/** Badge neutre (offres, plan actif, métadonnées non-statut). */
+export function NeutralBadge({ children, className = "" }: NeutralBadgeProps) {
   return (
-    <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--ros-neutral-badge-border)] bg-[var(--ros-neutral-badge-bg)] px-2.5 py-0.5 text-xs font-medium text-[var(--ros-neutral-badge-text)]">
+    <span
+      className={`inline-flex items-center gap-1.5 rounded-full border border-[var(--ros-neutral-badge-border)] bg-[var(--ros-neutral-badge-bg)] px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap text-[var(--ros-neutral-badge-text)] ${className}`.trim()}
+    >
       {children}
     </span>
   );
@@ -66,7 +70,9 @@ export function NeutralBadge({ children }: NeutralBadgeProps) {
 
 const ACTION_VARIANTS: Record<ActionVariant, string> = {
   primary:
-    "bg-[var(--ros-brand-primary)] text-[var(--ros-on-primary)] hover:bg-[var(--ros-brand-primary-hover)] border border-transparent",
+    "bg-[var(--ros-action-primary-bg)] text-[var(--ros-action-primary-text)] hover:bg-[var(--ros-action-primary-hover)] border border-[#252525]",
+  accent:
+    "bg-[var(--ros-brand-accent)] text-[var(--ros-ink)] hover:bg-[var(--ros-brand-gold)] border border-transparent",
   secondary:
     "bg-[var(--ros-surface)] text-[var(--ros-ink)] border border-[var(--ros-border)] hover:bg-[var(--ros-bg)]",
   danger:
@@ -77,7 +83,7 @@ export function getActionButtonClassName(
   variant: ActionVariant = "primary",
   className = "",
 ): string {
-  return `inline-flex min-h-[40px] items-center justify-center rounded-[var(--ros-radius-control)] px-4 py-2 text-sm font-medium transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50 ${ACTION_VARIANTS[variant]} ${className}`.trim();
+  return `inline-flex min-h-[40px] items-center justify-center gap-2 rounded-[var(--ros-radius-control)] px-4 py-2 text-sm font-semibold transition-[background-color,border-color,color,box-shadow,transform,opacity] duration-150 motion-safe:active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100 ${ACTION_VARIANTS[variant]} ${className}`.trim();
 }
 
 export interface ActionButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
@@ -118,7 +124,7 @@ export interface FieldInputProps extends InputHTMLAttributes<HTMLInputElement> {
 export function FieldInput({ id, label, hint, error, className = "", ...props }: FieldInputProps) {
   return (
     <div className="flex flex-col gap-1.5">
-      <label htmlFor={id} className="text-sm font-medium text-[var(--ros-ink)]">
+      <label htmlFor={id} className="text-xs font-semibold text-[var(--ros-ink)]">
         {label}
       </label>
       <input
@@ -153,13 +159,11 @@ export interface FieldSelectProps extends SelectHTMLAttributes<HTMLSelectElement
   children: ReactNode;
 }
 
-/**
- * Champ `<select>` standardisé V0.4 — remplace les `<select>` codés en dur dans les pages.
- */
+/** Champ `<select>` standardisé. */
 export function FieldSelect({
   id,
   label,
-  labelSize = "sm",
+  labelSize = "xs",
   hint,
   error,
   className = "",
@@ -167,9 +171,9 @@ export function FieldSelect({
   ...props
 }: FieldSelectProps) {
   const labelClass =
-    labelSize === "xs"
-      ? "text-xs font-medium text-[var(--ros-ink)]"
-      : "text-sm font-medium text-[var(--ros-ink)]";
+    labelSize === "sm"
+      ? "text-sm font-semibold text-[var(--ros-ink)]"
+      : "text-xs font-semibold text-[var(--ros-ink)]";
   return (
     <div className="flex flex-col gap-1.5">
       <label htmlFor={id} className={labelClass}>
@@ -210,11 +214,25 @@ export function AlertBanner({ variant, title, children }: AlertBannerProps) {
   return (
     <div
       role={variant === "danger" ? "alert" : "status"}
-      className={`rounded-[var(--ros-radius-control)] border px-4 py-3 text-sm ${STATUS_STYLES[variant]}`}
+      className={`ros-anim-banner rounded-[var(--ros-radius-control)] border px-4 py-3 text-sm ${STATUS_STYLES[variant]}`}
     >
       {title ? <p className="font-semibold">{title}</p> : null}
       <div className={title ? "mt-1" : undefined}>{children}</div>
     </div>
+  );
+}
+
+export interface LoadingSkeletonProps {
+  className?: string;
+}
+
+/** Bloc squelette sobre (pulsation d'opacité douce, neutre sous prefers-reduced-motion). */
+export function LoadingSkeleton({ className = "h-4 w-full" }: LoadingSkeletonProps) {
+  return (
+    <div
+      aria-hidden="true"
+      className={`ros-skeleton rounded-[var(--ros-radius-control)] ${className}`.trim()}
+    />
   );
 }
 
@@ -225,19 +243,19 @@ export interface PageHeaderProps {
   actions?: ReactNode;
 }
 
-/**
- * En-tête de page standardisé (utilisable sur tous les écrans `/app/*` y compris Lot 6).
- */
+/** En-tête de page standardisé sur tous les écrans `/app/*`. */
 export function PageHeader({ eyebrow, title, description, actions }: PageHeaderProps) {
   return (
     <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-      <div>
+      <div className="min-w-0">
         {eyebrow ? (
-          <p className="text-xs font-semibold tracking-wider text-[var(--ros-brand-primary)] uppercase">
+          <p className="text-[11px] font-bold tracking-[0.12em] text-[var(--ros-brand-primary)] uppercase">
             {eyebrow}
           </p>
         ) : null}
-        <h1 className="text-2xl font-semibold text-[var(--ros-ink)]">{title}</h1>
+        <h1 className="mt-0.5 text-2xl font-extrabold tracking-tight text-[var(--ros-ink)] sm:text-[26px]">
+          {title}
+        </h1>
         {description ? (
           <p className="mt-1 text-sm text-[var(--ros-text-muted)]">{description}</p>
         ) : null}
@@ -250,24 +268,100 @@ export function PageHeader({ eyebrow, title, description, actions }: PageHeaderP
 export interface StatCardProps {
   label: string;
   value: ReactNode;
-  detail?: string;
+  detail?: ReactNode;
   badge?: ReactNode;
+  icon?: ReactNode;
+  sparkline?: ReactNode;
+  tone?: "light" | "dark";
+  sensitive?: boolean;
   className?: string;
 }
 
 /**
- * Carte indicateur (KPI) tokenisée V0.4 — prête pour les résumés (sièges, quotas, futur dashboard L06).
+ * Carte indicateur (KPI) tokenisée — supporte la variante sombre contrastée (1re carte du dashboard),
+ * icône d'en-tête et courbe sparkline SVG calculée sur données réelles.
  */
-export function StatCard({ label, value, detail, badge, className = "" }: StatCardProps) {
+export function StatCard({
+  label,
+  value,
+  detail,
+  badge,
+  icon,
+  sparkline,
+  tone = "light",
+  sensitive = false,
+  className = "",
+}: StatCardProps) {
+  const isDark = tone === "dark";
   return (
-    <Card className={className}>
-      <div className="flex items-center justify-between gap-2">
-        <p className="text-xs font-medium text-[var(--ros-text-muted)]">{label}</p>
-        {badge ?? null}
+    <div
+      data-ros-card="true"
+      className={`relative min-w-0 rounded-[var(--ros-radius-card)] border p-3.5 shadow-[var(--ros-shadow-card)] sm:p-5 ${
+        isDark
+          ? "border-[#31312E] bg-gradient-to-br from-[#1C1C1B] to-[#242321] text-white"
+          : "border-[var(--ros-border)] bg-gradient-to-br from-[#FAFAFB] to-[#FFFFFF] text-[var(--ros-ink)]"
+      } ${className}`.trim()}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-1.5 sm:gap-2">
+        {icon ? (
+          <span
+            className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--ros-radius-icon)] sm:h-8 sm:w-8 ${
+              isDark
+                ? "bg-[#F59E0B]/15 text-[var(--ros-brand-gold)]"
+                : "bg-[var(--ros-brand-cream)] text-[var(--ros-brand-primary)]"
+            }`}
+          >
+            {icon}
+          </span>
+        ) : (
+          <p
+            className={`min-w-0 break-words text-xs font-semibold ${
+              isDark ? "text-[#B8B8B9]" : "text-[var(--ros-text-muted)]"
+            }`}
+          >
+            {label}
+          </p>
+        )}
+        {badge ? <div className="max-w-full shrink-0">{badge}</div> : null}
       </div>
-      <div className="mt-2 text-2xl font-semibold text-[var(--ros-ink)]">{value}</div>
-      {detail ? <p className="mt-1 text-xs text-[var(--ros-text-muted)]">{detail}</p> : null}
-    </Card>
+
+      {icon ? (
+        <p
+          className={`mt-2.5 break-words text-[11px] font-medium sm:mt-3 sm:text-xs ${
+            isDark ? "text-[#B8B8B9]" : "text-[var(--ros-text-muted)]"
+          }`}
+        >
+          {label}
+        </p>
+      ) : null}
+
+      <div
+        className={`relative z-[1] mt-1 break-words text-2xl font-extrabold tracking-tight tabular-nums sm:mt-1.5 sm:text-3xl ${
+          isDark ? "text-white" : "text-[var(--ros-ink)]"
+        } ${sensitive ? "ros-sensitive" : ""}`.trim()}
+      >
+        {value}
+      </div>
+
+      {detail ? (
+        <p
+          className={`relative z-[1] mt-1.5 break-words text-[11px] leading-snug sm:mt-2 sm:text-xs ${
+            isDark ? "text-[#B8B8B9]" : "text-[var(--ros-text-muted)]"
+          }`}
+        >
+          {detail}
+        </p>
+      ) : null}
+
+      {sparkline ? (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute top-14 right-4 hidden opacity-90 sm:block"
+        >
+          {sparkline}
+        </div>
+      ) : null}
+    </div>
   );
 }
 
@@ -278,9 +372,7 @@ export interface DataTableProps {
   children: ReactNode;
 }
 
-/**
- * Conteneur de tableau responsive & accessible au clavier (`role="region" tabIndex={0}`).
- */
+/** Conteneur de tableau responsive & accessible au clavier (`role="region" tabIndex={0}`). */
 export function DataTable({
   ariaLabel,
   minWidthClass = "min-w-[540px]",
@@ -292,80 +384,11 @@ export function DataTable({
       role="region"
       tabIndex={0}
       aria-label={ariaLabel}
-      className={`mt-4 overflow-x-auto ${className}`.trim()}
+      className={`mt-4 max-w-full overflow-x-auto rounded-[var(--ros-radius-panel)] border border-[var(--ros-border)] ${className}`.trim()}
     >
       <table className={`w-full ${minWidthClass} border-collapse text-left text-sm`}>
         {children}
       </table>
-    </div>
-  );
-}
-
-export interface AppShellNavItem {
-  readonly href: string;
-  readonly label: string;
-}
-
-export interface AppShellProps {
-  brandName?: string;
-  brandBadge?: ReactNode;
-  navItems: readonly AppShellNavItem[];
-  activeHref: string;
-  renderNavLink: (item: AppShellNavItem, isActive: boolean, className: string) => ReactNode;
-  sidebarFooter?: ReactNode;
-  children: ReactNode;
-}
-
-/**
- * AppShell consolidé V0.4 découplé du routeur Next.js :
- * - Sidebar fixe desktop (>= 1024px)
- * - Barre horizontale défilante sur tablette & mobile (< 1024px, 0 overflow à 360px)
- */
-export function AppShell({
-  brandName = "Restaurant OS",
-  brandBadge,
-  navItems,
-  activeHref,
-  renderNavLink,
-  sidebarFooter,
-  children,
-}: AppShellProps) {
-  return (
-    <div className="min-h-screen bg-[var(--ros-bg)] lg:grid lg:grid-cols-[248px_1fr]">
-      <aside className="border-b border-[var(--ros-border)] bg-[var(--ros-surface)] p-4 lg:flex lg:min-h-screen lg:flex-col lg:border-r lg:border-b-0">
-        <div className="flex items-center justify-between gap-2 lg:flex-col lg:items-start">
-          <div className="flex items-center gap-2">
-            <span className="inline-block h-2.5 w-2.5 rounded-full bg-[var(--ros-brand-primary)]" />
-            <span className="text-base font-semibold text-[var(--ros-ink)]">{brandName}</span>
-          </div>
-          {brandBadge ?? null}
-        </div>
-
-        <nav
-          aria-label="Navigation principale"
-          className="mt-4 flex gap-2 overflow-x-auto pb-1 lg:flex-col lg:overflow-visible"
-        >
-          {navItems.map((item) => {
-            const isActive = activeHref === item.href;
-            const linkClass = `whitespace-nowrap rounded-[var(--ros-radius-control)] px-3 py-2 text-sm font-medium transition-colors duration-150 ${
-              isActive
-                ? "bg-[var(--ros-neutral-badge-bg)] text-[var(--ros-neutral-badge-text)]"
-                : "text-[var(--ros-text-muted)] hover:bg-[var(--ros-bg)] hover:text-[var(--ros-ink)]"
-            }`;
-            return renderNavLink(item, isActive, linkClass);
-          })}
-        </nav>
-
-        {sidebarFooter ? (
-          <div className="mt-4 border-t border-[var(--ros-border)] pt-4 lg:mt-auto">
-            {sidebarFooter}
-          </div>
-        ) : null}
-      </aside>
-
-      <main className="mx-auto flex w-full max-w-5xl min-w-0 flex-col gap-6 p-4 sm:p-6">
-        {children}
-      </main>
     </div>
   );
 }
@@ -383,9 +406,7 @@ export interface SegmentedTabsProps<T extends string = string> {
   className?: string;
 }
 
-/**
- * Sélecteur d'onglets segmenté tokenisé V0.4 (ex. Jour/Semaine, Exploitation/Configuration).
- */
+/** Sélecteur d'onglets segmenté (pilule sombre active inspirée du dashboard de référence). */
 export function SegmentedTabs<T extends string = string>({
   ariaLabel,
   options,
@@ -397,7 +418,7 @@ export function SegmentedTabs<T extends string = string>({
     <div
       role="tablist"
       aria-label={ariaLabel}
-      className={`inline-flex max-w-full flex-wrap gap-1 rounded-[var(--ros-radius-control)] border border-[var(--ros-border)] bg-[var(--ros-bg)] p-1 ${className}`.trim()}
+      className={`inline-flex max-w-full flex-nowrap items-center gap-1 rounded-full border border-[var(--ros-border)] bg-[var(--ros-bg)] p-1 ${className}`.trim()}
     >
       {options.map((option) => {
         const active = option.value === value;
@@ -408,9 +429,9 @@ export function SegmentedTabs<T extends string = string>({
             role="tab"
             aria-selected={active}
             onClick={() => onChange(option.value)}
-            className={`min-h-[36px] rounded-[var(--ros-radius-icon)] px-3 py-1.5 text-xs font-medium transition-colors duration-150 ${
+            className={`min-h-[34px] whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors duration-150 ${
               active
-                ? "bg-[var(--ros-surface)] text-[var(--ros-ink)] shadow-[var(--ros-shadow-card)]"
+                ? "bg-[var(--ros-action-primary-bg)] text-white shadow-xs"
                 : "text-[var(--ros-text-muted)] hover:text-[var(--ros-ink)]"
             }`}
           >
@@ -429,9 +450,7 @@ export interface EmptyStateProps {
   className?: string;
 }
 
-/**
- * État vide standardisé V0.4 — garantit cohérence visuelle et accessibilité sur toutes les vues.
- */
+/** État vide standardisé. */
 export function EmptyState({ title, description, action, className = "" }: EmptyStateProps) {
   return (
     <div
@@ -452,15 +471,13 @@ export interface ProgressBarProps {
 }
 
 const PROGRESS_FILL: Record<NonNullable<ProgressBarProps["variant"]>, string> = {
-  primary: "bg-[var(--ros-brand-primary)]",
+  primary: "bg-[var(--ros-brand-accent)]",
   success: "bg-[var(--ros-success)]",
   pending: "bg-[var(--ros-pending)]",
   danger: "bg-[var(--ros-danger)]",
 };
 
-/**
- * Barre de progression tokenisée V0.4 (ex. taux d'occupation couverts / capacité réelle).
- */
+/** Barre de progression tokenisée (ex. taux d'occupation couverts / capacité réelle). */
 export function ProgressBar({
   valuePercent,
   ariaLabel,

@@ -248,14 +248,14 @@ async function main() {
       if (metrics.overflowX > 2) {
         throw new Error(`Débordement horizontal détecté sur /app/abonnement (${vp.name}) : +${metrics.overflowX}px`);
       }
-      if (metrics.brandPrimary.toLowerCase() !== "#6647f0") {
-        throw new Error(`Token V0.4 --ros-brand-primary altéré : ${metrics.brandPrimary}`);
+      if (metrics.brandPrimary.toLowerCase() !== "#b45309") {
+        throw new Error(`Token --ros-brand-primary altéré : ${metrics.brandPrimary}`);
       }
       if (
-        metrics.bg.toLowerCase() !== "#f8f9fd" ||
+        metrics.bg.toLowerCase() !== "#f7f7f8" ||
         !["#fff", "#ffffff"].includes(metrics.surface.toLowerCase())
       ) {
-        throw new Error(`Tokens V0.4 --ros-bg/--ros-surface altérés : ${metrics.bg} / ${metrics.surface}`);
+        throw new Error(`Tokens --ros-bg/--ros-surface altérés : ${metrics.bg} / ${metrics.surface}`);
       }
       if (FORBIDDEN_PRICE_REGEX.test(metrics.bodyText)) {
         throw new Error(`Tarif FCFA hypothétique détecté (${vp.name}) !`);

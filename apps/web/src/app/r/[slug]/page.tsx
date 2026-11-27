@@ -2,9 +2,22 @@ import { PublicBookingFlow } from "@/components/PublicBookingFlow";
 import { loadPublicRestaurantBySlug } from "@/lib/widget-cors";
 import { AVAILABILITY_POLICY_V42, isWidgetEnabledForPlan } from "@ros/domain";
 import { Card, getActionButtonClassName, NeutralBadge } from "@ros/ui";
+import type { Metadata } from "next";
 import Link from "next/link";
 
 export const dynamic = "force-dynamic";
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ slug: string }>;
+}): Promise<Metadata> {
+  const { slug } = await params;
+  const ctx = await loadPublicRestaurantBySlug(slug);
+  return {
+    title: ctx ? `Réserver — ${ctx.name}` : "Établissement introuvable",
+  };
+}
 
 /**
  * Page publique de réservation client `/r/{slug}` (Lot 5 — Maquettes 02 & 16, ClickUp V0.4).
@@ -47,13 +60,26 @@ export default async function PublicRestaurantBookingPage({
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--ros-border)] pb-4">
         <Link
           href="/"
-          className="inline-flex items-center gap-2 text-base font-semibold text-[var(--ros-ink)]"
+          className="inline-flex items-center gap-2 text-base font-extrabold tracking-tight text-[var(--ros-ink)]"
         >
           <span
             aria-hidden="true"
-            className="inline-block h-2.5 w-2.5 rounded-full bg-[var(--ros-brand-primary)]"
-          />
-          Restaurant OS
+            className="grid h-7 w-7 place-items-center rounded-[8px] bg-[var(--ros-brand-accent)] text-[#111111]"
+          >
+            <svg
+              width="15"
+              height="15"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="M3 18h18M4 15a8 8 0 0 1 16 0H4ZM12 5V3M10 3h4" />
+            </svg>
+          </span>
+          Restaurant<span className="text-[var(--ros-brand-primary)]">OS</span>
         </Link>
         <div className="flex flex-wrap items-center gap-2">
           <NeutralBadge>{ctx.timezone}</NeutralBadge>

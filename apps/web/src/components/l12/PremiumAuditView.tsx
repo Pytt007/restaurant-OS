@@ -49,6 +49,74 @@ export interface PremiumAuditViewProps {
   onRefreshAdmin: () => void;
 }
 
+const AUDIT_ACTION_LABELS_FR: Record<string, string> = {
+  reservation_created: "Réservation créée",
+  reservation_confirmed: "Réservation confirmée",
+  reservation_rejected: "Réservation refusée",
+  reservation_canceled: "Réservation annulée",
+  reservation_updated: "Réservation modifiée",
+  reservation_reassigned: "Table ou zone réaffectée",
+  reservation_checked_in: "Arrivée enregistrée",
+  reservation_seated: "Placement à table",
+  reservation_completed: "Service clôturé",
+  reservation_no_show: "Marquée no-show",
+  report_created: "Rapport créé",
+  report_updated: "Rapport mis à jour",
+  report_shared: "Rapport partagé",
+  report_share_revoked: "Partage de rapport révoqué",
+  report_copied: "Rapport copié",
+  report_exported: "Rapport exporté (CSV)",
+  report_exported_csv: "Rapport exporté (CSV)",
+  customer_created: "Fiche client créée",
+  customer_updated: "Fiche client modifiée",
+  member_invited: "Collaborateur invité",
+  member_role_updated: "Rôle du collaborateur modifié",
+  member_suspended: "Collaborateur suspendu",
+  member_reactivated: "Collaborateur réactivé",
+  invitation_revoked: "Invitation révoquée",
+  role_created: "Rôle personnalisé créé",
+  role_updated: "Permissions du rôle modifiées",
+  custom_role_updated: "Rôle personnalisé modifié",
+  schedules_updated: "Horaires et services modifiés",
+  restaurant_updated: "Paramètres du restaurant modifiés",
+  restaurant_activated: "Établissement activé",
+  ownership_transfer_initiated: "Transfert de propriété initié",
+  ownership_transfer_accepted: "Transfert de propriété accepté",
+  ownership_transfer_revoked: "Transfert de propriété révoqué",
+  import_committed: "Import de données finalisé",
+  export_created: "Archive de portabilité générée",
+  export_downloaded: "Archive de portabilité téléchargée",
+  downgrade_scheduled: "Descente de formule programmée",
+  downgrade_canceled: "Descente de formule annulée",
+};
+
+const AUDIT_OBJECT_LABELS_FR: Record<string, string> = {
+  reservation: "Réservation",
+  saved_report: "Rapport sauvegardé",
+  report_share: "Partage de rapport",
+  customer: "Fiche client",
+  member: "Collaborateur",
+  membership: "Collaborateur",
+  invitation: "Invitation",
+  role: "Rôle",
+  restaurant: "Restaurant",
+  schedule: "Horaires",
+  ownership_transfer: "Transfert de propriété",
+  import_job: "Lot d'import",
+  export_job: "Export de portabilité",
+  subscription: "Abonnement",
+  table: "Table",
+  zone: "Zone",
+};
+
+function formatAuditActionFr(action: string): string {
+  return AUDIT_ACTION_LABELS_FR[action] ?? action.replace(/_/g, " ");
+}
+
+function formatAuditObjectFr(objectKind: string): string {
+  return AUDIT_OBJECT_LABELS_FR[objectKind] ?? objectKind.replace(/_/g, " ");
+}
+
 function formatTimeFr(iso: string): string {
   try {
     return new Intl.DateTimeFormat("fr-FR", {
@@ -131,7 +199,7 @@ export function PremiumAuditView({
         forbidden ? (
           <AlertBanner variant="pending" title="Journal d’audit réservé à la formule Premium">
             {error ??
-              "La consultation du journal d’audit détaillé nécessite la formule Premium et la permission audit:read (DEC-041)."}
+              "La consultation du journal d’audit détaillé nécessite la formule Premium et la permission audit:read."}
           </AlertBanner>
         ) : !data ? (
           <Card>
@@ -159,44 +227,48 @@ export function PremiumAuditView({
                     Journal des actions importantes
                   </h2>
                   <p className="text-xs text-[var(--ros-text-muted)]">
-                    Journal append-only (immuable) isolé à {data.restaurant.name}.
+                    Historique immuable des opérations sensibles isolé à {data.restaurant.name}.
                   </p>
                 </div>
 
-                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                  <FieldSelect
-                    id="audit-family"
-                    label="Catégorie"
-                    labelSize="xs"
-                    value={family}
-                    onChange={(e) =>
-                      onFamilyChange(e.target.value as "all" | AuditEventFamilyDto)
-                    }
-                  >
-                    <option value="all">Toutes</option>
-                    <option value="reservation">Réservation</option>
-                    <option value="reassignment">Réaffectation</option>
-                    <option value="staff">Collaborateurs</option>
-                    <option value="permissions">Permissions</option>
-                    <option value="sensitive_settings">Réglages sensibles</option>
-                    <option value="reports">Rapports</option>
-                    <option value="crm">CRM Clients</option>
-                  </FieldSelect>
+                <div className="grid gap-3 sm:grid-cols-2 lg:flex lg:flex-wrap lg:items-end">
+                  <div className="min-w-[165px]">
+                    <FieldSelect
+                      id="audit-family"
+                      label="Catégorie"
+                      labelSize="xs"
+                      value={family}
+                      onChange={(e) =>
+                        onFamilyChange(e.target.value as "all" | AuditEventFamilyDto)
+                      }
+                    >
+                      <option value="all">Toutes</option>
+                      <option value="reservation">Réservation</option>
+                      <option value="reassignment">Réaffectation</option>
+                      <option value="staff">Collaborateurs</option>
+                      <option value="permissions">Permissions</option>
+                      <option value="sensitive_settings">Réglages sensibles</option>
+                      <option value="reports">Rapports</option>
+                      <option value="crm">CRM Clients</option>
+                    </FieldSelect>
+                  </div>
 
-                  <FieldSelect
-                    id="audit-actor"
-                    label="Acteur"
-                    labelSize="xs"
-                    value={actorUserId}
-                    onChange={(e) => onActorChange(e.target.value)}
-                  >
-                    <option value="">Tous les acteurs</option>
-                    {data.actors.map((a) => (
-                      <option key={a.userId} value={a.userId}>
-                        {a.name}
-                      </option>
-                    ))}
-                  </FieldSelect>
+                  <div className="min-w-[185px]">
+                    <FieldSelect
+                      id="audit-actor"
+                      label="Acteur"
+                      labelSize="xs"
+                      value={actorUserId}
+                      onChange={(e) => onActorChange(e.target.value)}
+                    >
+                      <option value="">Tous les acteurs</option>
+                      {data.actors.map((a) => (
+                        <option key={a.userId} value={a.userId}>
+                          {a.name}
+                        </option>
+                      ))}
+                    </FieldSelect>
+                  </div>
 
                   <FieldInput
                     id="audit-date-from"
@@ -222,43 +294,78 @@ export function PremiumAuditView({
                   description="Les actions sensibles (réservations, réaffectations, collaborateurs, permissions, rapports) sont tracées automatiquement."
                 />
               ) : (
-                <DataTable ariaLabel="Journal d'audit Premium">
-                  <thead>
-                    <tr className="border-b border-[var(--ros-border)] text-xs uppercase text-[var(--ros-text-muted)]">
-                      <th className="py-3 pr-3 font-medium">Heure</th>
-                      <th className="py-3 px-3 font-medium">Acteur</th>
-                      <th className="py-3 px-3 font-medium">Action</th>
-                      <th className="py-3 px-3 font-medium">Catégorie</th>
-                      <th className="py-3 pl-3 font-medium">Résultat</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[var(--ros-border)]">
+                <>
+                  {/* Vue cartes mobile (< 640px) — FIX-09 */}
+                  <div className="mt-4 flex flex-col gap-2.5 sm:hidden" aria-label="Événements d'audit">
                     {data.events.map((ev) => (
-                      <tr key={ev.id}>
-                        <td className="py-3 pr-3 whitespace-nowrap text-xs text-[var(--ros-text-muted)]">
-                          {formatTimeFr(ev.occurredAt)}
-                        </td>
-                        <td className="py-3 px-3 font-semibold text-[var(--ros-ink)]">
-                          {ev.actorName}
-                        </td>
-                        <td className="py-3 px-3 text-[var(--ros-ink)]">
-                          <span>{ev.action}</span>
-                          <span className="ml-2 text-xs text-[var(--ros-text-muted)]">
-                            ({ev.objectKind})
-                          </span>
-                        </td>
-                        <td className="py-3 px-3">
+                      <article
+                        key={ev.id}
+                        className="rounded-[var(--ros-radius-control)] border border-[var(--ros-border)] bg-[var(--ros-bg)] p-3 text-xs"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <p className="font-semibold text-[var(--ros-ink)]">
+                              {formatAuditActionFr(ev.action)}
+                            </p>
+                            <p className="mt-0.5 text-[var(--ros-text-muted)]">
+                              {formatAuditObjectFr(ev.objectKind)} · {ev.actorName}
+                            </p>
+                          </div>
+                          <StatusBadge variant="success">Enregistré</StatusBadge>
+                        </div>
+                        <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
                           <NeutralBadge>
                             {AUDIT_FAMILY_LABELS_FR[ev.eventFamily] ?? ev.eventFamily}
                           </NeutralBadge>
-                        </td>
-                        <td className="py-3 pl-3">
-                          <StatusBadge variant="success">Enregistré</StatusBadge>
-                        </td>
-                      </tr>
+                          <span className="text-[11px] text-[var(--ros-text-muted)]">
+                            {formatTimeFr(ev.occurredAt)}
+                          </span>
+                        </div>
+                      </article>
                     ))}
-                  </tbody>
-                </DataTable>
+                  </div>
+
+                  {/* Vue tableau desktop/tablette (>= 640px) */}
+                  <div className="hidden sm:block">
+                    <DataTable ariaLabel="Journal d'audit Premium">
+                      <thead>
+                        <tr className="border-b border-[var(--ros-border)] text-xs uppercase text-[var(--ros-text-muted)]">
+                          <th className="py-3 pr-3 font-medium">Heure</th>
+                          <th className="py-3 px-3 font-medium">Acteur</th>
+                          <th className="py-3 px-3 font-medium">Action</th>
+                          <th className="py-3 px-3 font-medium">Catégorie</th>
+                          <th className="py-3 pl-3 font-medium">Résultat</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[var(--ros-border)]">
+                        {data.events.map((ev) => (
+                          <tr key={ev.id}>
+                            <td className="py-3 pr-3 whitespace-nowrap text-xs text-[var(--ros-text-muted)]">
+                              {formatTimeFr(ev.occurredAt)}
+                            </td>
+                            <td className="py-3 px-3 font-semibold text-[var(--ros-ink)]">
+                              {ev.actorName}
+                            </td>
+                            <td className="py-3 px-3 text-[var(--ros-ink)]">
+                              <span>{formatAuditActionFr(ev.action)}</span>
+                              <span className="ml-2 text-xs text-[var(--ros-text-muted)]">
+                                ({formatAuditObjectFr(ev.objectKind)})
+                              </span>
+                            </td>
+                            <td className="py-3 px-3">
+                              <NeutralBadge>
+                                {AUDIT_FAMILY_LABELS_FR[ev.eventFamily] ?? ev.eventFamily}
+                              </NeutralBadge>
+                            </td>
+                            <td className="py-3 pl-3">
+                              <StatusBadge variant="success">Enregistré</StatusBadge>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </DataTable>
+                  </div>
+                </>
               )}
 
               {data.pagination.nextCursor ? (

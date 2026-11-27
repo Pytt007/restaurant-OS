@@ -128,8 +128,8 @@ export default function OnboardingPage() {
     <main className="mx-auto flex min-h-screen max-w-3xl flex-col gap-6 px-4 py-6 sm:px-6 sm:py-8">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <div className="mb-2 flex items-center gap-2">
-            <NeutralBadge>Onboarding L01</NeutralBadge>
+          <div className="mb-2 flex flex-wrap items-center gap-2">
+            <NeutralBadge>Configuration initiale</NeutralBadge>
             <StatusBadge variant="pending">Brouillon (essai non démarré)</StatusBadge>
           </div>
           <h1 className="text-2xl font-semibold text-[var(--ros-ink)]">
@@ -137,7 +137,7 @@ export default function OnboardingPage() {
           </h1>
           <p className="mt-1 text-sm text-[var(--ros-text-muted)]">
             Un seul essai Pro de 14 jours est accordé par organisation et ne commence
-            qu&apos;après activation explicite de l&apos;établissement (DEC-013, DEC-016).
+            qu&apos;après activation explicite de l&apos;établissement.
           </p>
         </div>
         <Link href="/app" className={getActionButtonClassName("secondary")}>
@@ -193,7 +193,7 @@ export default function OnboardingPage() {
         <Card>
           <h2 className="text-base font-semibold text-[var(--ros-ink)]">2. Restaurant</h2>
           <p className="mt-1 text-xs text-[var(--ros-text-muted)]">
-            Créé en statut brouillon avec le fuseau IANA du restaurant (DEC-064).
+            Créé en statut brouillon avec le fuseau horaire du restaurant.
           </p>
 
           <form onSubmit={handleCreateRestaurant} className="mt-4 flex flex-col gap-3">

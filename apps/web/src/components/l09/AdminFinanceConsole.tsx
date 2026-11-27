@@ -51,13 +51,33 @@ export interface AdminFinanceConsoleProps {
 function caseTypeLabel(caseType: FinancialResolutionCaseTypeDto): string {
   switch (caseType) {
     case "multi_cycle_unpaid":
-      return "Impayés multi-cycles (DEC-028)";
+      return "Impayés multi-cycles";
     case "prepaid_plan_change_conflict":
-      return "Conflit cycle prépayé (DEC-049)";
+      return "Conflit cycle prépayé";
     case "uncertain_payment_review":
       return "Rapprochement paiement incertain";
     case "downgrade_transition_conflict":
       return "Conflit descente à l'échéance";
+  }
+}
+
+function restaurantSubscriptionStateFr(state: string | null | undefined): string {
+  switch (state) {
+    case "trial":
+      return "Essai Pro";
+    case "active":
+      return "Actif";
+    case "grace":
+      return "Grâce 72h";
+    case "restricted":
+      return "Restreint";
+    case "closed":
+      return "Fermé";
+    case null:
+    case undefined:
+      return "Brouillon";
+    default:
+      return state;
   }
 }
 
@@ -137,8 +157,10 @@ export function AdminFinanceConsole({
         }
       />
 
-      <AlertBanner variant="pending" title="Garde-fou financier V4.2 (DEC-028, DEC-049, DEC-058, DEC-059)">
-        {data.securityNotice}
+      <AlertBanner variant="pending" title="Garde-fou financier">
+        Aucune dette rétroactive automatique, aucun remboursement ni prorata automatique, et aucune
+        activation manuelle d&apos;abonnement ou de paiement sans preuve vérifiée côté serveur et
+        accord explicite du propriétaire.
       </AlertBanner>
 
       {error ? (
@@ -161,7 +183,7 @@ export function AdminFinanceConsole({
         <StatCard
           label="Établissements avec prépaiement"
           value={String(prepaidCount)}
-          detail="Changement immédiat bloqué (DEC-049)"
+          detail="Changement immédiat bloqué"
         />
         <StatCard
           label="Commandes en rapprochement"
@@ -185,7 +207,7 @@ export function AdminFinanceConsole({
             {data.restaurants.map((r) => (
               <option key={r.restaurantId} value={r.restaurantId}>
                 {r.restaurantName} ({r.currentPlanCode.toUpperCase()} ·{" "}
-                {r.subscriptionState ?? "brouillon"})
+                {restaurantSubscriptionStateFr(r.subscriptionState)})
               </option>
             ))}
           </FieldSelect>
@@ -195,8 +217,8 @@ export function AdminFinanceConsole({
             value={caseType}
             onChange={(e) => setCaseType(e.target.value as FinancialResolutionCaseTypeDto)}
           >
-            <option value="multi_cycle_unpaid">Impayés multi-cycles (DEC-028)</option>
-            <option value="prepaid_plan_change_conflict">Conflit cycle futur prépayé (DEC-049)</option>
+            <option value="multi_cycle_unpaid">Impayés multi-cycles</option>
+            <option value="prepaid_plan_change_conflict">Conflit cycle futur prépayé</option>
             <option value="uncertain_payment_review">Paiement incertain / en rapprochement</option>
             <option value="downgrade_transition_conflict">Conflit descente à l&apos;échéance</option>
           </FieldSelect>
@@ -433,41 +455,100 @@ export function AdminFinanceConsole({
         )}
       </Card>
 
-      {/* Tableau de synthèse des établissements */}
+      {/* Synthèse des établissements : cartes lisibles sur mobile (< 640px) + tableau desktop */}
       <Card>
         <h2 className="text-base font-semibold text-[var(--ros-ink)]">
           État commercial des établissements
         </h2>
-        <DataTable ariaLabel="État commercial des établissements">
-          <thead>
-            <tr className="border-b border-[var(--ros-border)] text-xs text-[var(--ros-text-muted)]">
-              <th className="py-2 pr-3 font-medium">Établissement</th>
-              <th className="py-2 pr-3 font-medium">Formule</th>
-              <th className="py-2 pr-3 font-medium">État abonnement</th>
-              <th className="py-2 pr-3 font-medium">Prépaiement</th>
-              <th className="py-2 font-medium">Dossiers ouverts</th>
-            </tr>
-          </thead>
-          <tbody>
-            {data.restaurants.length === 0 ? (
-              <tr>
-                <td colSpan={5} className="py-4 text-xs text-[var(--ros-text-muted)]">
-                  Aucun établissement trouvé.
-                </td>
-              </tr>
-            ) : (
-              data.restaurants.map((r) => (
-                <tr key={r.restaurantId} className="border-b border-[var(--ros-border)] text-xs">
-                  <td className="py-2 pr-3 font-medium text-[var(--ros-ink)]">{r.restaurantName}</td>
-                  <td className="py-2 pr-3">{r.currentPlanCode.toUpperCase()}</td>
-                  <td className="py-2 pr-3">{r.subscriptionState ?? "brouillon"}</td>
-                  <td className="py-2 pr-3">{r.hasPrepaidFutureCycle ? "Oui (bloquant)" : "Non"}</td>
-                  <td className="py-2">{r.openResolutionsCount}</td>
-                </tr>
-              ))
-            )}
-          </tbody>
-        </DataTable>
+
+        {data.restaurants.length === 0 ? (
+          <p className="mt-3 text-xs text-[var(--ros-text-muted)]">
+            Aucun établissement trouvé.
+          </p>
+        ) : (
+          <>
+            {/* Vue cartes mobile (< 640px) — lisible sans rognage à 360px */}
+            <div
+              className="mt-4 flex flex-col gap-3 sm:hidden"
+              aria-label="Liste des établissements supervisés"
+            >
+              {data.restaurants.map((r) => (
+                <article
+                  key={r.restaurantId}
+                  data-admin-restaurant-card={r.restaurantId}
+                  className="rounded-[var(--ros-radius-control)] border border-[var(--ros-border)] bg-[var(--ros-bg)] p-3.5 text-xs"
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <p className="text-sm font-semibold text-[var(--ros-ink)]">
+                      {r.restaurantName}
+                    </p>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <NeutralBadge>{r.currentPlanCode.toUpperCase()}</NeutralBadge>
+                      <StatusBadge
+                        variant={
+                          r.subscriptionState === "active" || r.subscriptionState === "trial"
+                            ? "success"
+                            : r.subscriptionState === "restricted" ||
+                                r.subscriptionState === "closed"
+                              ? "danger"
+                              : "pending"
+                        }
+                      >
+                        {restaurantSubscriptionStateFr(r.subscriptionState)}
+                      </StatusBadge>
+                    </div>
+                  </div>
+                  <dl className="mt-3 grid grid-cols-2 gap-2 border-t border-[var(--ros-border)] pt-2.5">
+                    <div>
+                      <dt className="text-[11px] text-[var(--ros-text-muted)]">Prépaiement</dt>
+                      <dd className="mt-0.5 font-medium text-[var(--ros-ink)]">
+                        {r.hasPrepaidFutureCycle ? "Oui (bloquant)" : "Non"}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-[11px] text-[var(--ros-text-muted)]">Dossiers ouverts</dt>
+                      <dd className="mt-0.5 font-semibold text-[var(--ros-ink)]">
+                        {r.openResolutionsCount}
+                      </dd>
+                    </div>
+                  </dl>
+                </article>
+              ))}
+            </div>
+
+            {/* Vue tableau desktop / tablette (>= 640px) */}
+            <div className="hidden sm:block">
+              <DataTable ariaLabel="État commercial des établissements">
+                <thead>
+                  <tr className="border-b border-[var(--ros-border)] text-xs text-[var(--ros-text-muted)]">
+                    <th className="py-2 pr-3 font-medium">Établissement</th>
+                    <th className="py-2 pr-3 font-medium">Formule</th>
+                    <th className="py-2 pr-3 font-medium">État abonnement</th>
+                    <th className="py-2 pr-3 font-medium">Prépaiement</th>
+                    <th className="py-2 font-medium">Dossiers ouverts</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.restaurants.map((r) => (
+                    <tr key={r.restaurantId} className="border-b border-[var(--ros-border)] text-xs">
+                      <td className="py-2 pr-3 font-medium text-[var(--ros-ink)]">
+                        {r.restaurantName}
+                      </td>
+                      <td className="py-2 pr-3">{r.currentPlanCode.toUpperCase()}</td>
+                      <td className="py-2 pr-3">
+                        {restaurantSubscriptionStateFr(r.subscriptionState)}
+                      </td>
+                      <td className="py-2 pr-3">
+                        {r.hasPrepaidFutureCycle ? "Oui (bloquant)" : "Non"}
+                      </td>
+                      <td className="py-2">{r.openResolutionsCount}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </DataTable>
+            </div>
+          </>
+        )}
       </Card>
     </div>
   );

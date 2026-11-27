@@ -14,7 +14,12 @@ import Link from "next/link";
 export default function RapportsPage() {
   const { me, loading: meLoading, error: meError } = useMeSession();
   const activeRestaurantId = me?.activeRestaurantId ?? null;
-  const reports = usePremiumReports(activeRestaurantId);
+  const activeRestaurant =
+    me?.restaurants.find((r) => r.id === activeRestaurantId) ?? null;
+  const planAllowsReports = Boolean(
+    activeRestaurant && activeRestaurant.currentPlanCode !== "starter",
+  );
+  const reports = usePremiumReports(planAllowsReports ? activeRestaurantId : null);
 
   if (meLoading || !me) {
     return (
@@ -33,7 +38,7 @@ export default function RapportsPage() {
         <AlertBanner variant="pending" title="Aucun établissement actif">
           Sélectionnez ou créez un restaurant pour accéder aux rapports.
         </AlertBanner>
-      ) : reports.forbidden ? (
+      ) : !planAllowsReports || reports.forbidden ? (
         <AlertBanner variant="pending" title="Rapports non disponibles sur votre formule ou rôle">
           {reports.error ??
             "Les rapports analytiques nécessitent la formule Pro ou Premium ainsi que la permission report:read."}{" "}

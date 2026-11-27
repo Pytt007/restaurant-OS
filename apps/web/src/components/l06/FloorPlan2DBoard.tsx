@@ -18,7 +18,8 @@ import {
   getActionButtonClassName,
 } from "@ros/ui";
 import Link from "next/link";
-import { useState, type FormEvent } from "react";
+import { useMemo, useState, type FormEvent } from "react";
+import { computeFloorPlanLayout, formatSavedTableCoordinates } from "./floorplan-layout";
 import { reservationStateLabel, reservationStateVariant } from "./reservation-format";
 
 export interface FloorPlan2DBoardProps {
@@ -107,9 +108,35 @@ export function FloorPlan2DBoard({
   const allow2D = data.entitlements.floorPlan2D;
   const effectiveMode = allow2D ? displayMode : "list";
   const occupancy = data.occupancy;
-  const visibleTables = data.tables.filter(
-    (t) => selectedZoneId === "all" || t.zoneId === selectedZoneId,
+  const visibleTables = useMemo(
+    () => data.tables.filter((t) => selectedZoneId === "all" || t.zoneId === selectedZoneId),
+    [data.tables, selectedZoneId],
   );
+  // Chaque zone dispose de son propre repère 2D (0..5000) pour éviter toute superposition entre salles distinctes
+  const zoneMapGroups = useMemo(() => {
+    const groups = new Map<
+      string,
+      { zoneId: string; zoneName: string; tables: typeof visibleTables }
+    >();
+    for (const t of visibleTables) {
+      const existing = groups.get(t.zoneId);
+      if (existing) {
+        existing.tables.push(t);
+      } else {
+        groups.set(t.zoneId, { zoneId: t.zoneId, zoneName: t.zoneName, tables: [t] });
+      }
+    }
+    return Array.from(groups.values()).map((group) => ({
+      ...group,
+      layout: computeFloorPlanLayout(
+        group.tables.map((t) => ({
+          id: t.id,
+          posX: t.layout2d?.posX ?? null,
+          posY: t.layout2d?.posY ?? null,
+        })),
+      ),
+    }));
+  }, [visibleTables]);
   const activeSelectedTable =
     visibleTables.find((t) => t.id === selectedTableId) ?? visibleTables[0] ?? null;
 
@@ -212,7 +239,7 @@ export function FloorPlan2DBoard({
             <div>
               <h2 className="text-base font-semibold text-[var(--ros-ink)]">
                 {effectiveMode === "map"
-                  ? "Plan de salle 2D opérationnel"
+                  ? "Plan de salle 2D"
                   : "Occupation des tables (vue liste)"}
               </h2>
               <p className="mt-0.5 text-xs text-[var(--ros-text-muted)]">
@@ -235,59 +262,99 @@ export function FloorPlan2DBoard({
             </div>
           ) : effectiveMode === "map" ? (
             <>
-              <div
-                role="region"
-                tabIndex={0}
-                aria-label="Plan de salle 2D interactif"
-                className="mt-4 overflow-x-auto"
-              >
-                <div className="relative h-[420px] min-w-[560px] rounded-[var(--ros-radius-control)] border border-[var(--ros-border)] bg-[var(--ros-bg)]">
-                  {visibleTables.map((t, idx) => {
-                    const leftPct = Math.min(
-                      80,
-                      Math.max(4, t.layout2d?.posX ?? (idx % 4) * 22 + 6),
-                    );
-                    const topPct = Math.min(
-                      76,
-                      Math.max(8, t.layout2d?.posY ?? Math.floor(idx / 4) * 32 + 12),
-                    );
-                    const st =
-                      occupancy?.tableStatuses[t.id]?.status ??
-                      (t.isActive && t.zoneIsActive ? "free" : "inactive");
-                    const pill = statusPillInfo(st);
-                    const isSelected = activeSelectedTable?.id === t.id;
-                    const resLabel = occupancy?.tableStatuses[t.id]?.reservation?.customerName;
-
-                    return (
-                      <button
-                        key={t.id}
-                        type="button"
-                        onClick={() => onSelectTable(t.id)}
-                        aria-pressed={isSelected}
-                        aria-label={`Table ${t.label}, ${t.maxCapacity} places, ${pill.label}`}
-                        // Exception justifiée P1 : coordonnées dynamiques 2D issues de PostgreSQL L03
-                        style={{ left: `${leftPct}%`, top: `${topPct}%` }}
-                        className={`absolute flex w-28 flex-col items-center justify-center rounded-[var(--ros-radius-control)] border px-2.5 py-2.5 text-center shadow-[var(--ros-shadow-card)] transition-all duration-150 ${
-                          pill.tileClass
-                        } ${
-                          isSelected
-                            ? "ring-2 ring-[var(--ros-brand-primary)] ring-offset-2"
-                            : "hover:opacity-95"
-                        }`}
-                      >
-                        <strong className="text-sm font-semibold">{t.label}</strong>
-                        <span className="text-[11px]">
-                          {t.maxCapacity} pl. · {pill.label}
+              <p className="mt-2 text-[11px] text-[var(--ros-text-muted)] sm:hidden">
+                Faites glisser le plan horizontalement ou basculez en Vue liste pour parcourir les
+                tables.
+              </p>
+              <div className="mt-3 flex flex-col gap-4">
+                {zoneMapGroups.map((group) => (
+                  <section
+                    key={group.zoneId}
+                    aria-label={`Plan 2D — ${group.zoneName}`}
+                    className="flex flex-col gap-2"
+                  >
+                    {zoneMapGroups.length > 1 ? (
+                      <div className="flex items-center justify-between gap-2">
+                        <h3 className="text-xs font-semibold tracking-wide text-[var(--ros-text-muted)] uppercase">
+                          {group.zoneName}
+                        </h3>
+                        <span className="text-[11px] text-[var(--ros-text-muted)]">
+                          {group.tables.length} table(s)
                         </span>
-                        {resLabel ? (
-                          <span className="mt-0.5 max-w-full truncate text-[10px] font-medium">
-                            {resLabel}
-                          </span>
-                        ) : null}
-                      </button>
-                    );
-                  })}
-                </div>
+                      </div>
+                    ) : null}
+                    <div
+                      role="region"
+                      tabIndex={0}
+                      aria-label={`Plan de salle 2D — ${group.zoneName}`}
+                      className="overflow-x-auto pb-1"
+                    >
+                      <div
+                        data-floorplan-mode={group.layout.mode}
+                        data-floorplan-zone={group.zoneName}
+                        style={{
+                          minWidth: `${group.layout.canvasMinWidthPx}px`,
+                          height: `${group.layout.canvasHeightPx}px`,
+                          backgroundImage:
+                            "radial-gradient(#DEDED9 0.75px, transparent 0.75px)",
+                          backgroundSize: "17px 17px",
+                        }}
+                        className="relative rounded-[var(--ros-radius-card)] border border-[var(--ros-border)] bg-[#F9F9F7]"
+                      >
+                        {group.tables.map((t) => {
+                          const placement = group.layout.placementsById[t.id] ?? {
+                            leftPercent: 3,
+                            topPercent: 8,
+                            isAutoPlaced: true,
+                            savedX: null,
+                            savedY: null,
+                          };
+                          const st =
+                            occupancy?.tableStatuses[t.id]?.status ??
+                            (t.isActive && t.zoneIsActive ? "free" : "inactive");
+                          const pill = statusPillInfo(st);
+                          const isSelected = activeSelectedTable?.id === t.id;
+                          const resLabel = occupancy?.tableStatuses[t.id]?.reservation?.customerName;
+
+                          return (
+                            <button
+                              key={t.id}
+                              type="button"
+                              onClick={() => onSelectTable(t.id)}
+                              aria-pressed={isSelected}
+                              data-table-id={t.id}
+                              data-saved-x={t.layout2d?.posX ?? ""}
+                              data-saved-y={t.layout2d?.posY ?? ""}
+                              aria-label={`Table ${t.label}, ${t.maxCapacity} places, ${pill.label}, ${formatSavedTableCoordinates(t.layout2d?.posX, t.layout2d?.posY)}`}
+                              // Exception justifiée P1 : projection responsive 2D proportionnelle par zone depuis le contrat API 0..5000
+                              style={{
+                                left: `${placement.leftPercent}%`,
+                                top: `${placement.topPercent}%`,
+                              }}
+                              className={`absolute flex min-h-[70px] w-[104px] flex-col items-center justify-center rounded-[var(--ros-radius-control)] border px-2 py-2 text-center shadow-[var(--ros-shadow-card)] transition-[transform,box-shadow,opacity,border-color] duration-[180ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-safe:active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ros-brand-primary)] sm:w-28 sm:px-2.5 ${
+                                pill.tileClass
+                              } ${
+                                isSelected
+                                  ? "z-10 shadow-md ring-2 ring-[var(--ros-brand-accent)] ring-offset-2 motion-safe:-translate-y-0.5"
+                                  : "hover:shadow-md motion-safe:hover:-translate-y-0.5"
+                              }`}
+                            >
+                              <strong className="text-sm font-semibold">{t.label}</strong>
+                              <span className="text-[11px]">
+                                {t.maxCapacity} pl. · {pill.label}
+                              </span>
+                              {resLabel ? (
+                                <span className="mt-0.5 max-w-full truncate text-[10px] font-medium">
+                                  {resLabel}
+                                </span>
+                              ) : null}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </section>
+                ))}
               </div>
 
               {/* Légende sémantique stricte V0.4 */}
@@ -304,27 +371,9 @@ export function FloorPlan2DBoard({
               </div>
             </>
           ) : (
-            <DataTable ariaLabel="État opérationnel des tables en liste" minWidthClass="min-w-[520px]">
-              <thead>
-                <tr className="border-b border-[var(--ros-border)] text-xs font-medium text-[var(--ros-text-muted)]">
-                  <th scope="col" className="py-2.5 pr-3">
-                    Table
-                  </th>
-                  <th scope="col" className="py-2.5 pr-3">
-                    Zone
-                  </th>
-                  <th scope="col" className="py-2.5 pr-3">
-                    Places
-                  </th>
-                  <th scope="col" className="py-2.5 pr-3">
-                    Occupation
-                  </th>
-                  <th scope="col" className="py-2.5 text-right">
-                    Détail
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
+            <>
+              {/* Vue cartes mobile (< 640px) — FIX-09 */}
+              <div className="mt-4 flex flex-col gap-2.5 sm:hidden" aria-label="Occupation des tables">
                 {visibleTables.map((t) => {
                   const st =
                     occupancy?.tableStatuses[t.id]?.status ??
@@ -333,42 +382,111 @@ export function FloorPlan2DBoard({
                   const resObj = occupancy?.tableStatuses[t.id]?.reservation ?? null;
                   const isSelected = activeSelectedTable?.id === t.id;
                   return (
-                    <tr
+                    <div
                       key={t.id}
-                      className={`border-b border-[var(--ros-border)] last:border-b-0 ${
-                        isSelected ? "bg-[var(--ros-bg)]" : ""
+                      className={`rounded-[var(--ros-radius-control)] border p-3 text-xs ${
+                        isSelected
+                          ? "border-[var(--ros-brand-primary)] bg-[var(--ros-neutral-badge-bg)]"
+                          : "border-[var(--ros-border)] bg-[var(--ros-bg)]"
                       }`}
                     >
-                      <td className="py-3 pr-3 font-semibold text-[var(--ros-ink)]">{t.label}</td>
-                      <td className="py-3 pr-3 text-xs text-[var(--ros-text-muted)]">
-                        {t.zoneName}
-                      </td>
-                      <td className="py-3 pr-3 text-xs text-[var(--ros-ink)]">
-                        {t.minCapacity}–{t.maxCapacity}
-                      </td>
-                      <td className="py-3 pr-3">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <StatusBadge variant={pill.variant}>{pill.label}</StatusBadge>
-                          {resObj ? (
-                            <span className="text-xs text-[var(--ros-text-muted)]">
-                              {resObj.localStartTime} · {resObj.customerName} ({resObj.partySize}p)
-                            </span>
-                          ) : null}
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <p className="text-sm font-semibold text-[var(--ros-ink)]">{t.label}</p>
+                          <p className="text-[var(--ros-text-muted)]">
+                            {t.zoneName} · {t.minCapacity}–{t.maxCapacity} places
+                          </p>
                         </div>
-                      </td>
-                      <td className="py-3 text-right">
+                        <StatusBadge variant={pill.variant}>{pill.label}</StatusBadge>
+                      </div>
+                      {resObj ? (
+                        <p className="mt-1.5 text-[var(--ros-ink)]">
+                          {resObj.localStartTime} · {resObj.customerName} ({resObj.partySize}p)
+                        </p>
+                      ) : null}
+                      <div className="mt-2.5">
                         <ActionButton
                           variant={isSelected ? "primary" : "secondary"}
                           onClick={() => onSelectTable(t.id)}
+                          className="w-full"
                         >
                           {isSelected ? "Sélectionnée" : "Inspecter"}
                         </ActionButton>
-                      </td>
-                    </tr>
+                      </div>
+                    </div>
                   );
                 })}
-              </tbody>
-            </DataTable>
+              </div>
+
+              {/* Vue tableau desktop/tablette (>= 640px) */}
+              <div className="hidden sm:block">
+                <DataTable ariaLabel="État opérationnel des tables en liste" minWidthClass="min-w-[520px]">
+                  <thead>
+                    <tr className="border-b border-[var(--ros-border)] text-xs font-medium text-[var(--ros-text-muted)]">
+                      <th scope="col" className="py-2.5 pr-3">
+                        Table
+                      </th>
+                      <th scope="col" className="py-2.5 pr-3">
+                        Zone
+                      </th>
+                      <th scope="col" className="py-2.5 pr-3">
+                        Places
+                      </th>
+                      <th scope="col" className="py-2.5 pr-3">
+                        Occupation
+                      </th>
+                      <th scope="col" className="py-2.5 text-right">
+                        Détail
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {visibleTables.map((t) => {
+                      const st =
+                        occupancy?.tableStatuses[t.id]?.status ??
+                        (t.isActive && t.zoneIsActive ? "free" : "inactive");
+                      const pill = statusPillInfo(st);
+                      const resObj = occupancy?.tableStatuses[t.id]?.reservation ?? null;
+                      const isSelected = activeSelectedTable?.id === t.id;
+                      return (
+                        <tr
+                          key={t.id}
+                          className={`border-b border-[var(--ros-border)] last:border-b-0 ${
+                            isSelected ? "bg-[var(--ros-bg)]" : ""
+                          }`}
+                        >
+                          <td className="py-3 pr-3 font-semibold text-[var(--ros-ink)]">{t.label}</td>
+                          <td className="py-3 pr-3 text-xs text-[var(--ros-text-muted)]">
+                            {t.zoneName}
+                          </td>
+                          <td className="py-3 pr-3 text-xs text-[var(--ros-ink)]">
+                            {t.minCapacity}–{t.maxCapacity}
+                          </td>
+                          <td className="py-3 pr-3">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <StatusBadge variant={pill.variant}>{pill.label}</StatusBadge>
+                              {resObj ? (
+                                <span className="text-xs text-[var(--ros-text-muted)]">
+                                  {resObj.localStartTime} · {resObj.customerName} ({resObj.partySize}p)
+                                </span>
+                              ) : null}
+                            </div>
+                          </td>
+                          <td className="py-3 text-right">
+                            <ActionButton
+                              variant={isSelected ? "primary" : "secondary"}
+                              onClick={() => onSelectTable(t.id)}
+                            >
+                              {isSelected ? "Sélectionnée" : "Inspecter"}
+                            </ActionButton>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </DataTable>
+              </div>
+            </>
           )}
         </Card>
 
@@ -376,7 +494,10 @@ export function FloorPlan2DBoard({
         <div className="flex min-w-0 flex-col gap-4">
           <Card className="flex flex-col gap-4">
             {activeSelectedTable && selectedStatus ? (
-              <>
+              <div
+                key={activeSelectedTable.id}
+                className="ros-anim-panel-swap flex flex-col gap-4"
+              >
                 <div className="flex items-center justify-between gap-2">
                   <div>
                     <h3 className="text-base font-semibold text-[var(--ros-ink)]">
@@ -385,6 +506,9 @@ export function FloorPlan2DBoard({
                     <p className="text-xs text-[var(--ros-text-muted)]">
                       {activeSelectedTable.minCapacity}–{activeSelectedTable.maxCapacity} places ·{" "}
                       {activeSelectedTable.zoneName}
+                      {allow2D
+                        ? ` · ${formatSavedTableCoordinates(activeSelectedTable.layout2d?.posX, activeSelectedTable.layout2d?.posY)}`
+                        : ""}
                     </p>
                   </div>
                   <StatusBadge variant={statusPillInfo(selectedStatus.status).variant}>
@@ -432,8 +556,7 @@ export function FloorPlan2DBoard({
                           <StatusBadge
                             variant={reservationStateVariant(selectedStatus.reservation.state)}
                           >
-                            {reservationStateLabel(selectedStatus.reservation.state)} (v
-                            {selectedStatus.reservation.version})
+                            {reservationStateLabel(selectedStatus.reservation.state)}
                           </StatusBadge>
                         </dd>
                       </div>
@@ -593,7 +716,7 @@ export function FloorPlan2DBoard({
                     permission <code className="font-mono">reservation:read</code>.
                   </p>
                 ) : null}
-              </>
+              </div>
             ) : (
               <EmptyState
                 title="Aucune table sélectionnée"
@@ -602,9 +725,9 @@ export function FloorPlan2DBoard({
             )}
           </Card>
 
-          <AlertBanner variant="pending" title="Placement contrôlé côté serveur">
-            Toute attribution, placement ou réaffectation est revérifiée transactionnellement sur
-            PostgreSQL (capacité, conflits [début, fin) et version optimiste).
+          <AlertBanner variant="pending" title="Attribution sécurisée des tables">
+            Chaque placement vérifie automatiquement le nombre de places et empêche toute double
+            réservation sur la même table.
           </AlertBanner>
         </div>
       </div>

@@ -1,69 +1,146 @@
 /* ==============================================================================
- * Restaurant OS — Socle consolidé du Design System Figé V0.4
- * Source officielle : Restaurant_OS_ClickUp_UX_Design_System_V0_4
- *   - DESIGN_SYSTEM_FIGE_V0_4.md
- *   - assets/design-freeze-v04.css
- * Les 15 tokens figés V0.4 sont préservés à l'identique dans :root.
- * Des tokens sémantiques complémentaires (bordures statuts, on-primary, rayons
- * internes, élévation) permettent une refonte graphique complète sans éditer
- * les composants ni la logique métier (P1 — flexibilité graphique).
+ * Restaurant OS — Design System Obsidian & Ambre (Refonte V1)
+ * Direction visuelle : Restaurant-OS-pour-Antigravity (site vitrine + dashboard)
+ * Typographie : Plus Jakarta Sans hébergée localement dans /fonts/ (zéro CDN externe)
+ * Invariants préservés :
+ *   - Variables CSS --ros-* stables pour re-thémabilité totale (Phase P1)
+ *   - Séparation stricte marque / statuts métier (success, pending, danger, info)
+ *   - Contraste WCAG AA/AAA, focus clavier visible, prefers-reduced-motion
  * ============================================================================== */
 
+@font-face {
+  font-family: "Plus Jakarta Sans";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("/fonts/plus-jakarta-sans-400.ttf") format("truetype");
+}
+
+@font-face {
+  font-family: "Plus Jakarta Sans";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("/fonts/plus-jakarta-sans-500.ttf") format("truetype");
+}
+
+@font-face {
+  font-family: "Plus Jakarta Sans";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("/fonts/plus-jakarta-sans-600.ttf") format("truetype");
+}
+
+@font-face {
+  font-family: "Plus Jakarta Sans";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("/fonts/plus-jakarta-sans-700.ttf") format("truetype");
+}
+
+@font-face {
+  font-family: "Plus Jakarta Sans";
+  font-style: normal;
+  font-weight: 800;
+  font-display: swap;
+  src: url("/fonts/plus-jakarta-sans-800.ttf") format("truetype");
+}
+
 :root {
-  /* Palette de marque V0.4 (figée) */
-  --ros-brand-primary: #6647F0;
-  --ros-brand-primary-hover: #5639DF;
-  --ros-brand-blue: #0091FF;
-  --ros-brand-magenta: #FF02F0;
-  --ros-brand-orange: #FC6D2D;
+  /* Palette de marque Obsidian & Ambre */
+  --ros-brand-primary: #B45309;
+  --ros-brand-primary-hover: #92400E;
+  --ros-brand-accent: #F59E0B;
+  --ros-brand-gold: #FBBF24;
+  --ros-brand-cream: #FFF8EB;
+  --ros-brand-blue: #2563EB;
+  --ros-brand-magenta: #C026D3;
+  --ros-brand-orange: #F59E0B;
   --ros-on-primary: #FFFFFF;
 
-  /* Surfaces, textes et traits V0.4 (figés) */
-  --ros-bg: #F8F9FD;
-  --ros-surface: #FFFFFF;
-  --ros-ink: #20213C;
-  --ros-text-muted: #62697F;
-  --ros-border: #EAEBF4;
+  /* Actions principales dashboard (Obsidian + Or) */
+  --ros-action-primary-bg: #181818;
+  --ros-action-primary-hover: #2C2A24;
+  --ros-action-primary-text: #FBBF24;
 
-  /* Statuts métier V0.4 (jamais confondus avec les accents de marque) */
+  /* Encadrement sombre du shell applicatif & vitrine */
+  --ros-shell-bg: #0F0F10;
+  --ros-shell-frame: #161617;
+  --ros-shell-sidebar: #0B0B0C;
+  --ros-shell-surface: #202021;
+  --ros-shell-active: #2C2C2B;
+  --ros-shell-border: rgba(255, 255, 255, 0.09);
+  --ros-shell-text: #E4E4E7;
+  --ros-shell-muted: #A8A8AD;
+
+  /* Surfaces claires, textes et traits */
+  --ros-bg: #F7F7F8;
+  --ros-surface: #FFFFFF;
+  --ros-surface-subtle: #FAFAFB;
+  --ros-ink: #111111;
+  --ros-text-muted: #5E5E66;
+  --ros-border: #E8E8EB;
+  --ros-border-subtle: #EFEFF1;
+
+  /* Statuts métier distincts (jamais confondus avec les accents de marque) */
   --ros-success: #14794B;
-  --ros-success-bg: #E7F7EF;
+  --ros-success-bg: #EAF7F1;
   --ros-success-border: #CBEAD9;
   --ros-pending: #965000;
-  --ros-pending-bg: #FFF4E5;
+  --ros-pending-bg: #FFF4DF;
   --ros-pending-border: #F4DFC1;
   --ros-danger: #A9354C;
-  --ros-danger-bg: #FDECEE;
+  --ros-danger-bg: #FDEDEF;
   --ros-danger-border: #F5CED6;
   --ros-on-danger: #FFFFFF;
+  --ros-info: #2D5597;
+  --ros-info-bg: #EAF0FF;
+  --ros-info-border: #C9DAFC;
 
   /* Badges neutres / plans / sélections de zone */
-  --ros-neutral-badge-bg: #F1EDFF;
-  --ros-neutral-badge-text: #5E45BD;
-  --ros-neutral-badge-border: #EAE3FF;
-  --ros-neutral-active-border: #DCD1FF;
+  --ros-neutral-badge-bg: #F4F4F5;
+  --ros-neutral-badge-text: #27272A;
+  --ros-neutral-badge-border: #E4E4E7;
+  --ros-neutral-active-border: #D4D4D8;
 
-  /* Rayons & ombres V0.4 */
-  --ros-radius-card: 17px;
+  /* Rayons & ombres */
+  --ros-radius-shell: 25px;
+  --ros-radius-main: 19px;
+  --ros-radius-card: 15px;
   --ros-radius-control: 11px;
+  --ros-radius-btn: 11px;
   --ros-radius-panel: 12px;
-  --ros-radius-icon: 10px;
+  --ros-radius-icon: 9px;
   --ros-radius-pill: 9999px;
-  --ros-shadow-card: 0 7px 25px rgba(31, 27, 85, 0.038);
-  --ros-shadow-elevated: 0 12px 32px rgba(31, 27, 85, 0.08);
+  --ros-shadow-card: 0 4px 16px rgba(17, 17, 17, 0.04);
+  --ros-shadow-elevated: 0 20px 44px rgba(0, 0, 0, 0.28);
 
-  /* Typographie locale (aucun chargement externe) */
-  --ros-font-sans: "Inter", "Segoe UI", system-ui, Arial, sans-serif;
-  --ros-font-display: var(--ros-font-sans);
+  /* Typographie locale (Plus Jakarta Sans, aucun chargement externe) */
+  --ros-font-sans: "Plus Jakarta Sans", "Segoe UI", system-ui, Arial, sans-serif;
+  --ros-font-display: "Plus Jakarta Sans", "Segoe UI", system-ui, Arial, sans-serif;
   --ros-font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
-  /* Échelle d'espacement V0.4 : 4 / 8 / 12 / 16 / 24 / 32 px */
+  /* Échelle d'espacement : 4 / 8 / 12 / 16 / 24 / 32 px */
   --ros-space-1: 4px;
   --ros-space-2: 8px;
   --ros-space-3: 12px;
   --ros-space-4: 16px;
   --ros-space-6: 24px;
   --ros-space-8: 32px;
+
+  /* Courbes et durées d'animation (transform & opacity prioritaires) */
+  --ros-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ros-ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
+  --ros-dur-fast: 150ms;
+  --ros-dur-popover: 170ms;
+  --ros-dur-drawer: 220ms;
+  --ros-dur-chart: 280ms;
+}
+
+html {
+  scroll-behavior: smooth;
 }
 
 html,
@@ -78,19 +155,180 @@ body {
   overflow-x: clip;
 }
 
-/* Focus clavier visible violet (#6647F0) exigé par V0.4 */
-:where(a, button, [tabindex], input, select, textarea):focus-visible {
+::selection {
+  background-color: var(--ros-brand-gold);
+  color: var(--ros-ink);
+}
+
+/* Focus clavier haute visibilité ambre profond (#B45309) */
+:where(a, button, [tabindex], input, select, textarea, summary):focus-visible {
   outline: 2px solid var(--ros-brand-primary);
   outline-offset: 3px;
 }
 
-/* Micro-interactions sobres (< 200ms) + respect prefers-reduced-motion */
+/* Préférences d'affichage locales optionnelles (compact & confidentialité) */
+body.ros-compact [data-ros-card="true"] {
+  padding: 14px;
+}
+
+body.ros-compact table td,
+body.ros-compact table th {
+  padding-top: 8px;
+  padding-bottom: 8px;
+}
+
+body.ros-hide-values .ros-sensitive {
+  filter: blur(6px);
+  user-select: none;
+}
+
+/* Micro-interactions & animations GPU-composited (transform / opacity) */
+@keyframes ros-popover-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes ros-banner-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes ros-panel-swap {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes ros-bar-grow {
+  from {
+    transform: scaleY(0.15);
+    opacity: 0.45;
+  }
+  to {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+}
+
+@keyframes ros-skeleton-pulse {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.ros-anim-popover {
+  transform-origin: top right;
+  animation: ros-popover-in var(--ros-dur-popover) var(--ros-ease-out) both;
+}
+
+.ros-anim-banner {
+  animation: ros-banner-in 180ms var(--ros-ease-out) both;
+}
+
+.ros-anim-panel-swap {
+  animation: ros-panel-swap 180ms var(--ros-ease-out) both;
+}
+
+.ros-anim-bar-grow {
+  transform-origin: bottom center;
+  animation: ros-bar-grow var(--ros-dur-chart) var(--ros-ease-out) both;
+}
+
+.ros-skeleton {
+  background: linear-gradient(90deg, #ededf0 0%, #f5f5f7 50%, #ededf0 100%);
+  animation: ros-skeleton-pulse 1.35s var(--ros-ease-standard) infinite;
+}
+
+/* Panneaux repliables fluides sans saut de mise en page */
+.ros-collapsible {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    grid-template-rows var(--ros-dur-drawer) var(--ros-ease-out),
+    opacity 180ms var(--ros-ease-standard),
+    visibility 0s linear var(--ros-dur-drawer);
+}
+
+.ros-collapsible[data-open="true"] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  visibility: visible;
+  transition:
+    grid-template-rows var(--ros-dur-drawer) var(--ros-ease-out),
+    opacity 180ms var(--ros-ease-standard),
+    visibility 0s linear 0s;
+}
+
+.ros-collapsible-inner {
+  min-height: 0;
+  overflow: hidden;
+}
+
+@media (min-width: 640px) {
+  .ros-collapsible-mobile {
+    display: block;
+    grid-template-rows: none;
+    opacity: 1;
+    visibility: visible;
+    transition: none;
+  }
+
+  .ros-collapsible-mobile > .ros-collapsible-inner {
+    overflow: visible;
+  }
+}
+
+/* Respect strict et complet de prefers-reduced-motion */
 @media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto !important;
+  }
+
   *,
   *::before,
   *::after {
     transition-duration: 0s !important;
+    transition-delay: 0s !important;
     animation-duration: 0s !important;
+    animation-delay: 0s !important;
     scroll-behavior: auto !important;
+  }
+
+  /* Désactive aussi les translations/échelles résiduelles au survol ou au clic (y compris propriétés CSS translate/scale de Tailwind v4) */
+  button:active,
+  a:active,
+  [data-table-id],
+  [data-table-id]:hover,
+  [data-table-id]:active,
+  .ros-cta-btn:hover,
+  .ros-cta-btn:active,
+  .ros-plan:hover,
+  .ros-metric:hover {
+    transform: none !important;
+    translate: none !important;
+    scale: none !important;
   }
 }

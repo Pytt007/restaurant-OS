@@ -355,12 +355,12 @@ async function main() {
 
         const bodySt = getComputedStyle(document.body);
         const firstCard = document.querySelector(
-          "main [data-ros-card], main div[class*='rounded-[17px]']",
+          "main [data-ros-card], main div[class*='rounded-[15px]']",
         );
         const cardSt = firstCard ? getComputedStyle(firstCard) : null;
         const buttons = [...document.querySelectorAll("main button")];
         const primaryBtn = buttons.find((b) =>
-          getComputedStyle(b).backgroundColor.includes("102, 71, 240"),
+          getComputedStyle(b).backgroundColor.includes("24, 24, 24"),
         );
         const dangerBtn = buttons.find((b) =>
           getComputedStyle(b).backgroundColor.includes("169, 53, 76"),
@@ -368,10 +368,10 @@ async function main() {
 
         const spans = [...document.querySelectorAll("main span")];
         const successBadge = spans.find((s) =>
-          getComputedStyle(s).backgroundColor.includes("231, 247, 239"),
+          getComputedStyle(s).backgroundColor.includes("234, 247, 241"),
         );
         const pendingBadge = spans.find((s) =>
-          getComputedStyle(s).backgroundColor.includes("255, 244, 229"),
+          getComputedStyle(s).backgroundColor.includes("255, 244, 223"),
         );
 
         // Form readability & accessibility audit
@@ -448,11 +448,11 @@ async function main() {
         viewport: vp.name,
         docOverflow: metrics.docScrollW > metrics.vw || metrics.bodyScrollW > metrics.vw,
         elementOverflowCount: metrics.overflowing.length,
-        bodyBgOk: metrics.bodyBg === "rgb(248, 249, 253)",
-        bodyColorOk: metrics.bodyColor === "rgb(32, 33, 60)",
-        cardRadiusOk: metrics.cardRadius === "17px",
+        bodyBgOk: metrics.bodyBg === "rgb(247, 247, 248)",
+        bodyColorOk: metrics.bodyColor === "rgb(17, 17, 17)",
+        cardRadiusOk: metrics.cardRadius === "15px",
         cardBgOk: metrics.cardBg === "rgb(255, 255, 255)",
-        primaryBtnOk: metrics.primaryBtnBg === "rgb(102, 71, 240)",
+        primaryBtnOk: metrics.primaryBtnBg === "rgb(24, 24, 24)",
         dangerBtnOk: metrics.dangerBtnBg === "rgb(169, 53, 76)",
         successBadgeOk: metrics.successBadgeOk,
         pendingBadgeOk: metrics.pendingBadgeOk,

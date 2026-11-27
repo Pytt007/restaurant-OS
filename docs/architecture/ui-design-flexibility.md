@@ -1,7 +1,7 @@
-# Architecture UI & Flexibilité Graphique — Phase P1 (Pré-Lot 6)
+# Architecture UI & Flexibilité Graphique — Socle Obsidian & Ambre (Refonte V1)
 
-> **Statut** : Convention d'architecture frontend validée à l'issue de la Phase P1 (iso-visuelle ClickUp V0.4).  
-> **Invariants préservés** : 15 tokens officiels ClickUp V0.4 figés dans `packages/ui/src/tokens.css`, 90 décisions `DEC-001` à `DEC-090` intactes, zéro changement d'API ou de schéma PostgreSQL.
+> **Statut** : Refonte visuelle Obsidian & Ambre intégrée à partir des références `Restaurant-OS-pour-Antigravity/` (site vitrine + dashboard) en s'appuyant sur le découplage Phase P1.  
+> **Invariants préservés** : 90 décisions `DEC-001` à `DEC-090` intactes, permissions RBAC et filtrage des 18 routes `/app/*` intacts, séparation stricte marque / statuts métier, polices `Plus Jakarta Sans` hébergées localement dans `apps/web/public/fonts/` (zéro CDN externe, compatible CSP `'self'`).
 
 ---
 
@@ -55,11 +55,15 @@ Conformément à la consigne P1, **aucune refactorisation massive des appels `fe
 
 ---
 
-## 3. Exceptions visuelles justifiées et conservées
+## 3. Exceptions visuelles justifiées, 18 tokens Obsidian & Ambre et socle motion
 
 - **`apps/web/src/app/app/salle/page.tsx` (`style={{ left: ..., top: ... }}`)** : positionnement dynamique en pourcentage des tables sur le plan 2D (donnée métier variable par table, non exprimable en classe statique).
-- **Couleurs d'état métier vs accents de marque** : strictement séparées conformément à V0.4 (`--ros-success` / `--ros-pending` / `--ros-danger` jamais remplacés par `--ros-brand-magenta` / `--ros-brand-orange` / `--ros-brand-blue`).
-- **Tests Playwright V0.4** : vérifient les valeurs calculées réelles (`rgb(248, 249, 253)`, `rgb(32, 33, 60)`, `rgb(102, 71, 240)`, `17px`) sur `[data-ros-card]` et les contrôles afin de prouver que les tokens CSS se résolvent exactement aux valeurs figées V0.4.
+- **Couleurs d'état métier vs accents de marque** : strictement séparées (`--ros-success` `#14794B`, `--ros-pending` `#965000`, `--ros-danger` `#A9354C` jamais confondus avec la marque `--ros-brand-primary` `#B45309` / `--ros-brand-accent` `#F59E0B` / `--ros-brand-gold` `#FBBF24`).
+- **Tests Playwright & `check:tokens`** : vérifient les valeurs calculées réelles (`rgb(247, 247, 248)` fond `#F7F7F8`, `rgb(17, 17, 17)` texte `#111111`, `rgb(24, 24, 24)` / `rgb(245, 158, 11)` actions primaires, `15px` rayon de carte) ainsi que les **18 tokens canoniques** verrouillés entre `packages/ui/src/tokens.css`, `packages/ui/src/tokens.ts` et `scripts/check-ui-v04-tokens.mjs` :
+  - Marque & actions (6) : `--ros-brand-primary` (`#B45309`), `--ros-brand-primary-hover` (`#92400E`), `--ros-brand-accent` (`#F59E0B`), `--ros-brand-gold` (`#FBBF24`), `--ros-action-primary-bg` (`#181818`), `--ros-action-primary-text` (`#FBBF24`).
+  - Shell & surfaces (7) : `--ros-shell-bg` (`#0F0F10`), `--ros-shell-frame` (`#161617`), `--ros-bg` (`#F7F7F8`), `--ros-surface` (`#FFFFFF`), `--ros-ink` (`#111111`), `--ros-text-muted` (`#5E5E66`), `--ros-border` (`#E8E8EB`).
+  - Statuts métier & rayons (5) : `--ros-success` (`#14794B`), `--ros-pending` (`#965000`), `--ros-danger` (`#A9354C`), `--ros-radius-card` (`15px`), `--ros-radius-control` (`11px`).
+- **Socle motion & accessibilité** : tokens dédiés (`--ros-ease-out`, `--ros-ease-standard`, `--ros-dur-fast` `150ms`, `--ros-dur-popover` `170ms`, `--ros-dur-drawer` `220ms`, `--ros-dur-chart` `280ms`), animations limitées à `transform` et `opacity`, et neutralisation intégrale sous `prefers-reduced-motion: reduce` (`0s`, `scroll-behavior: auto`, `motion-safe:` pour zéro translation/échelle résiduelle).
 
 ---
 

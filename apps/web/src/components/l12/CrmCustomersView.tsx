@@ -176,7 +176,11 @@ export function CrmCustomersView({
           value={data.kpis.uniqueCustomers}
           badge={<NeutralBadge>{data.restaurant.planCode.toUpperCase()}</NeutralBadge>}
         />
-        <StatCard label="Visites ce mois" value={data.kpis.visitsThisMonth} />
+        <StatCard
+          label="Réservations ce mois"
+          value={data.kpis.visitsThisMonth}
+          detail="Actives et honorées sur le mois"
+        />
         <StatCard
           label="Clients récurrents"
           value={data.kpis.recurringCustomers}
@@ -281,47 +285,88 @@ export function CrmCustomersView({
             description="Ajustez vos filtres ou enregistrez une première fiche client pour alimenter le répertoire."
           />
         ) : (
-          <DataTable ariaLabel="Répertoire clients du restaurant">
-            <thead>
-              <tr className="border-b border-[var(--ros-border)] text-xs uppercase text-[var(--ros-text-muted)]">
-                <th className="py-3 pr-3 font-medium">Client</th>
-                <th className="py-3 px-3 font-medium">Dernière visite</th>
-                <th className="py-3 px-3 font-medium">Visites</th>
-                <th className="py-3 px-3 font-medium">Réservations</th>
-                <th className="py-3 pl-3 text-right font-medium">Action</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[var(--ros-border)]">
+          <>
+            {/* Vue cartes mobile (< 640px) — FIX-09 */}
+            <div className="mt-4 flex flex-col gap-3 sm:hidden" aria-label="Liste des clients">
               {data.customers.map((customer) => (
-                <tr key={customer.id}>
-                  <td className="py-3 pr-3">
-                    <p className="font-semibold text-[var(--ros-ink)]">{customer.name}</p>
-                    <p className="text-xs text-[var(--ros-text-muted)]">
-                      {customer.phoneMasked ?? customer.emailMasked ?? "Identifiant interne masqué"}
-                    </p>
-                  </td>
-                  <td className="py-3 px-3 text-[var(--ros-ink)]">
-                    {formatDateFr(customer.lastVisitAt)}
-                  </td>
-                  <td className="py-3 px-3 font-medium text-[var(--ros-ink)]">
-                    {customer.completedVisitsCount}
-                  </td>
-                  <td className="py-3 px-3 font-medium text-[var(--ros-ink)]">
-                    {customer.totalReservationsCount}
-                  </td>
-                  <td className="py-3 pl-3 text-right">
+                <article
+                  key={customer.id}
+                  className="rounded-[var(--ros-radius-control)] border border-[var(--ros-border)] bg-[var(--ros-bg)] p-3.5 text-xs"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-semibold text-[var(--ros-ink)]">
+                        {customer.name}
+                      </p>
+                      <p className="mt-0.5 text-[var(--ros-text-muted)]">
+                        {customer.phoneMasked ?? customer.emailMasked ?? "Contact masqué"}
+                      </p>
+                    </div>
+                    <NeutralBadge>{customer.totalReservationsCount} rés.</NeutralBadge>
+                  </div>
+                  <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[var(--ros-text-muted)]">
+                    <span>Visites honorées : {customer.completedVisitsCount}</span>
+                    <span>Dernière visite : {formatDateFr(customer.lastVisitAt)}</span>
+                  </div>
+                  <div className="mt-3">
                     <ActionButton
                       variant="secondary"
                       onClick={() => onSelectCustomer(customer.id)}
                       disabled={detailLoading}
+                      className="w-full"
                     >
-                      Consulter
+                      Consulter la fiche
                     </ActionButton>
-                  </td>
-                </tr>
+                  </div>
+                </article>
               ))}
-            </tbody>
-          </DataTable>
+            </div>
+
+            {/* Vue tableau desktop/tablette (>= 640px) */}
+            <div className="hidden sm:block">
+              <DataTable ariaLabel="Répertoire clients du restaurant">
+                <thead>
+                  <tr className="border-b border-[var(--ros-border)] text-xs uppercase text-[var(--ros-text-muted)]">
+                    <th className="py-3 pr-3 font-medium">Client</th>
+                    <th className="py-3 px-3 font-medium">Dernière visite</th>
+                    <th className="py-3 px-3 font-medium">Visites honorées</th>
+                    <th className="py-3 px-3 font-medium">Réservations</th>
+                    <th className="py-3 pl-3 text-right font-medium">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--ros-border)]">
+                  {data.customers.map((customer) => (
+                    <tr key={customer.id}>
+                      <td className="py-3 pr-3">
+                        <p className="font-semibold text-[var(--ros-ink)]">{customer.name}</p>
+                        <p className="text-xs text-[var(--ros-text-muted)]">
+                          {customer.phoneMasked ?? customer.emailMasked ?? "Contact masqué"}
+                        </p>
+                      </td>
+                      <td className="py-3 px-3 text-[var(--ros-ink)]">
+                        {formatDateFr(customer.lastVisitAt)}
+                      </td>
+                      <td className="py-3 px-3 font-medium text-[var(--ros-ink)]">
+                        {customer.completedVisitsCount}
+                      </td>
+                      <td className="py-3 px-3 font-medium text-[var(--ros-ink)]">
+                        {customer.totalReservationsCount}
+                      </td>
+                      <td className="py-3 pl-3 text-right">
+                        <ActionButton
+                          variant="secondary"
+                          onClick={() => onSelectCustomer(customer.id)}
+                          disabled={detailLoading}
+                        >
+                          Consulter
+                        </ActionButton>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </DataTable>
+            </div>
+          </>
         )}
 
         <div className="mt-5">

@@ -25,6 +25,8 @@ import {
 
 export type DashboardRangeMode = "day" | "week";
 
+export type OperationalReservationSource = "public" | "widget" | "staff" | "imported";
+
 export interface OperationalReservationRecord {
   id: string;
   publicReference: string;
@@ -35,6 +37,7 @@ export interface OperationalReservationRecord {
   startsAtUtc: Date;
   endsAtUtc: Date;
   state: ReservationState;
+  source?: OperationalReservationSource | undefined;
   expiresAtUtc: Date | null;
   version: number;
   tableIds: string[];
@@ -89,6 +92,12 @@ export interface DashboardOverviewComputation {
     totalActiveCapacity: number;
     ratioPercent: number;
     activeTablesCount: number;
+  };
+  sourceBreakdown: {
+    public: number;
+    widget: number;
+    staff: number;
+    imported: number;
   };
   timeline: DashboardTimelineBucket[];
   nextPendingExpiresAt: string | null;
@@ -272,6 +281,12 @@ export function computeDashboardOverview(params: {
   let expectedCovers = 0;
   let assignedCovers = 0;
   let nextPendingExpiresMs: number | null = null;
+  const sourceBreakdown = {
+    public: 0,
+    widget: 0,
+    staff: 0,
+    imported: 0,
+  };
 
   for (const r of reservations) {
     switch (r.state) {
@@ -312,6 +327,9 @@ export function computeDashboardOverview(params: {
 
     if (EXPECTED_COVERS_STATES.has(r.state)) {
       expectedCovers += r.partySize;
+      if (r.source && r.source in sourceBreakdown) {
+        sourceBreakdown[r.source] += 1;
+      }
     }
     if (ACTIVE_OCCUPANCY_RESERVATION_STATES.has(r.state)) {
       assignedCovers += r.partySize;
@@ -441,6 +459,7 @@ export function computeDashboardOverview(params: {
       ratioPercent,
       activeTablesCount: activeTables.length,
     },
+    sourceBreakdown,
     timeline,
     nextPendingExpiresAt:
       nextPendingExpiresMs !== null ? new Date(nextPendingExpiresMs).toISOString() : null,

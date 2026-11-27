@@ -81,7 +81,7 @@ export function ExportPortabilityPanel({
 
       <AlertBanner variant="success">
         Vos données restent portables même avec Starter ou un compte restreint. Cet export est
-        strictement distinct des rapports analytiques avancés Pro et Premium (DEC-081).
+        strictement distinct des rapports analytiques avancés Pro et Premium.
       </AlertBanner>
 
       {error ? <AlertBanner variant="danger">{error}</AlertBanner> : null}

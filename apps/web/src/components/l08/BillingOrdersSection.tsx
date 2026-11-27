@@ -151,7 +151,7 @@ export function BillingOrdersSection({
         </div>
         <AlertBanner variant="pending" title="Réservé au propriétaire principal">
           Les commandes d&apos;abonnement, le suivi des paiements et l&apos;historique de facturation
-          exigent la permission protégée <code className="font-mono">billing:change</code> (DEC-039).
+          exigent la permission protégée <code className="font-mono">billing:change</code>.
         </AlertBanner>
       </Card>
     );
@@ -185,7 +185,7 @@ export function BillingOrdersSection({
           Statut vérifié côté serveur :{" "}
           <strong>{orderStateLabel(returnedOrderDetail.order.state)}</strong>. Aucun droit
           commercial n&apos;est accordé sur simple redirection du navigateur : seule la confirmation
-          webhook signée et vérifiée par le serveur fait foi (PAY-004).
+          webhook signée et vérifiée par le serveur fait foi.
         </AlertBanner>
       ) : null}
 
@@ -275,7 +275,7 @@ export function BillingOrdersSection({
           <h3 className="text-base font-semibold text-[var(--ros-ink)]">
             Historique des commandes &amp; paiements ({ordersData?.orders.length ?? 0})
           </h3>
-          <NeutralBadge>PostgreSQL vérifié</NeutralBadge>
+          <NeutralBadge>Vérifié serveur</NeutralBadge>
         </div>
 
         {!ordersData || ordersData.orders.length === 0 ? (

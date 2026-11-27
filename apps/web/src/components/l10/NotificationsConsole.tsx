@@ -200,7 +200,7 @@ export function NotificationsConsole({
           <div className="flex flex-col gap-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-base font-semibold text-[var(--ros-ink)]">
-                Paramètres des canaux (DEC-071)
+                Paramètres des canaux
               </h2>
               <NeutralBadge>Mode local déterministe</NeutralBadge>
             </div>
@@ -405,7 +405,7 @@ export function NotificationsConsole({
               </h2>
               <p className="mt-1 text-xs text-[var(--ros-text-muted)]">
                 Une indisponibilité fournisseur ne supprime ni ne bloque jamais une réservation
-                métier (NOTIF-007).
+                métier.
               </p>
             </div>
             {data.permissions.canProcessOutbox &&

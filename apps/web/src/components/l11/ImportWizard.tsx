@@ -69,6 +69,48 @@ const WIZARD_STEPS = [
   { num: 6, label: "Résultat" },
 ] as const;
 
+function previewRowStatusLabelFr(status: string): string {
+  switch (status) {
+    case "ready":
+      return "Prête";
+    case "duplicate_potential":
+      return "Doublon potentiel";
+    case "duplicate_existing":
+      return "Déjà présente";
+    case "conflict":
+      return "Conflit";
+    case "invalid":
+      return "Invalide";
+    case "to_review":
+      return "À vérifier";
+    case "excluded":
+      return "Exclue";
+    default:
+      return status;
+  }
+}
+
+function importJobStatusLabelFr(status: string): string {
+  switch (status) {
+    case "created":
+      return "Créé";
+    case "uploaded":
+      return "Fichier chargé";
+    case "mapped":
+      return "Colonnes associées";
+    case "previewed":
+      return "Prévisualisé";
+    case "completed":
+      return "Terminé";
+    case "failed":
+      return "Échec";
+    case "expired":
+      return "Expiré";
+    default:
+      return status;
+  }
+}
+
 function resolveWizardStep(job: ImportJobDto | null, confirming: boolean): number {
   if (!job) return 1;
   if (job.status === "completed") return 6;
@@ -284,7 +326,7 @@ export function ImportWizard({
 
       <AlertBanner variant="success">
         Import guidé CSV / Excel — Prévisualisez vos données avant tout ajout. Aucun e-mail ni
-        WhatsApp ne sera envoyé automatiquement (DEC-087). Plafond : 10 Mo / 20 000 lignes.
+        WhatsApp ne sera envoyé automatiquement. Plafond : 10 Mo / 20 000 lignes.
       </AlertBanner>
 
       {error ? <AlertBanner variant="danger">{error}</AlertBanner> : null}
@@ -488,7 +530,7 @@ export function ImportWizard({
                 />
                 <span>
                   Inclure les notes ordinaires non sensibles (les notes sensibles sont toujours
-                  exclues — MIG-017)
+                  exclues)
                 </span>
               </label>
 
@@ -551,7 +593,7 @@ export function ImportWizard({
                 <AlertBanner variant="danger" title="Quota Starter dépassé">
                   {previewSummary.estimatedQuotaUnits} réservation(s) future(s) pour seulement{" "}
                   {previewSummary.starterQuotaRemaining} unité(s) disponible(s). Aucune importation
-                  partielle silencieuse n&apos;est possible (DEC-086).
+                  partielle silencieuse n&apos;est possible.
                 </AlertBanner>
               ) : null}
 
@@ -586,7 +628,7 @@ export function ImportWizard({
                                   : "danger"
                             }
                           >
-                            {row.previewStatus}
+                            {previewRowStatusLabelFr(row.previewStatus)}
                           </StatusBadge>
                         </td>
                         <td className="px-3 py-2 text-[var(--ros-text-muted)]">
@@ -650,7 +692,7 @@ export function ImportWizard({
                 />
                 <span>
                   Je confirme que cet import n&apos;enverra aucun e-mail ni message WhatsApp
-                  automatique aux clients (DEC-087).
+                  automatique aux clients.
                 </span>
               </label>
 
@@ -714,7 +756,7 @@ export function ImportWizard({
                 <StatCard
                   label="Notifications auto"
                   value={commitSummary.notificationsSent}
-                  detail="DEC-087 respecté"
+                  detail="Aucun envoi automatique"
                 />
               </div>
 
@@ -776,9 +818,9 @@ export function ImportWizard({
               Confidentialité & garde-fous
             </p>
             <ul className="mt-3 flex flex-col gap-2 text-xs text-[var(--ros-ink)]">
-              <li>✓ Aucun envoi automatique aux clients importés (DEC-087)</li>
-              <li>✓ Pas de consentement marketing supposé sans preuve (MIG-016)</li>
-              <li>✓ Notes sensibles exclues par défaut (MIG-017)</li>
+              <li>✓ Aucun envoi automatique aux clients importés</li>
+              <li>✓ Pas de consentement marketing supposé sans preuve</li>
+              <li>✓ Notes sensibles exclues par défaut</li>
               <li>✓ Confirmation propriétaire & revalidation atomique avant ajout</li>
             </ul>
           </Card>
@@ -833,7 +875,7 @@ export function ImportWizard({
                             : "pending"
                       }
                     >
-                      {job.status}
+                      {importJobStatusLabelFr(job.status)}
                     </StatusBadge>
                   </td>
                   <td className="px-3 py-2">

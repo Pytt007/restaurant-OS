@@ -1,0 +1,1673 @@
+/* ==============================================================================
+ * Restaurant OS — Styles scopés du Site Vitrine (`/`)
+ * Fidèle à la référence `Restaurant-OS-pour-Antigravity/assets/site-vitrine.css`
+ * avec échelle typographique lisible en production et zéro débordement mobile.
+ * ============================================================================== */
+
+.ros-landing-root {
+  min-height: 100vh;
+  background: #f2f2f2;
+  color: var(--ros-ink);
+  font-family: var(--ros-font-sans);
+  font-size: 15px;
+  line-height: 1.6;
+}
+
+.ros-landing-skip {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.ros-landing-skip:focus {
+  position: fixed;
+  top: 12px;
+  left: 12px;
+  width: auto;
+  height: auto;
+  margin: 0;
+  overflow: visible;
+  clip: auto;
+  white-space: normal;
+  z-index: 100;
+  padding: 10px 16px;
+  background: var(--ros-brand-accent);
+  color: var(--ros-ink);
+  font-weight: 700;
+  font-size: 13px;
+  border-radius: 10px;
+}
+
+.ros-landing-page {
+  max-width: 1440px;
+  margin: 0 auto;
+  background: #ffffff;
+  padding: 28px 48px 0;
+}
+
+.ros-landing-wrap {
+  max-width: 1200px;
+  margin: 0 auto;
+}
+
+/* Marque */
+.ros-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 22px;
+  line-height: 1;
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  white-space: nowrap;
+  color: var(--ros-ink);
+}
+
+.ros-brand em {
+  font-style: normal;
+  color: #a36200;
+}
+
+.ros-brandmark {
+  background: var(--ros-brand-accent);
+  color: #111111;
+  width: 37px;
+  height: 37px;
+  border-radius: 11px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+/* Topbar à encoches inversées */
+.ros-topbar {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: stretch;
+  min-height: 80px;
+  background: var(--ros-shell-bg);
+  border-radius: 44px 44px 0 0;
+  position: relative;
+}
+
+.ros-logo-area {
+  background: #ffffff;
+  display: flex;
+  align-items: center;
+  border-bottom-right-radius: 34px;
+  padding: 0 24px 10px 4px;
+}
+
+.ros-nav {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 32px;
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.ros-nav a {
+  padding: 12px 0;
+  position: relative;
+  color: #ffffff;
+}
+
+.ros-nav a::after {
+  content: "";
+  position: absolute;
+  bottom: 6px;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: var(--ros-brand-accent);
+  transform: scaleX(0);
+  transition: transform 0.2s ease;
+}
+
+.ros-nav a:hover::after,
+.ros-nav a:focus-visible::after {
+  transform: scaleX(1);
+}
+
+.ros-nav-mobile-actions {
+  display: none;
+}
+
+.ros-login-area {
+  background: #ffffff;
+  border-bottom-left-radius: 34px;
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 10px;
+  padding: 0 2px 10px 20px;
+}
+
+.ros-login-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 41px;
+  padding: 8px 14px;
+  border-radius: 9999px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ros-ink);
+  border: 1px solid var(--ros-border);
+  background: #ffffff;
+  transition: background 0.2s ease, border-color 0.2s ease;
+}
+
+.ros-login-link:hover {
+  background: var(--ros-bg);
+  border-color: #d4d4d8;
+}
+
+.ros-cta-btn {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 12px;
+  background: var(--ros-brand-accent);
+  border: 1px solid transparent;
+  border-radius: 100px;
+  min-height: 47px;
+  padding: 12px 22px;
+  color: #111111;
+  font-weight: 700;
+  font-size: 13px;
+  line-height: 1.3;
+  white-space: nowrap;
+  transition: background 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.ros-cta-btn:hover {
+  background: var(--ros-brand-gold);
+  transform: translateY(-2px);
+  box-shadow: 0 6px 20px rgba(245, 158, 11, 0.28);
+}
+
+.ros-cta-btn:active {
+  transform: scale(0.98);
+}
+
+.ros-login-link:active {
+  transform: scale(0.98);
+}
+
+.ros-cta-btn.small {
+  min-height: 41px;
+  padding: 10px 18px;
+  font-size: 12px;
+  gap: 8px;
+}
+
+.ros-menu-toggle {
+  display: none;
+  background: var(--ros-brand-accent);
+  color: #111111;
+  border: 0;
+  border-radius: 12px;
+  min-width: 42px;
+  min-height: 42px;
+  padding: 10px;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Hero sombre plein cadre */
+.ros-hero {
+  isolation: isolate;
+  position: relative;
+  background: var(--ros-shell-bg);
+  min-height: 565px;
+  border-radius: 0 0 38px 38px;
+  overflow: hidden;
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+}
+
+.ros-hero::before {
+  position: absolute;
+  content: "";
+  width: 650px;
+  height: 650px;
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  border-radius: 50%;
+  right: -30px;
+  top: 40px;
+  box-shadow:
+    0 0 0 35px rgba(255, 255, 255, 0.015),
+    0 0 0 70px rgba(255, 255, 255, 0.015);
+  z-index: -1;
+}
+
+.ros-hero-photo {
+  position: absolute;
+  z-index: -1;
+  width: 60%;
+  height: 100%;
+  right: 0;
+  top: 0;
+  object-fit: cover;
+  object-position: 50% 42%;
+  mask-image: linear-gradient(90deg, transparent 0%, #000 30%);
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 30%);
+  opacity: 0.96;
+}
+
+.ros-hero::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(0deg, rgba(15, 15, 16, 0.28), transparent 36%),
+    linear-gradient(
+      90deg,
+      #0f0f10 0%,
+      rgba(15, 15, 16, 0.94) 36%,
+      rgba(15, 15, 16, 0.56) 54%,
+      rgba(15, 15, 16, 0.08) 76%,
+      transparent 100%
+    );
+  z-index: -1;
+}
+
+.ros-hero-copy {
+  width: 52%;
+  min-width: 0;
+  padding: 46px 0 50px 56px;
+}
+
+.ros-eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  font-size: 11px;
+  font-weight: 700;
+  margin: 0 0 20px;
+}
+
+.ros-hero .ros-eyebrow {
+  color: #e7c68b;
+}
+
+.ros-dot {
+  width: 7px;
+  height: 7px;
+  display: inline-block;
+  background: var(--ros-brand-accent);
+  border-radius: 50%;
+  box-shadow: 0 0 0 5px rgba(245, 158, 11, 0.16);
+  flex-shrink: 0;
+}
+
+.ros-hero h1 {
+  font-size: clamp(38px, 4.25vw, 60px);
+  line-height: 1.1;
+  letter-spacing: -0.045em;
+  margin: 0 0 22px;
+  font-weight: 800;
+  color: #ffffff;
+}
+
+.ros-hero h1 span {
+  color: var(--ros-brand-accent);
+}
+
+.ros-hero-lead {
+  color: #d4d4d8;
+  font-size: 14px;
+  line-height: 1.8;
+  max-width: 440px;
+  margin: 0 0 28px;
+}
+
+.ros-hero-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 18px;
+}
+
+.ros-text-link {
+  font-weight: 600;
+  font-size: 13px;
+  color: #ffffff;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.45);
+  padding: 6px 0;
+}
+
+.ros-text-link:hover {
+  border-bottom-color: var(--ros-brand-gold);
+  color: var(--ros-brand-gold);
+}
+
+.ros-hero-foot {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 32px;
+  color: #c4c4ca;
+  font-size: 12px;
+}
+
+.ros-mini-icons {
+  display: flex;
+  flex-shrink: 0;
+}
+
+.ros-mini-icons span {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 2px solid var(--ros-shell-bg);
+  border-radius: 50%;
+  background: #35302a;
+  margin-left: -8px;
+  color: #f8d996;
+}
+
+.ros-mini-icons span:first-child {
+  margin-left: 0;
+}
+
+.ros-mini-icons span:nth-child(2) {
+  background: #51402b;
+}
+
+.ros-mini-icons span:nth-child(3) {
+  background: #8b6428;
+}
+
+.ros-hero-note {
+  position: absolute;
+  right: 24px;
+  bottom: 28px;
+  max-width: 340px;
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(10px);
+  border: 1px solid #ffffff;
+  border-radius: 16px;
+  color: var(--ros-ink);
+  padding: 15px 20px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  box-shadow: 0 15px 40px rgba(0, 0, 0, 0.2);
+}
+
+.ros-hero-note-icon {
+  background: #fef3c7;
+  border-radius: 12px;
+  padding: 9px;
+  color: #92400e;
+  display: flex;
+  flex-shrink: 0;
+}
+
+.ros-hero-note strong {
+  display: block;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.ros-hero-note small {
+  display: block;
+  font-size: 11px;
+  color: var(--ros-text-muted);
+  margin-top: 2px;
+}
+
+/* Bandeau audiences */
+.ros-audiences {
+  display: flex;
+  justify-content: space-around;
+  gap: 20px;
+  padding: 34px 14px;
+  color: #5e5e66;
+  font-size: 13px;
+  font-weight: 600;
+  flex-wrap: wrap;
+}
+
+.ros-audiences span {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Section Intro crème */
+.ros-intro {
+  position: relative;
+  background: var(--ros-brand-cream);
+  border-radius: 32px;
+  padding: 62px 60px;
+  display: grid;
+  grid-template-columns: 1.15fr 1fr;
+  gap: 36px;
+  min-height: 395px;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.ros-intro::after {
+  content: "";
+  width: 520px;
+  height: 520px;
+  border: 55px solid rgba(245, 231, 207, 0.45);
+  border-radius: 50%;
+  position: absolute;
+  top: -170px;
+  right: 90px;
+  z-index: -1;
+}
+
+.ros-intro h2,
+.ros-features h2 {
+  font-size: clamp(28px, 3vw, 39px);
+  line-height: 1.2;
+  letter-spacing: -0.04em;
+  margin: 0 0 20px;
+  font-weight: 800;
+  color: var(--ros-ink);
+}
+
+.ros-underline {
+  position: relative;
+  display: inline-block;
+}
+
+.ros-underline::after {
+  content: "";
+  position: absolute;
+  height: 8px;
+  border-top: 3px solid #b87508;
+  border-radius: 50%;
+  left: 0;
+  right: -8px;
+  bottom: -10px;
+  transform: rotate(-2deg);
+}
+
+.ros-intro p {
+  font-size: 14px;
+  color: #4f4a43;
+  line-height: 1.8;
+  max-width: 440px;
+  margin: 24px 0 24px;
+}
+
+.ros-metrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  align-content: center;
+  align-items: stretch;
+  min-width: 0;
+}
+
+.ros-metric {
+  min-width: 0;
+  min-height: 128px;
+  background: #ffffff;
+  border: 1px solid #f4ebdb;
+  border-radius: 14px;
+  padding: 18px 14px;
+  text-align: center;
+  box-shadow: 0 8px 20px rgba(139, 111, 45, 0.08);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.ros-metric strong {
+  font-size: clamp(22px, 2.4vw, 30px);
+  letter-spacing: -0.04em;
+  color: #94600a;
+  line-height: 1.15;
+  display: block;
+  font-weight: 800;
+}
+
+.ros-metric span {
+  display: block;
+  font-size: 11px;
+  line-height: 1.45;
+  margin: 8px auto 0;
+  max-width: 145px;
+  font-weight: 600;
+  color: #3f3b35;
+}
+
+@media (min-width: 1101px) {
+  .ros-metric:nth-child(1) {
+    transform: rotate(-2deg);
+  }
+  .ros-metric:nth-child(2) {
+    transform: translateY(8px);
+  }
+  .ros-metric:nth-child(3) {
+    transform: rotate(2deg);
+  }
+  .ros-metric:nth-child(4) {
+    transform: translateY(6px) rotate(1deg);
+  }
+}
+
+/* Section Offres */
+.ros-section-head {
+  text-align: center;
+  margin-bottom: 36px;
+}
+
+.ros-section-head .ros-eyebrow {
+  justify-content: center;
+  margin-bottom: 12px;
+  color: #94600a;
+}
+
+.ros-section-head h2 {
+  font-size: clamp(26px, 3vw, 34px);
+  line-height: 1.22;
+  letter-spacing: -0.04em;
+  margin: 0 0 12px;
+  font-weight: 800;
+  color: var(--ros-ink);
+}
+
+.ros-section-head p {
+  font-size: 14px;
+  color: var(--ros-text-muted);
+  margin: 0 auto;
+  max-width: 660px;
+}
+
+.ros-pricing {
+  padding: 68px 24px 0;
+}
+
+.ros-plans {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 22px;
+  align-items: stretch;
+}
+
+.ros-plan {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 30px 26px;
+  border: 1px solid #ececef;
+  border-radius: 20px;
+  background: #ffffff;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.04);
+}
+
+.ros-plan-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.ros-plan h3 {
+  font-size: 18px;
+  margin: 0;
+  font-weight: 800;
+}
+
+.ros-plan-tag {
+  font-size: 11px;
+  font-weight: 700;
+  border: 1px solid rgba(245, 158, 11, 0.45);
+  border-radius: 9999px;
+  padding: 4px 10px;
+  color: var(--ros-brand-gold);
+  white-space: nowrap;
+}
+
+.ros-plan-tag.light {
+  color: #94600a;
+  background: var(--ros-brand-cream);
+  border-color: #f3dfb8;
+}
+
+.ros-price {
+  font-size: 26px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1.2;
+  margin: 0 0 8px;
+}
+
+.ros-plan-description {
+  font-size: 13px;
+  color: var(--ros-text-muted);
+  margin: 0 0 20px;
+  min-height: 40px;
+}
+
+.ros-plan .ros-cta-btn {
+  width: 100%;
+  border-radius: 11px;
+  min-height: 42px;
+  padding: 10px 16px;
+  font-size: 13px;
+}
+
+.ros-plan ul {
+  padding: 0;
+  margin: 22px 0 0;
+  list-style: none;
+  font-size: 13px;
+  display: grid;
+  gap: 10px;
+  flex: 1;
+}
+
+.ros-plan li {
+  display: flex;
+  gap: 9px;
+  align-items: flex-start;
+  line-height: 1.5;
+}
+
+.ros-plan li::before {
+  content: "✓";
+  font-weight: 800;
+  color: #94600a;
+  flex-shrink: 0;
+}
+
+.ros-plan.featured {
+  background: var(--ros-shell-bg);
+  color: #ffffff;
+  border-color: var(--ros-shell-bg);
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.16);
+}
+
+.ros-plan.featured .ros-plan-description {
+  color: #c4c4ca;
+}
+
+.ros-plan.featured li::before {
+  color: var(--ros-brand-accent);
+}
+
+.ros-plan details {
+  font-size: 12px;
+  margin-top: 20px;
+  border-top: 1px solid rgba(136, 136, 145, 0.22);
+  padding-top: 14px;
+}
+
+.ros-plan summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.ros-plan details p {
+  color: var(--ros-text-muted);
+  line-height: 1.7;
+  margin: 10px 0 0;
+}
+
+.ros-plan.featured details p {
+  color: #c4c4ca;
+}
+
+/* Section Fonctionnalités */
+.ros-features {
+  display: grid;
+  grid-template-columns: 0.92fr 1.18fr;
+  gap: 72px;
+  padding: 80px 24px 64px;
+  align-items: center;
+}
+
+.ros-features .ros-eyebrow {
+  color: #94600a;
+  margin-bottom: 16px;
+}
+
+.ros-round-mark {
+  display: grid;
+  place-items: center;
+  background: var(--ros-brand-cream);
+  color: #a36200;
+  border-radius: 50%;
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+}
+
+.ros-features-lead {
+  font-size: 14px;
+  color: var(--ros-text-muted);
+  line-height: 1.8;
+  margin: 0 0 24px;
+  max-width: 390px;
+}
+
+.ros-feature-list details {
+  border-bottom: 1px solid var(--ros-border);
+  padding: 20px 0;
+}
+
+.ros-feature-list details:first-child {
+  padding-top: 0;
+}
+
+.ros-feature-list details:last-child {
+  border-bottom: 0;
+}
+
+.ros-feature-list summary {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.ros-feature-list summary::-webkit-details-marker {
+  display: none;
+}
+
+.ros-feature-icon {
+  width: 47px;
+  height: 47px;
+  border-radius: 12px;
+  background: var(--ros-brand-cream);
+  color: #a36200;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.ros-feature-list details[open] .ros-feature-icon {
+  background: var(--ros-brand-accent);
+  color: #111111;
+}
+
+.ros-feature-list summary h3 {
+  font-size: 15px;
+  margin: 0 0 4px;
+  font-weight: 700;
+  color: var(--ros-ink);
+}
+
+.ros-feature-list summary p {
+  font-size: 13px;
+  color: var(--ros-text-muted);
+  line-height: 1.55;
+  margin: 0;
+}
+
+.ros-feature-chevron {
+  margin-left: auto;
+  flex-shrink: 0;
+  color: var(--ros-text-muted);
+  transition: transform 0.2s ease;
+}
+
+.ros-feature-list details[open] .ros-feature-chevron {
+  transform: rotate(90deg);
+}
+
+.ros-feature-content {
+  font-size: 13px;
+  color: var(--ros-text-muted);
+  margin: 14px 0 0 65px;
+  line-height: 1.75;
+}
+
+/* Section Aperçu interactif sombre */
+.ros-demo {
+  background: var(--ros-shell-bg);
+  padding: 28px 28px 0;
+  border-radius: 28px;
+  overflow: hidden;
+  position: relative;
+}
+
+.ros-demo-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: #ffffff;
+  gap: 15px;
+  margin-bottom: 22px;
+  flex-wrap: wrap;
+}
+
+.ros-demo-heading .ros-brand {
+  font-size: 16px;
+  color: #ffffff;
+}
+
+.ros-demo-heading .ros-brandmark {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+}
+
+.ros-demo-heading .ros-brand em {
+  color: var(--ros-brand-accent);
+}
+
+.ros-demo-label {
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #c4c4ca;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ros-demo-app {
+  display: grid;
+  grid-template-columns: 185px minmax(0, 1fr);
+  gap: 12px;
+  background: var(--ros-shell-frame);
+  border: 1px solid #29292b;
+  padding: 12px 12px 0;
+  border-radius: 20px 20px 0 0;
+}
+
+.ros-demo-sidebar {
+  background: var(--ros-shell-sidebar);
+  border-radius: 12px 12px 0 0;
+  padding: 18px 10px;
+  color: #a1a1aa;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ros-demo-sidebar > p {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  padding: 0 12px;
+  color: #84848d;
+  margin: 0 0 10px;
+}
+
+.ros-demo-tab {
+  background: transparent;
+  border: 0;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 11px 12px;
+  text-align: left;
+  color: #b4b4bc;
+  border-radius: 9px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.ros-demo-tab:hover {
+  background: rgba(255, 255, 255, 0.05);
+  color: #ffffff;
+}
+
+.ros-demo-tab[aria-selected="true"] {
+  background: #26211a;
+  color: var(--ros-brand-gold);
+}
+
+.ros-demo-sidebar-note {
+  margin-top: auto;
+  color: #8d8d96;
+  font-size: 11px;
+  padding: 20px 10px 6px;
+  line-height: 1.5;
+}
+
+.ros-demo-main {
+  background: #ffffff;
+  border-radius: 14px 14px 0 0;
+  padding: 24px;
+  min-width: 0;
+  min-height: 360px;
+}
+
+.ros-demo-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 18px;
+  flex-wrap: wrap;
+}
+
+.ros-demo-title h3 {
+  font-size: 18px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  margin: 0;
+  color: var(--ros-ink);
+}
+
+.ros-demo-title p {
+  font-size: 12px;
+  color: var(--ros-text-muted);
+  margin: 4px 0 0;
+}
+
+.ros-demo-pill {
+  border: 1px solid var(--ros-border);
+  padding: 6px 10px;
+  border-radius: 8px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ros-text-muted);
+}
+
+.ros-demo-kpis {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.ros-demo-kpi {
+  border: 1px solid var(--ros-border);
+  border-radius: 12px;
+  padding: 14px;
+}
+
+.ros-demo-kpi span {
+  font-size: 11px;
+  color: var(--ros-text-muted);
+  display: block;
+}
+
+.ros-demo-kpi strong {
+  font-size: 26px;
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  display: block;
+  margin-top: 4px;
+  color: var(--ros-ink);
+}
+
+.ros-demo-kpi small {
+  font-size: 11px;
+  color: #94600a;
+  font-weight: 600;
+}
+
+.ros-demo-chart-row {
+  display: grid;
+  grid-template-columns: 1.35fr 1fr;
+  gap: 14px;
+  margin-top: 16px;
+}
+
+.ros-demo-card {
+  padding: 16px;
+  border: 1px solid var(--ros-border);
+  border-radius: 12px;
+  min-width: 0;
+}
+
+.ros-demo-card h4 {
+  font-size: 12px;
+  font-weight: 700;
+  margin: 0 0 16px;
+  color: var(--ros-ink);
+}
+
+.ros-demo-bars {
+  height: 124px;
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  padding: 0 8px 22px;
+  border-bottom: 1px solid var(--ros-border);
+  background: repeating-linear-gradient(
+    to top,
+    transparent 0px,
+    transparent 32px,
+    #f5f5f5 33px,
+    #f5f5f5 34px
+  );
+}
+
+.ros-demo-bar {
+  flex: 1;
+  position: relative;
+  background: #fde6ad;
+  border-radius: 5px 5px 0 0;
+  min-width: 10px;
+}
+
+.ros-demo-bar.hot {
+  background: var(--ros-brand-accent);
+}
+
+.ros-demo-bar span {
+  font-size: 10px;
+  color: var(--ros-text-muted);
+  position: absolute;
+  bottom: -22px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.ros-demo-booking {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid #f4f4f5;
+  gap: 8px;
+}
+
+.ros-demo-booking:last-child {
+  border: 0;
+}
+
+.ros-demo-booking small {
+  font-size: 11px;
+  color: var(--ros-text-muted);
+}
+
+.ros-demo-status {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 8px;
+  border-radius: 9999px;
+  background: var(--ros-success-bg);
+  color: var(--ros-success);
+  white-space: nowrap;
+}
+
+.ros-demo-status.pending {
+  background: var(--ros-pending-bg);
+  color: var(--ros-pending);
+}
+
+.ros-demo-table-wrap {
+  overflow-x: auto;
+}
+
+.ros-demo-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  text-align: left;
+}
+
+.ros-demo-table th {
+  font-size: 11px;
+  background: var(--ros-bg);
+  color: var(--ros-text-muted);
+  font-weight: 600;
+}
+
+.ros-demo-table th,
+.ros-demo-table td {
+  padding: 12px 10px;
+  border-bottom: 1px solid var(--ros-border);
+  white-space: nowrap;
+}
+
+.ros-demo-room-plan {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 16px;
+  background: var(--ros-bg);
+  border-radius: 12px;
+  padding: 20px;
+}
+
+.ros-demo-room-table {
+  background: #ffffff;
+  border: 2px solid #dcdce0;
+  border-radius: 14px;
+  padding: 16px 6px;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ros-ink);
+}
+
+.ros-demo-room-table.occupied {
+  border-color: var(--ros-brand-accent);
+  background: #fff2d4;
+}
+
+.ros-demo-room-table small {
+  display: block;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--ros-text-muted);
+  margin-top: 4px;
+}
+
+.ros-demo-legend {
+  display: flex;
+  gap: 20px;
+  font-size: 12px;
+  color: var(--ros-text-muted);
+  margin-top: 16px;
+  flex-wrap: wrap;
+}
+
+.ros-demo-legend span::before {
+  content: "";
+  width: 9px;
+  height: 9px;
+  display: inline-block;
+  background: var(--ros-brand-accent);
+  margin-right: 7px;
+  border-radius: 2px;
+}
+
+.ros-demo-legend span + span::before {
+  background: #dcdce0;
+}
+
+.ros-demo-caption {
+  text-align: center;
+  font-size: 12px;
+  color: #b4b4bc;
+  padding: 14px 8px;
+  margin: 0;
+}
+
+/* Closing & Footer */
+.ros-closing {
+  padding: 68px 20px 52px;
+  text-align: center;
+}
+
+.ros-closing .ros-eyebrow {
+  justify-content: center;
+  color: #94600a;
+}
+
+.ros-closing h2 {
+  font-size: clamp(26px, 3vw, 35px);
+  line-height: 1.22;
+  letter-spacing: -0.04em;
+  margin: 0 0 14px;
+  font-weight: 800;
+  color: var(--ros-ink);
+}
+
+.ros-closing p {
+  font-size: 14px;
+  color: var(--ros-text-muted);
+  margin: 0 auto 24px;
+  max-width: 580px;
+}
+
+.ros-closing-actions {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.ros-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  border-top: 1px solid var(--ros-border);
+  padding: 26px 0;
+  font-size: 12px;
+  color: var(--ros-text-muted);
+  flex-wrap: wrap;
+}
+
+.ros-footer .ros-brand {
+  font-size: 15px;
+}
+
+.ros-footer .ros-brandmark {
+  height: 28px;
+  width: 28px;
+  border-radius: 8px;
+}
+
+.ros-footer-links {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  flex-wrap: wrap;
+}
+
+.ros-footer a:hover {
+  color: #94600a;
+}
+
+/* Responsive */
+@media (max-width: 1200px) {
+  .ros-landing-page {
+    padding: 24px 28px 0;
+  }
+  .ros-nav {
+    gap: 20px;
+    font-size: 12px;
+  }
+  /* Entre 1025px et 1200px : garde la photo lumineuse à droite et place la vignette sous le texte à gauche */
+  .ros-hero {
+    min-height: 520px;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+  }
+  .ros-hero-copy {
+    width: 58%;
+    max-width: 580px;
+    padding: 38px 24px 18px 36px;
+  }
+  .ros-hero-photo {
+    width: 56%;
+    height: 100%;
+    opacity: 0.95;
+  }
+  .ros-hero::after {
+    background:
+      linear-gradient(0deg, rgba(15, 15, 16, 0.25), transparent 36%),
+      linear-gradient(
+        90deg,
+        #0f0f10 0%,
+        rgba(15, 15, 16, 0.95) 44%,
+        rgba(15, 15, 16, 0.6) 62%,
+        rgba(15, 15, 16, 0.08) 80%,
+        transparent 100%
+      );
+  }
+  .ros-hero-note {
+    position: relative;
+    right: auto;
+    bottom: auto;
+    left: auto;
+    margin: 0 0 28px 36px;
+    max-width: 400px;
+  }
+  .ros-intro {
+    padding: 48px 36px;
+    gap: 28px;
+  }
+  .ros-features {
+    gap: 44px;
+    padding: 64px 16px 50px;
+  }
+}
+
+@media (max-width: 1024px) {
+  .ros-topbar {
+    min-height: 64px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background: #ffffff;
+    border-radius: 0;
+    z-index: 20;
+  }
+  .ros-logo-area {
+    padding: 0;
+    border-radius: 0;
+  }
+  .ros-login-area {
+    padding: 0;
+    gap: 8px;
+    border-radius: 0;
+  }
+  .ros-login-area .ros-login-link,
+  .ros-login-area .ros-cta-btn {
+    display: none;
+  }
+  .ros-menu-toggle {
+    display: inline-flex;
+  }
+  .ros-nav {
+    display: none;
+    position: absolute;
+    right: 0;
+    left: 0;
+    top: 62px;
+    background: #161617;
+    border: 1px solid #333338;
+    border-radius: 16px;
+    padding: 14px;
+    align-items: stretch;
+    gap: 4px;
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.25);
+    z-index: 30;
+  }
+  .ros-nav.open {
+    display: flex;
+    flex-direction: column;
+    transform-origin: top right;
+    animation: ros-popover-in 180ms var(--ros-ease-out) both;
+  }
+  .ros-nav a {
+    font-size: 14px;
+    padding: 12px;
+    border-radius: 10px;
+  }
+  .ros-nav a::after {
+    display: none;
+  }
+  .ros-nav-mobile-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 8px;
+    padding-top: 12px;
+    border-top: 1px solid rgba(255, 255, 255, 0.12);
+  }
+  /* Sous 1024px : bloc texte très contrasté en haut, photo du chef vive en dessous, vignette ancrée sans chevauchement */
+  .ros-hero {
+    border-radius: 24px;
+    min-height: 0;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: flex-start;
+  }
+  .ros-hero::after {
+    display: none;
+  }
+  .ros-hero-copy {
+    order: 1;
+    position: relative;
+    z-index: 2;
+    width: 100%;
+    max-width: none;
+    padding: 36px 28px 34px;
+    background: linear-gradient(180deg, #0f0f10 0%, rgba(15, 15, 16, 0.96) 84%, rgba(15, 15, 16, 0) 100%);
+  }
+  .ros-hero-photo {
+    order: 2;
+    position: relative;
+    inset: auto;
+    z-index: 1;
+    width: 100%;
+    height: 320px;
+    margin-top: -28px;
+    opacity: 0.98;
+    object-position: 50% 30%;
+    mask-image: linear-gradient(180deg, transparent 0%, #000 22%);
+    -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 22%);
+  }
+  .ros-hero-note {
+    order: 3;
+    position: relative;
+    z-index: 2;
+    margin: -58px 24px 24px;
+    max-width: 460px;
+    align-self: flex-start;
+  }
+  .ros-plans {
+    grid-template-columns: 1fr;
+    max-width: 540px;
+    margin: 0 auto;
+  }
+  .ros-features {
+    grid-template-columns: 1fr;
+    gap: 36px;
+  }
+  .ros-intro {
+    grid-template-columns: 1fr;
+  }
+  .ros-demo-app {
+    display: flex;
+    flex-direction: column;
+    padding: 10px 10px 0;
+    gap: 10px;
+  }
+  .ros-demo-sidebar {
+    flex-direction: row;
+    flex-wrap: wrap;
+    padding: 6px;
+    border-radius: 10px;
+    gap: 6px;
+  }
+  .ros-demo-sidebar > p,
+  .ros-demo-sidebar-note {
+    display: none;
+  }
+  .ros-demo-tab {
+    flex: 1 1 auto;
+    width: auto;
+    justify-content: center;
+    font-size: 12px;
+    padding: 9px 10px;
+    gap: 6px;
+  }
+  .ros-demo-chart-row {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 760px) {
+  .ros-landing-page {
+    padding: 14px 16px 0;
+  }
+  .ros-brand {
+    font-size: 19px;
+  }
+  .ros-hero-copy {
+    padding: 28px 20px 28px;
+  }
+  .ros-hero-photo {
+    height: 270px;
+    margin-top: -24px;
+  }
+  .ros-hero-note {
+    margin: -48px 18px 18px;
+    padding: 12px 14px;
+    max-width: none;
+    align-self: stretch;
+  }
+  .ros-audiences {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px;
+    padding: 24px 4px;
+    font-size: 12px;
+  }
+  .ros-audiences span:last-child {
+    grid-column: 1 / -1;
+    justify-content: center;
+  }
+  .ros-intro {
+    border-radius: 24px;
+    padding: 32px 20px;
+  }
+  .ros-metrics {
+    gap: 12px;
+  }
+  .ros-metric {
+    min-height: 110px;
+    padding: 14px 10px;
+  }
+  .ros-pricing {
+    padding: 48px 0 0;
+  }
+  .ros-features {
+    padding: 50px 0 36px;
+  }
+  .ros-feature-content {
+    margin-left: 0;
+  }
+  .ros-demo {
+    padding: 18px 12px 0;
+    border-radius: 20px;
+  }
+  .ros-demo-main {
+    padding: 16px 12px;
+    min-height: 320px;
+  }
+  .ros-demo-kpis {
+    grid-template-columns: 1fr;
+  }
+  .ros-demo-room-plan {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    padding: 14px;
+  }
+  .ros-footer {
+    justify-content: center;
+    text-align: center;
+  }
+}
+
+@media (max-width: 420px) {
+  .ros-landing-page {
+    padding: 10px 12px 0;
+  }
+  .ros-cta-btn {
+    white-space: normal;
+    text-align: center;
+  }
+  .ros-hero-copy {
+    padding: 24px 16px 24px;
+  }
+  .ros-hero-photo {
+    height: 235px;
+    margin-top: -20px;
+  }
+  .ros-hero-note {
+    margin: -40px 14px 14px;
+  }
+  .ros-demo-tab {
+    font-size: 11px;
+    padding: 8px 6px;
+  }
+  .ros-plan {
+    padding: 22px 18px;
+  }
+}
+
+/* ==============================================================================
+ * Phase 3 — Animations progressives vitrine (transform & opacity uniquement)
+ * Par défaut (SSR / sans JS / reduced-motion), [data-ros-reveal] reste visible.
+ * ============================================================================== */
+[data-ros-reveal] {
+  opacity: 1;
+  transition:
+    opacity 360ms var(--ros-ease-out),
+    transform 360ms var(--ros-ease-out),
+    box-shadow 200ms var(--ros-ease-standard),
+    border-color 200ms var(--ros-ease-standard);
+}
+
+[data-ros-reveal].ros-reveal-pending {
+  opacity: 0;
+  transform: translateY(14px);
+}
+
+[data-ros-reveal][data-reveal-delay="1"] {
+  transition-delay: 60ms;
+}
+
+[data-ros-reveal][data-reveal-delay="2"] {
+  transition-delay: 120ms;
+}
+
+[data-ros-reveal][data-reveal-delay="3"] {
+  transition-delay: 180ms;
+}
+
+[data-ros-reveal][data-reveal-delay="4"] {
+  transition-delay: 240ms;
+}
+
+/* Une fois révélé, le délai revient à 0ms pour que le hover reste instantané */
+[data-ros-reveal][data-revealed="true"] {
+  transition-delay: 0ms;
+}
+
+/* Ouverture douce des contenus d'accordéon (<details>) sans dépendance JS */
+.ros-feature-list details[open] .ros-feature-content,
+.ros-plan details[open] p {
+  animation: ros-panel-swap 200ms var(--ros-ease-out) both;
+}
+
+/* Micro-interactions cartes & aperçu interactif (uniquement sur appareils avec pointeur hover) */
+.ros-plan,
+.ros-metric,
+.ros-demo-kpi,
+.ros-demo-room-table {
+  transition:
+    opacity 360ms var(--ros-ease-out),
+    transform 240ms var(--ros-ease-out),
+    box-shadow 200ms var(--ros-ease-standard),
+    border-color 200ms var(--ros-ease-standard),
+    background-color 180ms var(--ros-ease-standard);
+}
+
+@media (hover: hover) {
+  .ros-plan:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 14px 32px rgba(17, 17, 17, 0.09);
+    border-color: #dcdce2;
+  }
+  .ros-plan.featured:hover {
+    box-shadow: 0 18px 40px rgba(0, 0, 0, 0.24);
+    border-color: rgba(245, 158, 11, 0.45);
+  }
+  .ros-metric:hover {
+    box-shadow: 0 12px 28px rgba(139, 111, 45, 0.14);
+    border-color: #ebd5ae;
+  }
+  .ros-demo-kpi:hover {
+    transform: translateY(-2px);
+    border-color: #d4d4d8;
+    box-shadow: 0 6px 16px rgba(17, 17, 17, 0.05);
+  }
+  .ros-demo-room-table:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 6px 14px rgba(17, 17, 17, 0.07);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-ros-reveal],
+  [data-ros-reveal].ros-reveal-pending {
+    opacity: 1 !important;
+    transform: none !important;
+  }
+  .ros-plan:hover,
+  .ros-plan.featured:hover,
+  .ros-metric:hover,
+  .ros-demo-kpi:hover,
+  .ros-demo-room-table:hover,
+  .ros-cta-btn:hover,
+  .ros-cta-btn:active,
+  .ros-login-link:active {
+    transform: none !important;
+  }
+}

@@ -108,6 +108,7 @@ describe("Lot 6 — Opérations domaine (fuseaux horaires, passages à minuit, K
         startsAtUtc: new Date("2026-12-04T20:00:00.000Z"),
         endsAtUtc: new Date("2026-12-04T21:30:00.000Z"),
         state: "confirmed",
+        source: "public",
         expiresAtUtc: null,
         version: 1,
         tableIds: ["t2"],
@@ -123,6 +124,7 @@ describe("Lot 6 — Opérations domaine (fuseaux horaires, passages à minuit, K
         startsAtUtc: new Date("2026-12-04T20:30:00.000Z"),
         endsAtUtc: new Date("2026-12-04T22:00:00.000Z"),
         state: "pending",
+        source: "widget",
         expiresAtUtc: new Date("2026-12-04T19:30:00.000Z"),
         version: 1,
         tableIds: ["t1"],
@@ -163,6 +165,7 @@ describe("Lot 6 — Opérations domaine (fuseaux horaires, passages à minuit, K
     expect(overview.occupancy.totalActiveCapacity).toBe(12);
     expect(overview.occupancy.assignedCovers).toBe(6);
     expect(overview.occupancy.ratioPercent).toBe(50);
+    expect(overview.sourceBreakdown).toEqual({ public: 1, widget: 1, staff: 0, imported: 0 });
     expect(overview.nextPendingExpiresAt).toBe("2026-12-04T19:30:00.000Z");
     expect(overview.upcomingReservationIds).toEqual(["r1", "r2"]);
     expect(overview.timeline.some((b) => b.label === "20:00" && b.coversCount === 6 && b.isPeak)).toBe(

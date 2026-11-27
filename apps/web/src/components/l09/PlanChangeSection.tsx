@@ -44,6 +44,21 @@ function formatDateFr(iso: string | null): string {
   }).format(d) + " UTC";
 }
 
+function roleCodeLabelFr(roleCode: string): string {
+  switch (roleCode) {
+    case "owner":
+      return "Propriétaire";
+    case "manager":
+      return "Manager";
+    case "receptionist":
+      return "Réceptionniste";
+    case "custom":
+      return "Rôle personnalisé";
+    default:
+      return roleCode;
+  }
+}
+
 function resolutionStatusLabel(status: FinancialResolutionDto["status"]): string {
   switch (status) {
     case "open":
@@ -167,7 +182,7 @@ export function PlanChangeSection({
                 Dossiers de résolution financière SaaS
               </h2>
               <p className="text-xs text-[var(--ros-text-muted)]">
-                Aucune action financière n&apos;est appliquée sans votre accord explicite (DEC-059) ni sans paiement vérifié par webhook.
+                Aucune action financière n&apos;est appliquée sans votre accord explicite ni sans paiement vérifié par webhook.
               </p>
             </div>
             <NeutralBadge>{resolutions.length} dossier(s)</NeutralBadge>
@@ -210,7 +225,7 @@ export function PlanChangeSection({
                     </p>
                     <p className="mt-1 text-[var(--ros-text-muted)]">{res.proposal.summary}</p>
                     <p className="mt-1 text-[var(--ros-text-muted)]">
-                      Zéro dette rétroactive automatique (DEC-028) · Zéro remboursement / prorata automatique (DEC-049)
+                      Aucune dette rétroactive automatique · Aucun remboursement ni prorata automatique
                     </p>
                   </div>
                 ) : null}
@@ -222,7 +237,7 @@ export function PlanChangeSection({
                       disabled={submitting}
                       onClick={() => onAcknowledgeResolution(res.id)}
                     >
-                      Accepter la proposition (DEC-059)
+                      Accepter la proposition
                     </ActionButton>
                   ) : null}
                   {res.status === "owner_acknowledged" &&
@@ -251,7 +266,7 @@ export function PlanChangeSection({
                 Monter en gamme immédiatement (sans prorata)
               </h2>
               <p className="text-xs text-[var(--ros-text-muted)]">
-                Un nouveau cycle mensuel complet démarre uniquement après paiement vérifié par webhook (DEC-007, DEC-020, PLAN-011).
+                Un nouveau cycle mensuel complet démarre uniquement après paiement vérifié par webhook.
               </p>
             </div>
             <NeutralBadge>Actuel : {downgradeOverview.currentPlanCode.toUpperCase()}</NeutralBadge>
@@ -259,7 +274,7 @@ export function PlanChangeSection({
 
           {downgradeOverview.hasPrepaidFutureCycle ? (
             <div className="mt-3">
-              <AlertBanner variant="pending" title="Cycle futur prépayé détecté (DEC-049)">
+              <AlertBanner variant="pending" title="Cycle futur prépayé détecté">
                 Un changement de formule immédiat est bloqué tant qu&apos;un cycle futur prépayé est actif (aucun remboursement ni prorata automatique). Contactez la Super Administration Financière SaaS.
               </AlertBanner>
             </div>
@@ -311,7 +326,7 @@ export function PlanChangeSection({
                         >
                           {priceApproved
                             ? `Commander l'upgrade ${planCode.toUpperCase()}`
-                            : "Commande bloquée (tarif non approuvé — DEC-076)"}
+                            : "Commande indisponible (tarif en attente de validation)"}
                         </ActionButton>
                       </div>
                     </div>
@@ -332,7 +347,7 @@ export function PlanChangeSection({
                 Descente de formule programmée (fin de cycle)
               </h2>
               <p className="text-xs text-[var(--ros-text-muted)]">
-                La descente s&apos;applique à l&apos;échéance du {formatDateFr(downgradeOverview.effectiveAt)}. Aucune réservation, zone ou compte membre n&apos;est jamais supprimé (DEC-029, DEC-035, DEC-036).
+                La descente s&apos;applique à l&apos;échéance du {formatDateFr(downgradeOverview.effectiveAt)}. Aucune réservation, zone ou compte membre n&apos;est jamais supprimé.
               </p>
             </div>
             <NeutralBadge>
@@ -365,7 +380,7 @@ export function PlanChangeSection({
             </div>
           ) : downgradeOverview.hasPrepaidFutureCycle ? (
             <div className="mt-3">
-              <AlertBanner variant="pending" title="Cycle futur prépayé existant (DEC-049)">
+              <AlertBanner variant="pending" title="Cycle futur prépayé existant">
                 La programmation d&apos;une descente est bloquée tant qu&apos;un cycle futur prépayé est actif. Ouvrez un dossier auprès de la Super Administration Financière SaaS.
               </AlertBanner>
             </div>
@@ -422,7 +437,9 @@ export function PlanChangeSection({
                           />
                           <span>
                             <strong className="text-[var(--ros-ink)]">{m.name}</strong>{" "}
-                            <span className="text-[var(--ros-text-muted)]">({m.roleCode})</span>
+                            <span className="text-[var(--ros-text-muted)]">
+                              ({roleCodeLabelFr(m.roleCode)})
+                            </span>
                           </span>
                         </span>
                         {m.isPrimaryOwner ? <NeutralBadge>Propriétaire</NeutralBadge> : null}
@@ -469,7 +486,7 @@ export function PlanChangeSection({
               {impactedReservations.length > 0 ? (
                 <AlertBanner
                   variant="danger"
-                  title={`${impactedReservations.length} réservation(s) future(s) à réaffecter avant descente (PLAN-013)`}
+                  title={`${impactedReservations.length} réservation(s) future(s) à réaffecter avant descente`}
                 >
                   Réaffectez ces réservations vers la zone conservée depuis /app/reservations avant de programmer la descente :{" "}
                   {impactedReservations
@@ -487,7 +504,7 @@ export function PlanChangeSection({
                   className="mt-0.5"
                 />
                 <span>
-                  Je confirme que les membres excédentaires seront suspendus (sans remplacement automatique en cas de départ — DEC-053) et que les zones excédentaires seront désactivées sans perte de données à l&apos;échéance.
+                  Je confirme que les membres excédentaires seront suspendus (sans remplacement automatique en cas de départ) et que les zones excédentaires seront désactivées sans perte de données à l&apos;échéance.
                 </span>
               </label>
 

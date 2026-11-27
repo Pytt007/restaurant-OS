@@ -313,8 +313,8 @@ async function main() {
       if (metrics.overflowX > 2) {
         throw new Error(`Débordement horizontal détecté sur /app/abonnement L08 (${vp.name}) : +${metrics.overflowX}px`);
       }
-      if (metrics.brandPrimary.toLowerCase() !== "#6647f0") {
-        throw new Error(`Token V0.4 --ros-brand-primary altéré : ${metrics.brandPrimary}`);
+      if (metrics.brandPrimary.toLowerCase() !== "#b45309") {
+        throw new Error(`Token --ros-brand-primary altéré : ${metrics.brandPrimary}`);
       }
       if (FORBIDDEN_PRICE_REGEX.test(metrics.bodyText)) {
         throw new Error(`Tarif FCFA hypothétique détecté (${vp.name}) !`);

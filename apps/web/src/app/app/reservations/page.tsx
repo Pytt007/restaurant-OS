@@ -10,6 +10,7 @@ import {
 } from "@/components/l06/reservation-format";
 import { useMeSession } from "@/hooks/useMeSession";
 import { useReservationsManager } from "@/hooks/useReservationsManager";
+import { localDateTimeToUtc, utcToLocalDateString } from "@ros/domain";
 import {
   ActionButton,
   AlertBanner,
@@ -39,6 +40,7 @@ export default function ReservationsPage() {
     state?: string | undefined;
     date?: string | undefined;
     reservationId?: string | undefined;
+    search?: string | undefined;
   }>(() => {
     if (typeof window === "undefined") return {};
     const sp = new URLSearchParams(window.location.search);
@@ -46,6 +48,7 @@ export default function ReservationsPage() {
       state: sp.get("state") || undefined,
       date: sp.get("date") || undefined,
       reservationId: sp.get("reservationId") || undefined,
+      search: sp.get("search") || undefined,
     };
   });
 
@@ -79,15 +82,27 @@ export default function ReservationsPage() {
     handleUpdate,
   } = useReservationsManager(restaurantId, urlFilters);
 
-  // Formulaire de création staff (compatible L04 + L06)
-  const [guestName, setGuestName] = useState("Awa Koné");
-  const [guestPhone, setGuestPhone] = useState("+2250701020304");
+  // Formulaire de création staff — champs vides avec exemples en placeholder (FIX-05)
+  const [guestName, setGuestName] = useState("");
+  const [guestPhone, setGuestPhone] = useState("");
   const [guestEmail, setGuestEmail] = useState("");
   const [partySize, setPartySize] = useState("2");
   const [dateInput, setDateInput] = useState(() =>
-    new Date(Date.now() + 2 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10),
+    utcToLocalDateString(new Date(Date.now() + 2 * 24 * 60 * 60 * 1000), "Africa/Abidjan"),
   );
   const [timeInput, setTimeInput] = useState("19:00");
+
+  // Synchronise les filtres URL (?search=, ?state=, ?date=, ?reservationId=) au montage client
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const sp = new URLSearchParams(window.location.search);
+    const qSearch = sp.get("search");
+    const qState = sp.get("state");
+    const qDate = sp.get("date");
+    if (qSearch) setSearchQuery(qSearch);
+    if (qState) setStateFilter(qState);
+    if (qDate) setDateFilter(qDate);
+  }, [setSearchQuery, setStateFilter, setDateFilter]);
 
   // Pré-sélectionne automatiquement la première réservation si aucune sélection après chargement
   useEffect(() => {
@@ -110,7 +125,8 @@ export default function ReservationsPage() {
 
   async function onSubmitCreate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const startsAt = `${dateInput}T${timeInput}:00.000Z`;
+    const restaurantTz = data?.restaurant.timezone ?? "Africa/Abidjan";
+    const startsAt = localDateTimeToUtc(dateInput, timeInput, restaurantTz).toISOString();
     const created = await handleCreate({
       name: guestName.trim(),
       ...(guestPhone.trim() ? { phone: guestPhone.trim() } : {}),
@@ -119,6 +135,9 @@ export default function ReservationsPage() {
       startsAt,
     });
     if (created) {
+      setGuestName("");
+      setGuestPhone("");
+      setGuestEmail("");
       await loadDetail(created.id);
     }
   }
@@ -142,15 +161,15 @@ export default function ReservationsPage() {
       <PageHeader
         eyebrow="Restaurant OS / Exploitation"
         title="Réservations"
-        description={`Liste opérationnelle, filtres, détail, historique et réaffectations transactionnelles (${timeZone}).`}
+        description={`Suivi opérationnel, filtres, détail, historique et réaffectations (${timeZone}).`}
         actions={
           data ? (
             <>
               <NeutralBadge>
-                Mode :{" "}
+                Confirmation :{" "}
                 {data.restaurant.confirmationMode === "auto"
-                  ? "Auto"
-                  : `Pending ${data.restaurant.pendingTtlMinutes} min`}
+                  ? "Automatique"
+                  : `Manuelle (${data.restaurant.pendingTtlMinutes} min)`}
               </NeutralBadge>
               <NeutralBadge>
                 Quota :{" "}
@@ -182,11 +201,11 @@ export default function ReservationsPage() {
         </Card>
       ) : null}
 
-      {/* Création staff transactionnelle */}
+      {/* Création staff */}
       {data && hasPerm("reservation:create") ? (
         <Card>
           <h2 className="text-base font-semibold text-[var(--ros-ink)]">
-            + Nouvelle réservation (moteur transactionnel)
+            + Nouvelle réservation
           </h2>
           <form
             onSubmit={onSubmitCreate}
@@ -198,6 +217,7 @@ export default function ReservationsPage() {
               required
               value={guestName}
               onChange={(e) => setGuestName(e.target.value)}
+              placeholder="Ex. Awa Koné"
             />
             <FieldInput
               id="res-phone"
@@ -212,6 +232,7 @@ export default function ReservationsPage() {
               type="email"
               value={guestEmail}
               onChange={(e) => setGuestEmail(e.target.value)}
+              placeholder="client@exemple.ci"
             />
             <FieldInput
               id="res-party"
@@ -225,7 +246,7 @@ export default function ReservationsPage() {
             />
             <FieldInput
               id="res-date"
-              label="Date (UTC)"
+              label={`Date (${timeZone})`}
               type="date"
               required
               value={dateInput}
@@ -233,7 +254,7 @@ export default function ReservationsPage() {
             />
             <FieldInput
               id="res-time"
-              label="Heure (UTC)"
+              label={`Heure locale (${timeZone})`}
               type="time"
               required
               value={timeInput}
@@ -241,7 +262,7 @@ export default function ReservationsPage() {
             />
             <div className="sm:col-span-2 lg:col-span-3">
               <ActionButton type="submit" disabled={busy}>
-                Réserver transactionnellement
+                Enregistrer la réservation
               </ActionButton>
             </div>
           </form>
@@ -349,148 +370,268 @@ export default function ReservationsPage() {
                 />
               </div>
             ) : (
-              <DataTable
-                ariaLabel="Tableau opérationnel des réservations"
-                minWidthClass="min-w-[740px]"
-              >
-                <thead>
-                  <tr className="border-b border-[var(--ros-border)] text-xs font-medium text-[var(--ros-text-muted)]">
-                    <th scope="col" className="py-2.5 pr-4">
-                      Référence
-                    </th>
-                    <th scope="col" className="py-2.5 pr-4">
-                      Client
-                    </th>
-                    <th scope="col" className="py-2.5 pr-4">
-                      Créneau ({timeZone})
-                    </th>
-                    <th scope="col" className="py-2.5 pr-4">
-                      Tables
-                    </th>
-                    <th scope="col" className="py-2.5 pr-4">
-                      État (v)
-                    </th>
-                    <th scope="col" className="py-2.5 text-right">
-                      Actions
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
+              <>
+                {/* Vue cartes mobile (< 640px) — FIX-09 */}
+                <div className="mt-4 flex flex-col gap-3 sm:hidden" aria-label="Liste des réservations">
                   {data.reservations.map((r) => {
                     const isSelected = selectedId === r.id;
                     return (
-                      <tr
+                      <article
                         key={r.id}
-                        className={`border-b border-[var(--ros-border)] last:border-b-0 ${
-                          isSelected ? "bg-[var(--ros-bg)]" : ""
+                        data-reservation-card={r.id}
+                        className={`rounded-[var(--ros-radius-control)] border p-3.5 text-xs transition-colors ${
+                          isSelected
+                            ? "border-[var(--ros-brand-primary)] bg-[var(--ros-neutral-badge-bg)]"
+                            : "border-[var(--ros-border)] bg-[var(--ros-bg)]"
                         }`}
                       >
-                        <td className="py-3 pr-4 font-mono text-xs font-semibold whitespace-nowrap text-[var(--ros-ink)]">
-                          <button
-                            type="button"
-                            onClick={() => void loadDetail(r.id)}
-                            className="min-h-[36px] text-left font-mono font-semibold text-[var(--ros-brand-primary)] hover:underline"
-                          >
-                            {r.publicReference}
-                          </button>
-                        </td>
-                        <td className="py-3 pr-4">
-                          <div className="font-medium text-[var(--ros-ink)]">{r.customer.name}</div>
-                          <div className="text-xs text-[var(--ros-text-muted)]">
-                            {r.partySize} couverts · {r.customer.phone ?? r.customer.email ?? "—"}
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <button
+                              type="button"
+                              onClick={() => void loadDetail(r.id)}
+                              className="text-left font-mono text-xs font-semibold text-[var(--ros-brand-primary)] hover:underline"
+                            >
+                              {r.publicReference}
+                            </button>
+                            <p className="mt-0.5 truncate text-sm font-semibold text-[var(--ros-ink)]">
+                              {r.customer.name}
+                            </p>
                           </div>
-                        </td>
-                        <td className="py-3 pr-4 text-xs whitespace-nowrap text-[var(--ros-ink)]">
-                          <div>{formatLocalDateShort(r.startsAt, timeZone)}</div>
-                          <div className="text-[var(--ros-text-muted)]">
-                            {formatLocalSlotSpan(r.startsAt, r.endsAt, timeZone)}
-                          </div>
-                        </td>
-                        <td className="py-3 pr-4 text-xs whitespace-nowrap text-[var(--ros-text-muted)]">
-                          {r.tableLabels.length > 0 ? r.tableLabels.join(" + ") : "Libérée"}
-                        </td>
-                        <td className="py-3 pr-4 whitespace-nowrap">
                           <StatusBadge variant={reservationStateVariant(r.state)}>
-                            {reservationStateLabel(r.state)} (v{r.version})
+                            {reservationStateLabel(r.state)}
                           </StatusBadge>
-                        </td>
-                        <td className="py-3 text-right">
-                          <div className="inline-flex flex-wrap justify-end gap-1.5">
+                        </div>
+
+                        <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[var(--ros-text-muted)]">
+                          <span>
+                            {formatLocalDateShort(r.startsAt, timeZone)} ·{" "}
+                            {formatLocalSlotSpan(r.startsAt, r.endsAt, timeZone)}
+                          </span>
+                          <span>{r.partySize} couverts</span>
+                          <span>
+                            Tables : {r.tableLabels.length > 0 ? r.tableLabels.join(" + ") : "Libérée"}
+                          </span>
+                        </div>
+
+                        <div className="mt-3 flex flex-wrap gap-2">
+                          <ActionButton
+                            variant="secondary"
+                            disabled={busy}
+                            aria-label={`Détail ${r.publicReference}`}
+                            onClick={() => void loadDetail(r.id)}
+                          >
+                            Détail
+                          </ActionButton>
+                          {r.state === "pending" && hasPerm("reservation:confirm") ? (
+                            <ActionButton
+                              variant="primary"
+                              disabled={busy}
+                              onClick={() => void handleTransition(r, "confirm")}
+                            >
+                              Confirmer
+                            </ActionButton>
+                          ) : null}
+                          {r.state === "confirmed" && hasPerm("reservation:checkin") ? (
                             <ActionButton
                               variant="secondary"
                               disabled={busy}
-                              aria-label={`Détail ${r.publicReference}`}
-                              onClick={() => void loadDetail(r.id)}
+                              onClick={() => void handleTransition(r, "check-in")}
                             >
-                              Détail
+                              Arrivée
                             </ActionButton>
-                            {r.state === "pending" && hasPerm("reservation:confirm") ? (
-                              <ActionButton
-                                variant="primary"
-                                disabled={busy}
-                                aria-label={`Confirmer ${r.publicReference}`}
-                                onClick={() => void handleTransition(r, "confirm")}
-                              >
-                                Confirmer
-                              </ActionButton>
-                            ) : null}
-                            {r.state === "pending" && hasPerm("reservation:reject") ? (
-                              <ActionButton
-                                variant="danger"
-                                disabled={busy}
-                                aria-label={`Refuser ${r.publicReference}`}
-                                onClick={() => void handleTransition(r, "reject")}
-                              >
-                                Refuser
-                              </ActionButton>
-                            ) : null}
-                            {r.state === "confirmed" && hasPerm("reservation:checkin") ? (
-                              <ActionButton
-                                variant="secondary"
-                                disabled={busy}
-                                aria-label={`Arrivée ${r.publicReference}`}
-                                onClick={() => void handleTransition(r, "check-in")}
-                              >
-                                Arrivée
-                              </ActionButton>
-                            ) : null}
-                            {r.state === "confirmed" && hasPerm("reservation:cancel") ? (
-                              <ActionButton
-                                variant="danger"
-                                disabled={busy}
-                                aria-label={`Annuler ${r.publicReference}`}
-                                onClick={() => void handleTransition(r, "cancel")}
-                              >
-                                Annuler
-                              </ActionButton>
-                            ) : null}
-                            {r.state === "checked_in" && hasPerm("reservation:seat") ? (
-                              <ActionButton
-                                variant="primary"
-                                disabled={busy}
-                                aria-label={`Placer ${r.publicReference}`}
-                                onClick={() => void handleTransition(r, "seat")}
-                              >
-                                Placer
-                              </ActionButton>
-                            ) : null}
-                            {r.state === "seated" && hasPerm("reservation:complete") ? (
-                              <ActionButton
-                                variant="secondary"
-                                disabled={busy}
-                                aria-label={`Clôturer ${r.publicReference}`}
-                                onClick={() => void handleTransition(r, "complete")}
-                              >
-                                Clôturer
-                              </ActionButton>
-                            ) : null}
-                          </div>
-                        </td>
-                      </tr>
+                          ) : null}
+                          {r.state === "checked_in" && hasPerm("reservation:seat") ? (
+                            <ActionButton
+                              variant="primary"
+                              disabled={busy}
+                              onClick={() => void handleTransition(r, "seat")}
+                            >
+                              Placer
+                            </ActionButton>
+                          ) : null}
+                          {r.state === "seated" && hasPerm("reservation:complete") ? (
+                            <ActionButton
+                              variant="secondary"
+                              disabled={busy}
+                              onClick={() => void handleTransition(r, "complete")}
+                            >
+                              Clôturer
+                            </ActionButton>
+                          ) : null}
+                        </div>
+                      </article>
                     );
                   })}
-                </tbody>
-              </DataTable>
+                </div>
+
+                {/* Vue tableau desktop/tablette (>= 640px) — clic ligne + clavier cohérent (FIX-05) */}
+                <div className="hidden sm:block">
+                  <DataTable
+                    ariaLabel="Tableau opérationnel des réservations"
+                    minWidthClass="min-w-[740px]"
+                  >
+                    <thead>
+                      <tr className="border-b border-[var(--ros-border)] text-xs font-medium text-[var(--ros-text-muted)]">
+                        <th scope="col" className="py-2.5 pr-4">
+                          Référence
+                        </th>
+                        <th scope="col" className="py-2.5 pr-4">
+                          Client
+                        </th>
+                        <th scope="col" className="py-2.5 pr-4">
+                          Créneau ({timeZone})
+                        </th>
+                        <th scope="col" className="py-2.5 pr-4">
+                          Tables
+                        </th>
+                        <th scope="col" className="py-2.5 pr-4">
+                          Statut
+                        </th>
+                        <th scope="col" className="py-2.5 text-right">
+                          Actions
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {data.reservations.map((r) => {
+                        const isSelected = selectedId === r.id;
+                        return (
+                          <tr
+                            key={r.id}
+                            data-reservation-row={r.id}
+                            tabIndex={0}
+                            aria-selected={isSelected}
+                            onClick={(e) => {
+                              const target = e.target as HTMLElement | null;
+                              if (target?.closest("button, a, input, select")) return;
+                              void loadDetail(r.id);
+                            }}
+                            onKeyDown={(e) => {
+                              const target = e.target as HTMLElement | null;
+                              if (target?.closest("button, a, input, select")) return;
+                              if (e.key === "Enter" || e.key === " ") {
+                                e.preventDefault();
+                                void loadDetail(r.id);
+                              }
+                            }}
+                            className={`cursor-pointer border-b border-[var(--ros-border)] transition-colors last:border-b-0 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--ros-brand-primary)] ${
+                              isSelected
+                                ? "bg-[var(--ros-bg)]"
+                                : "hover:bg-[var(--ros-bg)]"
+                            }`}
+                          >
+                            <td className="py-3 pr-4 font-mono text-xs font-semibold whitespace-nowrap text-[var(--ros-ink)]">
+                              <button
+                                type="button"
+                                onClick={() => void loadDetail(r.id)}
+                                className="min-h-[36px] text-left font-mono font-semibold text-[var(--ros-brand-primary)] hover:underline"
+                              >
+                                {r.publicReference}
+                              </button>
+                            </td>
+                            <td className="py-3 pr-4">
+                              <div className="font-medium text-[var(--ros-ink)]">
+                                {r.customer.name}
+                              </div>
+                              <div className="text-xs text-[var(--ros-text-muted)]">
+                                {r.partySize} couverts ·{" "}
+                                {r.customer.phone ?? r.customer.email ?? "—"}
+                              </div>
+                            </td>
+                            <td className="py-3 pr-4 text-xs whitespace-nowrap text-[var(--ros-ink)]">
+                              <div>{formatLocalDateShort(r.startsAt, timeZone)}</div>
+                              <div className="text-[var(--ros-text-muted)]">
+                                {formatLocalSlotSpan(r.startsAt, r.endsAt, timeZone)}
+                              </div>
+                            </td>
+                            <td className="py-3 pr-4 text-xs whitespace-nowrap text-[var(--ros-text-muted)]">
+                              {r.tableLabels.length > 0 ? r.tableLabels.join(" + ") : "Libérée"}
+                            </td>
+                            <td className="py-3 pr-4 whitespace-nowrap">
+                              <StatusBadge variant={reservationStateVariant(r.state)}>
+                                {reservationStateLabel(r.state)}
+                              </StatusBadge>
+                            </td>
+                            <td className="py-3 text-right">
+                              <div className="inline-flex flex-wrap justify-end gap-1.5">
+                                <ActionButton
+                                  variant="secondary"
+                                  disabled={busy}
+                                  aria-label={`Détail ${r.publicReference}`}
+                                  onClick={() => void loadDetail(r.id)}
+                                >
+                                  Détail
+                                </ActionButton>
+                                {r.state === "pending" && hasPerm("reservation:confirm") ? (
+                                  <ActionButton
+                                    variant="primary"
+                                    disabled={busy}
+                                    aria-label={`Confirmer ${r.publicReference}`}
+                                    onClick={() => void handleTransition(r, "confirm")}
+                                  >
+                                    Confirmer
+                                  </ActionButton>
+                                ) : null}
+                                {r.state === "pending" && hasPerm("reservation:reject") ? (
+                                  <ActionButton
+                                    variant="danger"
+                                    disabled={busy}
+                                    aria-label={`Refuser ${r.publicReference}`}
+                                    onClick={() => void handleTransition(r, "reject")}
+                                  >
+                                    Refuser
+                                  </ActionButton>
+                                ) : null}
+                                {r.state === "confirmed" && hasPerm("reservation:checkin") ? (
+                                  <ActionButton
+                                    variant="secondary"
+                                    disabled={busy}
+                                    aria-label={`Arrivée ${r.publicReference}`}
+                                    onClick={() => void handleTransition(r, "check-in")}
+                                  >
+                                    Arrivée
+                                  </ActionButton>
+                                ) : null}
+                                {r.state === "confirmed" && hasPerm("reservation:cancel") ? (
+                                  <ActionButton
+                                    variant="danger"
+                                    disabled={busy}
+                                    aria-label={`Annuler ${r.publicReference}`}
+                                    onClick={() => void handleTransition(r, "cancel")}
+                                  >
+                                    Annuler
+                                  </ActionButton>
+                                ) : null}
+                                {r.state === "checked_in" && hasPerm("reservation:seat") ? (
+                                  <ActionButton
+                                    variant="primary"
+                                    disabled={busy}
+                                    aria-label={`Placer ${r.publicReference}`}
+                                    onClick={() => void handleTransition(r, "seat")}
+                                  >
+                                    Placer
+                                  </ActionButton>
+                                ) : null}
+                                {r.state === "seated" && hasPerm("reservation:complete") ? (
+                                  <ActionButton
+                                    variant="secondary"
+                                    disabled={busy}
+                                    aria-label={`Clôturer ${r.publicReference}`}
+                                    onClick={() => void handleTransition(r, "complete")}
+                                  >
+                                    Clôturer
+                                  </ActionButton>
+                                ) : null}
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </DataTable>
+                </div>
+              </>
             )}
           </Card>
 

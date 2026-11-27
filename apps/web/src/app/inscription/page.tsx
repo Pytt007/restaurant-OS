@@ -1,6 +1,7 @@
 "use client";
 
-import { ActionButton, AlertBanner, Card, FieldInput, NeutralBadge } from "@ros/ui";
+import { formatAuthErrorFr, type AuthErrorPayload } from "@/lib/auth-errors";
+import { ActionButton, AlertBanner, Card, FieldInput } from "@ros/ui";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
@@ -29,9 +30,9 @@ export default function InscriptionPage() {
         }),
       });
 
-      const payload = (await response.json().catch(() => ({}))) as { message?: string };
+      const payload = (await response.json().catch(() => ({}))) as AuthErrorPayload;
       if (!response.ok) {
-        setError(payload.message ?? "Impossible de créer le compte. Vérifiez les champs saisis.");
+        setError(formatAuthErrorFr(response.status, payload, "signup"));
         return;
       }
 
@@ -44,12 +45,34 @@ export default function InscriptionPage() {
   }
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center px-4 py-8">
-      <div className="mb-4 flex items-center justify-between">
-        <NeutralBadge>Restaurant OS</NeutralBadge>
+    <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center px-4 py-10">
+      <div className="mb-5 flex items-center justify-between gap-3">
+        <Link
+          href="/"
+          className="inline-flex items-center gap-2.5 text-lg font-extrabold tracking-tight text-[var(--ros-ink)]"
+        >
+          <span
+            aria-hidden="true"
+            className="grid h-8 w-8 place-items-center rounded-[10px] bg-[var(--ros-brand-accent)] text-[#111111]"
+          >
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="M3 18h18M4 15a8 8 0 0 1 16 0H4ZM12 5V3M10 3h4" />
+            </svg>
+          </span>
+          Restaurant<span className="text-[var(--ros-brand-primary)]">OS</span>
+        </Link>
         <Link
           href="/connexion"
-          className="text-sm font-medium text-[var(--ros-brand-primary)] hover:underline"
+          className="text-sm font-semibold text-[var(--ros-brand-primary)] hover:underline"
         >
           Déjà inscrit ? Connexion
         </Link>
@@ -59,7 +82,7 @@ export default function InscriptionPage() {
         <h1 className="text-xl font-semibold text-[var(--ros-ink)]">Créer votre compte</h1>
         <p className="mt-1 text-sm text-[var(--ros-text-muted)]">
           Aucune carte bancaire requise. L&apos;essai Pro de 14 jours ne démarre qu&apos;après la
-          configuration et l&apos;activation de votre établissement (DEC-013).
+          configuration et l&apos;activation de votre établissement.
         </p>
 
         <form onSubmit={handleSubmit} className="mt-5 flex flex-col gap-4" noValidate>

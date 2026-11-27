@@ -1,27 +1,30 @@
 #!/usr/bin/env node
 /**
- * Restaurant OS — Vérificateur de non-régression des tokens Design System V0.4
- * Garantit que packages/ui/src/tokens.css préserve exactement les valeurs figées de
- * Restaurant_OS_ClickUp_UX_Design_System_V0_4/assets/design-freeze-v04.css.
+ * Restaurant OS — Vérificateur de non-régression des tokens Design System (Obsidian & Ambre)
+ * Garantit que packages/ui/src/tokens.css préserve exactement les tokens officiels,
+ * les @font-face locaux Plus Jakarta Sans et le respect de prefers-reduced-motion.
  */
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
 const EXPECTED_TOKENS = {
-  "--ros-brand-primary": "#6647F0",
-  "--ros-brand-primary-hover": "#5639DF",
-  "--ros-brand-blue": "#0091FF",
-  "--ros-brand-magenta": "#FF02F0",
-  "--ros-brand-orange": "#FC6D2D",
-  "--ros-bg": "#F8F9FD",
+  "--ros-brand-primary": "#B45309",
+  "--ros-brand-primary-hover": "#92400E",
+  "--ros-brand-accent": "#F59E0B",
+  "--ros-brand-gold": "#FBBF24",
+  "--ros-action-primary-bg": "#181818",
+  "--ros-action-primary-text": "#FBBF24",
+  "--ros-shell-bg": "#0F0F10",
+  "--ros-shell-frame": "#161617",
+  "--ros-bg": "#F7F7F8",
   "--ros-surface": "#FFFFFF",
-  "--ros-ink": "#20213C",
-  "--ros-text-muted": "#62697F",
-  "--ros-border": "#EAEBF4",
+  "--ros-ink": "#111111",
+  "--ros-text-muted": "#5E5E66",
+  "--ros-border": "#E8E8EB",
   "--ros-success": "#14794B",
   "--ros-pending": "#965000",
   "--ros-danger": "#A9354C",
-  "--ros-radius-card": "17px",
+  "--ros-radius-card": "15px",
   "--ros-radius-control": "11px",
 };
 
@@ -43,12 +46,16 @@ if (!css.includes("prefers-reduced-motion")) {
   errors.push("Règle prefers-reduced-motion absente de tokens.css");
 }
 
+if (!css.includes('font-family: "Plus Jakarta Sans"') || !css.includes("/fonts/plus-jakarta-sans-400.ttf")) {
+  errors.push("Police locale Plus Jakarta Sans absente de tokens.css");
+}
+
 if (errors.length > 0) {
-  console.error("ÉCHEC CONTRÔLE DESIGN SYSTEM V0.4 :");
+  console.error("ÉCHEC CONTRÔLE DESIGN SYSTEM :");
   for (const e of errors) console.error(`  - ${e}`);
   process.exit(1);
 }
 
 console.log(
-  `OK — Design System V0.4 préservé (${Object.keys(EXPECTED_TOKENS).length} tokens figés vérifiés).`,
+  `OK — Design System Obsidian & Ambre préservé (${Object.keys(EXPECTED_TOKENS).length} tokens vérifiés + Plus Jakarta Sans locale).`,
 );

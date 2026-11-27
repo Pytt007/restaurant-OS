@@ -290,11 +290,11 @@ async function main() {
           }
           const bodySt = getComputedStyle(document.body);
           const firstCard = document.querySelector(
-            "main [data-ros-card], main div[class*='rounded-[17px]']",
+            "main [data-ros-card], main div[class*='rounded-[15px]']",
           );
           const cardSt = firstCard ? getComputedStyle(firstCard) : null;
           const primaryBtn = [...document.querySelectorAll("button")].find((b) =>
-            getComputedStyle(b).backgroundColor.includes("102, 71, 240"),
+            getComputedStyle(b).backgroundColor.includes("24, 24, 24"),
           );
           return {
             vw,
@@ -321,11 +321,11 @@ async function main() {
           viewport: vp.name,
           docOverflow: metrics.docScrollW > metrics.vw || metrics.bodyScrollW > metrics.vw,
           elementOverflowCount: metrics.overflowing.length,
-          bodyBgOk: metrics.bodyBg === "rgb(248, 249, 253)",
-          bodyColorOk: metrics.bodyColor === "rgb(32, 33, 60)",
-          cardRadiusOk: metrics.cardRadius === "17px",
+          bodyBgOk: metrics.bodyBg === "rgb(247, 247, 248)",
+          bodyColorOk: metrics.bodyColor === "rgb(17, 17, 17)",
+          cardRadiusOk: metrics.cardRadius === "15px",
           cardBgOk: metrics.cardBg === "rgb(255, 255, 255)",
-          primaryBtnOk: metrics.primaryBtnBg === "rgb(102, 71, 240)",
+          primaryBtnOk: metrics.primaryBtnBg === "rgb(24, 24, 24)",
           pageErrors: [...pageErrors],
         };
         report.viewportChecks.push(check);

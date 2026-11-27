@@ -94,7 +94,7 @@ export function useAdminFinance(enabled: boolean) {
           noAutoRefundOrProrataConfirmed: true,
         });
         setFeedback(
-          `Proposition enregistrée sur ${res.resolution.caseReference}. En attente de l'accord explicite du propriétaire (DEC-059).`,
+          `Proposition enregistrée sur ${res.resolution.caseReference}. En attente de l'accord explicite du propriétaire.`,
         );
         await refresh();
       } catch (err) {

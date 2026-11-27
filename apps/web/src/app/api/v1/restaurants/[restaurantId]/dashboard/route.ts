@@ -246,12 +246,13 @@ export async function GET(
             service_start: Date;
             service_end: Date;
             state: ReservationState;
+            source: "public" | "widget" | "staff" | "imported";
             expires_at: Date | null;
             version: number;
           }>(
             `SELECT r.id, r.public_reference, c.name AS customer_name,
                     r.party_size, r.service_id, r.service_name, r.service_start, r.service_end,
-                    r.state, r.expires_at, r.version
+                    r.state, r.source, r.expires_at, r.version
              FROM reservations r
              INNER JOIN customers c ON c.id = r.customer_id AND c.restaurant_id = r.restaurant_id
              WHERE r.restaurant_id = $1
@@ -311,6 +312,7 @@ export async function GET(
               startsAtUtc,
               endsAtUtc,
               state: row.state,
+              source: row.source,
               expiresAtUtc: row.expires_at ? new Date(row.expires_at) : null,
               version: Number(row.version),
               tableIds: allocs.map((a) => a.tableId),
@@ -400,6 +402,7 @@ export async function GET(
             services: uniqueServices,
             kpis: overview.kpis,
             occupancy: overview.occupancy,
+            sourceBreakdown: overview.sourceBreakdown,
             quota: { ...quota, cycleKey },
             timeline: overview.timeline,
             nextPendingExpiresAt: overview.nextPendingExpiresAt,

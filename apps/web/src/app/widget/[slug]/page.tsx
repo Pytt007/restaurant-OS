@@ -2,9 +2,22 @@ import { PublicBookingFlow } from "@/components/PublicBookingFlow";
 import { loadPublicRestaurantBySlug } from "@/lib/widget-cors";
 import { AVAILABILITY_POLICY_V42, isWidgetEnabledForPlan } from "@ros/domain";
 import { AlertBanner, Card, getActionButtonClassName, NeutralBadge } from "@ros/ui";
+import type { Metadata } from "next";
 import Link from "next/link";
 
 export const dynamic = "force-dynamic";
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ slug: string }>;
+}): Promise<Metadata> {
+  const { slug } = await params;
+  const ctx = await loadPublicRestaurantBySlug(slug);
+  return {
+    title: ctx ? `Réserver — ${ctx.name}` : "Module de réservation",
+  };
+}
 
 /**
  * Widget intégrable `/widget/{slug}` (Lot 5 — DEC-009).

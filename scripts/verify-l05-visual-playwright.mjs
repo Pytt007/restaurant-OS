@@ -160,10 +160,16 @@ async function main() {
     const cPlan = await migratorPool.connect();
     try {
       await cPlan.query("BEGIN");
+      await cPlan.query("SELECT set_config('app.tenant_id', $1, true)", [proRestId]);
+      await cPlan.query(
+        `UPDATE restaurants SET status = 'active', activated_at = now() WHERE id = $1`,
+        [proRestId],
+      );
       await cPlan.query("SELECT set_config('app.tenant_id', $1, true)", [starterRestId]);
-      await cPlan.query(`UPDATE restaurants SET current_plan_code = 'starter' WHERE id = $1`, [
-        starterRestId,
-      ]);
+      await cPlan.query(
+        `UPDATE restaurants SET current_plan_code = 'starter', status = 'active', activated_at = now() WHERE id = $1`,
+        [starterRestId],
+      );
       await cPlan.query("COMMIT");
     } finally {
       cPlan.release();
@@ -602,6 +608,7 @@ async function main() {
           await c.query(`DELETE FROM memberships WHERE restaurant_id = $1`, [rid]);
           await c.query(`DELETE FROM security_events WHERE restaurant_id = $1`, [rid]);
           await c.query(`DELETE FROM user_active_contexts WHERE active_restaurant_id = $1`, [rid]);
+          await c.query(`DELETE FROM audit_events WHERE restaurant_id = $1`, [rid]);
           await c.query(`DELETE FROM restaurants WHERE id = $1`, [rid]);
           await c.query("COMMIT");
         }

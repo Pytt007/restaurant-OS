@@ -1,6 +1,7 @@
 "use client";
 
 import { AppShellL02 } from "@/components/AppShellL02";
+import { FloatingFeedbackToast } from "@/components/FloatingFeedbackToast";
 import { NotificationsConsole } from "@/components/l10/NotificationsConsole";
 import { useMeSession } from "@/hooks/useMeSession";
 import { useNotifications } from "@/hooks/useNotifications";
@@ -79,6 +80,11 @@ export default function NotificationsPage() {
           onProcessOutbox={(opts) => void handleProcessOutbox(opts)}
         />
       )}
+
+      <FloatingFeedbackToast
+        variant={error || meError ? "danger" : "success"}
+        message={error ?? meError ?? feedback}
+      />
     </AppShellL02>
   );
 }

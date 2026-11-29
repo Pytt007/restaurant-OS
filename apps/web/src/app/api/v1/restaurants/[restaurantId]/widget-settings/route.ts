@@ -6,6 +6,7 @@ import {
   logServerError,
   parseJsonBody,
 } from "@/lib/api-response";
+import { recordAuditEventNonBlockingInTx } from "@/lib/audit-engine";
 import { getAuthenticatedContext } from "@/lib/auth";
 import { withAppPool } from "@/lib/db-request";
 import { actorHasPermission, resolveTenantActor } from "@/lib/rbac";
@@ -222,6 +223,21 @@ export async function PUT(
               JSON.stringify({ originCount: saved.widget_allowed_origins.length }),
             ],
           );
+
+          await recordAuditEventNonBlockingInTx(client, {
+            restaurantId,
+            actorUserId: authCtx.user.id,
+            actorKind: actor.isPrimaryOwner ? "owner" : "staff",
+            eventFamily: "sensitive_settings",
+            action: "widget_settings_updated",
+            objectKind: "restaurant",
+            objectId: restaurantId,
+            diff: {
+              originCount: saved.widget_allowed_origins.length,
+              descriptionUpdated: nextDescription !== undefined,
+              requestId,
+            },
+          });
 
           return {
             kind: "ok" as const,

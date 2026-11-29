@@ -6,6 +6,7 @@ import {
   logServerError,
   parseJsonBody,
 } from "@/lib/api-response";
+import { recordAuditEventNonBlockingInTx } from "@/lib/audit-engine";
 import { getAuthenticatedContext } from "@/lib/auth";
 import { withAppPool } from "@/lib/db-request";
 import { updateRestaurantBodySchema } from "@ros/contracts";
@@ -197,6 +198,24 @@ export async function PATCH(
               }),
             ],
           );
+
+          await recordAuditEventNonBlockingInTx(client, {
+            restaurantId,
+            actorUserId: authCtx.user.id,
+            actorKind: row.primary_owner_user_id === authCtx.user.id ? "owner" : "staff",
+            eventFamily: "sensitive_settings",
+            action: "restaurant_updated",
+            objectKind: "restaurant",
+            objectId: restaurantId,
+            diff: {
+              updatedFields: [
+                ...(parsed.data.name !== undefined ? ["name"] : []),
+                ...(parsed.data.timezone !== undefined ? ["timezone"] : []),
+              ],
+              timezone: row.timezone,
+              requestId,
+            },
+          });
 
           return { kind: "ok" as const, row };
         },

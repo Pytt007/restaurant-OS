@@ -1,21 +1,25 @@
-# Restaurant OS — Monorepo Technique (Socle Lot 0)
+# Restaurant OS — Plateforme SaaS Web (Clôture Locale Complète L00–L14 + UAT)
 
-> **Statut** : Lot 0 initialisé (socle technique uniquement). Aucune fonctionnalité métier développée, aucun compte fournisseur créé, aucun déploiement ni dépense engagée.
+> **Statut au 29 novembre 2026** : Développement web local **clôturé et validé** (`TECHNICAL_LOCAL_READY` — Lots `L00` à `L14`, recette UAT finale, 22 correctifs et replanification atomique intégrés sur `main`).  
+> **Commercialisation / Déploiement** : **`NO-GO COMMERCIALISATION`** — aucun fournisseur externe activé (Jèko, Brevo, WhatsApp, FNE DGI, Neon, Cloudflare Prod), aucun paiement réel, aucune dépense. Les 7 gates externes `L14` (`EXT-01`..`EXT-07`) restent en `BLOCKED_EXTERNAL_PROOF_REQUIRED`.
 
-## Références officielles (lecture seule)
-- `Restaurant_OS_PreDeveloppement_V4_2/` — Cahier des charges, `DEC-001` à `DEC-090`, architecture, BDD, API, sécurité, portabilité et tests.
-- `Restaurant_OS_ClickUp_UX_Design_System_V0_4/` — Design system ClickUp figé V0.4 et 19 maquettes statiques.
+## Références officielles & Transition Mobile
+- [`docs/architecture/WEB_CLOSURE_AND_MOBILE_HANDOFF.md`](docs/architecture/WEB_CLOSURE_AND_MOBILE_HANDOFF.md) — **Document de référence technique pour la conception de Restaurant OS Mobile** (architecture finale, inventaire API, authentification, RBAC & formules, replanification atomique, invitations, notifications et état L14).
+- [`docs/openapi/openapi.v1.json`](docs/openapi/openapi.v1.json) — Spécification OpenAPI 3.1.0 synchronisée de `/api/v1`.
+- [`docs/compliance/L14_COMPLIANCE_AND_EXTERNAL_GATES.md`](docs/compliance/L14_COMPLIANCE_AND_EXTERNAL_GATES.md) — Matrice de conformité ivoirienne (Jèko, FNE DGI, ARTCI, tarifs `DEC-076`) et prérequis externes.
+- `Restaurant_OS_PreDeveloppement_V4_2/` — Référentiel métier figé (`DEC-001` à `DEC-090`).
+- `Restaurant_OS_ClickUp_UX_Design_System_V0_4/` — Design System **Obsidian & Ambre V0.4** et 19 maquettes.
 
 ## Architecture du monorepo
-- `apps/web` — Next.js App Router + Tailwind CSS v4 + PWA minimal (network-only sur `/api/*`, `/r/*`, `/app/*`, `/admin/*`) + API `/api/v1`.
-- `apps/worker` — Squelette d'exécuteur asynchrone (outbox, expirations, rappels, import/export).
-- `packages/ui` — Tokens CSS figés V0.4 (`--ros-*`) et primitives accessibles.
-- `packages/contracts` — Enveloppes REST `/api/v1`, codes d'erreurs V4.1/V4.2, catalogue RBAC (`DEC-039`, `DEC-081`), générateur OpenAPI 3.1.
-- `packages/domain` — Logique métier pure (constantes d'offres Starter/Pro/Premium V4.2 en Lot 0).
-- `packages/db` — Drizzle ORM, pool PostgreSQL et transactions RLS (`withTenantTransaction`).
-- `packages/providers` — Ports (`Clock`, `Email`, `Payment`, `ObjectStorage`) et implémentations `Fake` locales.
+- `apps/web` — Next.js 15.5 App Router + Tailwind CSS v4 + PWA minimal (network-only sur `/api/*`, `/r/*`, `/app/*`, `/admin/*`, `/invitations/*`, `/reservations/*`) + API `/api/v1` compatible Cloudflare Workers (`vinext` / `workerd`).
+- `apps/worker` — Exécuteur asynchrone (outbox notifications, rapprochement incertain, expirations, rappels).
+- `packages/ui` — Tokens CSS figés Obsidian & Ambre V0.4 (`18` tokens `--ros-*`), primitives accessibles et animations conformes `prefers-reduced-motion`.
+- `packages/contracts` — Schémas Zod `/api/v1`, codes d'erreurs normalisés, catalogue RBAC (`DEC-031`, `DEC-039`, `DEC-081`) et générateur OpenAPI 3.1.
+- `packages/domain` — Logique métier pure (disponibilités multi-fenêtres/minuit, machine à états, abonnements/cycles/grâce/quotas, notifications, portabilité, rapports, audit).
+- `packages/db` — Drizzle ORM, 12 migrations PostgreSQL 16 (`0001`–`0012`), `48/48` tables multi-tenant sous `FORCE ROW LEVEL SECURITY` (`ros_app`) et exclusion concurrente `btree_gist`.
+- `packages/providers` — Ports (`Clock`, `Email`, `Payment`, `ObjectStorage`) et simulateurs locaux fail-closed (`local_email_simulator`, `local_jeko_simulator`).
 - `packages/observability` — Logger JSON structuré avec redaction automatique des secrets/PII.
-- `packages/config` — Presets TypeScript strict et validation d'environnement Zod.
+- `packages/config` — Presets TypeScript strict et validation d'environnement Zod (`PRICING_PUBLIC_ENABLED=false`).
 
 ## Démarrage local rapide (0 secret réel)
 ```bash
@@ -28,20 +32,20 @@ git config core.hooksPath .githooks
 # 3. Installer les dépendances
 pnpm install
 
-# 4. Démarrer PostgreSQL 16 (rôles ros_migrator & ros_app + btree_gist) et Mailpit
+# 4. Démarrer PostgreSQL 16 (rôles ros_migrator & ros_app + btree_gist) et appliquer 0001..0012
 pnpm run db:up
 
-# 5. Exécuter la suite complète de vérification Lot 0
-pnpm run verify:lot0
+# 5. Exécuter les contrôles de sécurité, qualité et tests
+pnpm run check:secrets
+pnpm run check:tokens
+pnpm run lint
+pnpm run typecheck
+pnpm run test:unit
+pnpm run test:integration
 
-# 6. Démarrer l'application web locale (page technique Design System V0.4 + /api/v1/health)
+# 6. Auditer la conformité L14 et les 90 décisions
+node scripts/verify-l14-readiness-audit.mjs
+
+# 7. Démarrer l'application web locale
 pnpm run dev
 ```
-
-## Contrôles inclus dans `verify:lot0`
-1. `pnpm run check:secrets` — Scan anti-secrets et fichiers sensibles.
-2. `pnpm run check:tokens` — Vérification stricte de non-régression des tokens UI V0.4.
-3. `pnpm run lint` — ESLint + frontières d'imports inter-packages.
-4. `pnpm run typecheck` — TypeScript strict sur tout le monorepo.
-5. `pnpm run test:unit` — Tests unitaires (env, redaction logs, RBAC, providers, entitlements, sécurité web, Spike B Better Auth + TOTP).
-6. `pnpm run test:integration` — Spike C PostgreSQL 16 (`FORCE ROW LEVEL SECURITY` sous `ros_app` + 20 requêtes concurrentes `EXCLUDE USING gist`).

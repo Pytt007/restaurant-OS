@@ -6,6 +6,7 @@ import {
   logServerError,
   parseJsonBody,
 } from "@/lib/api-response";
+import { recordAuditEventNonBlockingInTx } from "@/lib/audit-engine";
 import { getAuthenticatedContext } from "@/lib/auth";
 import { withAppPool } from "@/lib/db-request";
 import { actorHasPermission, resolveTenantActor } from "@/lib/rbac";
@@ -210,6 +211,22 @@ export async function POST(
                 JSON.stringify({ roleId: role.id, code: role.code, requestId }),
               ],
             );
+
+            await recordAuditEventNonBlockingInTx(client, {
+              restaurantId,
+              actorUserId: authCtx.user.id,
+              actorKind: actor.isPrimaryOwner ? "owner" : "staff",
+              eventFamily: "permissions",
+              action: "custom_role_created",
+              objectKind: "role",
+              objectId: role.id,
+              diff: {
+                roleCode: role.code,
+                label: role.label,
+                permissionsCount: validation.normalizedPermissions.length,
+                requestId,
+              },
+            });
 
             return {
               kind: "ok" as const,

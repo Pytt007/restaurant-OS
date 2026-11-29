@@ -15,8 +15,14 @@ export default function AuditPage() {
   const activeRestaurantId = me?.activeRestaurantId ?? null;
   const activeRestaurant =
     me?.restaurants.find((r) => r.id === activeRestaurantId) ?? null;
+  const hasAuditReadPermission =
+    !activeRestaurant ||
+    activeRestaurant.permissions.length === 0 ||
+    activeRestaurant.permissions.includes("audit:read");
   const canQueryTenantAudit = Boolean(
-    activeRestaurantId && activeRestaurant?.currentPlanCode === "premium",
+    activeRestaurantId &&
+      activeRestaurant?.currentPlanCode === "premium" &&
+      hasAuditReadPermission,
   );
   const audit = usePremiumAudit(
     canQueryTenantAudit ? activeRestaurantId : null,

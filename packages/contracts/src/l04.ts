@@ -5,7 +5,8 @@ const e164PhoneSchema = z
   .trim()
   .transform((v) => v.replace(/[\s().-]+/g, ""))
   .refine((v) => /^\+[1-9][0-9]{6,15}$/.test(v), {
-    message: "Numéro de téléphone E.164 invalide (ex. +2250701020304).",
+    message:
+      "Numéro de téléphone international requis (ex. +2250701020304 ou +33612345678). Pour un numéro local ivoirien (07…), ajoutez l'indicatif +225.",
   });
 
 export const confirmationModeSchema = z.enum(["auto", "manual"]);
@@ -57,10 +58,10 @@ export const createStaffReservationBodySchema = customerContactBase
   });
 
 // --- 3. Modification staff (PATCH /restaurants/{rid}/reservations/{id}) ---
+// Note sécurité/intégrité : le report d'horaire passe exclusivement par POST /reschedule.
 export const updateReservationBodySchema = z
   .object({
     expectedVersion: z.number().int().min(1),
-    startsAt: z.string().datetime({ offset: true }).optional(),
     partySize: z.number().int().min(1).max(200).optional(),
     preferredZoneId: z.string().uuid().optional(),
     preferredTableId: z.string().uuid().optional(),
@@ -68,13 +69,22 @@ export const updateReservationBodySchema = z
   })
   .refine(
     (v) =>
-      v.startsAt !== undefined ||
       v.partySize !== undefined ||
       v.preferredZoneId !== undefined ||
       v.preferredTableId !== undefined ||
       v.notes !== undefined,
     { message: "Au moins un champ à modifier est requis." },
   );
+
+// --- 3b. Replanification atomique (POST /restaurants/{rid}/reservations/{id}/reschedule) ---
+export const rescheduleReservationBodySchema = z.object({
+  expectedVersion: z.number().int().min(1),
+  startsAt: z.string().datetime({ offset: true }),
+  partySize: z.number().int().min(1).max(200).optional(),
+  preferredZoneId: z.string().uuid().optional(),
+  preferredTableId: z.string().uuid().optional(),
+  reason: z.string().trim().max(250).optional(),
+});
 
 // --- 4. Transitions staff avec expectedVersion obligatoire ---
 export const versionedActionBodySchema = z.object({
@@ -126,5 +136,6 @@ export const reissueReservationLinkBodySchema = z.object({
 export type CreatePublicReservationBody = z.infer<typeof createPublicReservationBodySchema>;
 export type CreateStaffReservationBody = z.infer<typeof createStaffReservationBodySchema>;
 export type UpdateReservationBody = z.infer<typeof updateReservationBodySchema>;
+export type RescheduleReservationBody = z.infer<typeof rescheduleReservationBodySchema>;
 export type ReassignReservationBody = z.infer<typeof reassignReservationBodySchema>;
 export type ReissueReservationLinkBody = z.infer<typeof reissueReservationLinkBodySchema>;

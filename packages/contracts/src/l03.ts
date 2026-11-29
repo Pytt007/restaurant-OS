@@ -190,6 +190,7 @@ export const availabilityQuerySchema = z.object({
   partySize: z.coerce.number().int().min(1).max(200),
   serviceId: z.string().uuid().optional(),
   zoneId: z.string().uuid().optional(),
+  excludeReservationId: z.string().uuid().optional(),
 });
 
 export type PutSchedulesBody = z.infer<typeof putSchedulesBodySchema>;

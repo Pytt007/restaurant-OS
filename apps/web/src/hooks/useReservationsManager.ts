@@ -1,21 +1,27 @@
 "use client";
 
-import { reservationStateLabel } from "@/components/l06/reservation-format";
+import {
+  reservationActionLabel,
+  reservationStateLabel,
+} from "@/components/l06/reservation-format";
 import {
   ApiClientError,
   createStaffReservation,
   fetchReservationDetail,
   fetchReservationsList,
   fetchSchedulesSummary,
+  fetchStaffAvailability,
   fetchTablesFloor,
   patchReservation,
   reassignReservation,
+  rescheduleReservation,
   transitionReservation,
   type FloorPayload,
   type ReservationDetailPayload,
   type ReservationsListPayload,
   type ReservationTransitionAction,
   type SchedulesSummaryPayload,
+  type StaffAvailabilityPayload,
 } from "@/lib/api-client";
 import type { OperationalReservationItem } from "@ros/contracts";
 import { useCallback, useEffect, useState } from "react";
@@ -173,7 +179,7 @@ export function useReservationsManager(
         });
         setFeedback({
           type: "success",
-          message: `Action « ${action} » exécutée sur ${reservation.publicReference}.`,
+          message: `${reservationActionLabel(action)} enregistrée pour ${reservation.publicReference}.`,
         });
         await refresh();
         if (selectedId === reservation.id) {
@@ -233,7 +239,7 @@ export function useReservationsManager(
   const handleUpdate = useCallback(
     async (
       reservation: OperationalReservationItem,
-      patch: { partySize?: number | undefined; notes?: string | null | undefined; startsAt?: string | undefined },
+      patch: { partySize?: number | undefined; notes?: string | null | undefined },
     ) => {
       if (!restaurantId) return false;
       setBusy(true);
@@ -257,6 +263,65 @@ export function useReservationsManager(
           type: "danger",
           message: err instanceof ApiClientError ? err.message : "Mise à jour refusée.",
         });
+        return false;
+      } finally {
+        setBusy(false);
+      }
+    },
+    [restaurantId, refresh, selectedId, loadDetail],
+  );
+
+  const loadAvailability = useCallback(
+    async (params: {
+      date: string;
+      partySize: number;
+      zoneId?: string | undefined;
+      excludeReservationId?: string | undefined;
+    }): Promise<StaffAvailabilityPayload | null> => {
+      if (!restaurantId) return null;
+      return fetchStaffAvailability(restaurantId, params);
+    },
+    [restaurantId],
+  );
+
+  const handleReschedule = useCallback(
+    async (
+      reservation: OperationalReservationItem,
+      payload: {
+        startsAt: string;
+        partySize?: number | undefined;
+        preferredZoneId?: string | undefined;
+        preferredTableId?: string | undefined;
+        reason?: string | undefined;
+      },
+    ) => {
+      if (!restaurantId) return false;
+      setBusy(true);
+      setFeedback(null);
+      try {
+        const result = await rescheduleReservation(restaurantId, reservation.id, {
+          expectedVersion: reservation.version,
+          ...payload,
+        });
+        const tablesLabel = result.reservation.tableLabels.join(" + ") || "table attribuée";
+        setFeedback({
+          type: "success",
+          message: `Réservation ${result.reservation.publicReference} replanifiée (${result.reservation.serviceName}, ${tablesLabel}).`,
+        });
+        await refresh();
+        if (selectedId === reservation.id) {
+          await loadDetail(reservation.id);
+        }
+        return true;
+      } catch (err) {
+        setFeedback({
+          type: "danger",
+          message:
+            err instanceof ApiClientError
+              ? err.message
+              : "Replanification refusée : la réservation initiale a été conservée.",
+        });
+        await refresh();
         return false;
       } finally {
         setBusy(false);
@@ -294,5 +359,7 @@ export function useReservationsManager(
     handleTransition,
     handleReassign,
     handleUpdate,
+    loadAvailability,
+    handleReschedule,
   };
 }

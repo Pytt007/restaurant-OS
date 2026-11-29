@@ -11,6 +11,11 @@ export const metadata: Metadata = {
   description:
     "Plateforme de gestion de réservations en ligne, plan de salle, horaires et relation client pour restaurants.",
   manifest: "/manifest.webmanifest",
+  icons: {
+    icon: [{ url: "/icon.svg", type: "image/svg+xml" }],
+    shortcut: "/icon.svg",
+    apple: "/icon.svg",
+  },
 };
 
 export const viewport: Viewport = {

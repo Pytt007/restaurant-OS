@@ -91,6 +91,7 @@ describe("L03 Intégration API — Horaires, zones Starter/Pro, tables, combinai
         await c.query(`DELETE FROM memberships WHERE restaurant_id = $1`, [rid]);
         await c.query(`DELETE FROM security_events WHERE restaurant_id = $1`, [rid]);
         await c.query(`DELETE FROM user_active_contexts WHERE active_restaurant_id = $1`, [rid]);
+        await c.query(`DELETE FROM audit_events WHERE restaurant_id = $1`, [rid]);
         await c.query(`DELETE FROM restaurants WHERE id = $1`, [rid]);
         await c.query("COMMIT");
       }
@@ -460,7 +461,29 @@ describe("L03 Intégration API — Horaires, zones Starter/Pro, tables, combinai
     const availClosedJson = (await availClosedRes.json()) as { data: { slots: unknown[] } };
     expect(availClosedJson.data.slots).toHaveLength(0);
 
-    // 9. Disponibilité publique lecture seule (sans IDs de tables exposés)
+    // 9. Disponibilité publique lecture seule (P0-1 : bloquée en draft, ouverte dès activation)
+    const pubAvailDraftRes = await publicAvailabilityGet(
+      req(`/api/v1/public/restaurants/${slugA}/availability?date=${targetDate}&partySize=4`),
+      { params: Promise.resolve({ slug: slugA }) },
+    );
+    expect(pubAvailDraftRes.status).toBe(404);
+
+    // Passage en statut actif pour tester la lecture publique
+    {
+      const cAct = await migratorPool.connect();
+      try {
+        await cAct.query("BEGIN");
+        await cAct.query("SELECT set_config('app.tenant_id', $1, true)", [restAId]);
+        await cAct.query(
+          `UPDATE restaurants SET status = 'active', activated_at = now() WHERE id = $1`,
+          [restAId],
+        );
+        await cAct.query("COMMIT");
+      } finally {
+        cAct.release();
+      }
+    }
+
     const pubAvailRes = await publicAvailabilityGet(
       req(`/api/v1/public/restaurants/${slugA}/availability?date=${targetDate}&partySize=4`),
       { params: Promise.resolve({ slug: slugA }) },

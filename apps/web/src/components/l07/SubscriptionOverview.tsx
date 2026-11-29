@@ -383,7 +383,11 @@ export function SubscriptionOverview({
         />
         <StatCard
           label="Sièges équipe"
-          value={usage.seatsMax !== null ? `${usage.seatsUsed} / ${usage.seatsMax}` : `${usage.seatsUsed}`}
+          value={
+            usage.seatsMax !== null
+              ? `${usage.seatsUsed} / ${usage.seatsMax}`
+              : `${usage.seatsUsed} (Illimité)`
+          }
           detail={`${usage.activeMembers} actif(s) · ${usage.pendingInvitations} invitation(s) en attente`}
         />
         <StatCard

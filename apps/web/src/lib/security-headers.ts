@@ -2,6 +2,7 @@ export const PWA_NEVER_CACHE_PREFIXES = [
   "/api/",
   "/r/",
   "/reservations/",
+  "/invitations/",
   "/widget/",
   "/app/",
   "/admin/",
@@ -42,9 +43,11 @@ export function buildSecurityHeaders(
 ): Record<string, string> {
   const safeRequestId = sanitizeRequestId(requestId);
   const isWidgetRoute = pathname.startsWith("/widget/");
+  const isInvitationRoute = pathname.startsWith("/invitations/");
   const isPrivateTokenRoute =
     pathname.startsWith("/r/") ||
     pathname.startsWith("/reservations/") ||
+    isInvitationRoute ||
     pathname.startsWith("/widget/") ||
     pathname.startsWith("/api/");
 
@@ -74,6 +77,9 @@ export function buildSecurityHeaders(
     headers["X-Frame-Options"] = "DENY";
     headers["Content-Security-Policy"] = "frame-ancestors 'none'";
     headers["Cross-Origin-Opener-Policy"] = "same-origin";
+    if (isInvitationRoute) {
+      headers["Cache-Control"] = "no-store";
+    }
   }
 
   return headers;

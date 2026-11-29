@@ -1,6 +1,7 @@
 "use client";
 
 import { AppShellL02 } from "@/components/AppShellL02";
+import { FloatingFeedbackToast } from "@/components/FloatingFeedbackToast";
 import { PremiumReportsView } from "@/components/l12/PremiumReportsView";
 import { useMeSession } from "@/hooks/useMeSession";
 import { usePremiumReports } from "@/hooks/usePremiumReports";
@@ -41,10 +42,16 @@ export default function RapportsPage() {
       ) : !planAllowsReports || reports.forbidden ? (
         <AlertBanner variant="pending" title="Rapports non disponibles sur votre formule ou rôle">
           {reports.error ??
-            "Les rapports analytiques nécessitent la formule Pro ou Premium ainsi que la permission report:read."}{" "}
-          <Link href="/app/abonnement" className="font-semibold underline">
-            Gérer mon abonnement
-          </Link>
+            "Les rapports analytiques nécessitent la formule Pro ou Premium ainsi que la permission report:read."}
+          {activeRestaurant?.permissions?.includes("billing:change") ||
+          activeRestaurant?.isPrimaryOwner ? (
+            <>
+              {" "}
+              <Link href="/app/abonnement" className="font-semibold underline">
+                Gérer mon abonnement
+              </Link>
+            </>
+          ) : null}
         </AlertBanner>
       ) : !reports.data ? (
         <Card>
@@ -74,6 +81,11 @@ export default function RapportsPage() {
           onExportCsv={(id) => void reports.handleExportCsv(id)}
         />
       )}
+
+      <FloatingFeedbackToast
+        variant={reports.error || meError ? "danger" : "success"}
+        message={reports.error ?? meError ?? reports.feedback}
+      />
     </AppShellL02>
   );
 }

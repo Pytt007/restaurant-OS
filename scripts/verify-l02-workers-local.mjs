@@ -319,7 +319,8 @@ try {
       await client.query(`DELETE FROM security_events WHERE user_id = $1`, [uid]);
       await client.query(`DELETE FROM user_active_contexts WHERE user_id = $1`, [uid]);
       await client.query(`DELETE FROM memberships WHERE user_id = $1`, [uid]);
-      await client.query(`DELETE FROM restaurants WHERE primary_owner_user_id = $1`, [uid]);
+      await client.query(`DELETE FROM audit_events WHERE restaurant_id IN (SELECT id FROM restaurants WHERE primary_owner_user_id =       )`, [uid]);
+      await client.query(`DELETE FROM restaurants WHERE primary_owner_user_id =       `, [uid]);
       await client.query(`DELETE FROM organizations WHERE created_by_user_id = $1`, [uid]);
       await client.query(`DELETE FROM auth_user WHERE id = $1`, [uid]);
       await client.query("COMMIT");

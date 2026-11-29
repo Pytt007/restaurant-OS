@@ -1,19 +1,27 @@
 "use client";
 
 import {
+  reservationActionLabel,
+  reservationStateLabel,
+} from "@/components/l06/reservation-format";
+import {
   ApiClientError,
   createStaffReservation,
   fetchReservationDetail,
   fetchReservationsList,
   fetchSchedulesSummary,
+  fetchStaffAvailability,
   fetchTablesFloor,
+  patchReservation,
   reassignReservation,
+  rescheduleReservation,
   transitionReservation,
   type FloorPayload,
   type ReservationDetailPayload,
   type ReservationsListPayload,
   type ReservationTransitionAction,
   type SchedulesSummaryPayload,
+  type StaffAvailabilityPayload,
 } from "@/lib/api-client";
 import type { OperationalReservationItem } from "@ros/contracts";
 import { addDaysToLocalDate, getWeekStartMonday, utcToLocalDateString } from "@ros/domain";
@@ -134,7 +142,7 @@ export function useCalendarReservations(restaurantId: string | null, defaultTime
         });
         setFeedback({
           type: "success",
-          message: `Action « ${action} » exécutée sur ${reservation.publicReference}.`,
+          message: `${reservationActionLabel(action)} enregistrée pour ${reservation.publicReference}.`,
         });
         await refresh();
         if (selectedId === reservation.id) {
@@ -215,7 +223,7 @@ export function useCalendarReservations(restaurantId: string | null, defaultTime
         const created = await createStaffReservation(restaurantId, payload);
         setFeedback({
           type: "success",
-          message: `Réservation ${created.reservation.publicReference} créée (${created.reservation.state}, tables : ${created.reservation.tableLabels.join(" + ")}).`,
+          message: `Réservation ${created.reservation.publicReference} créée (${reservationStateLabel(created.reservation.state)}, tables : ${created.reservation.tableLabels.join(" + ")}).`,
         });
         await refresh();
         return created.reservation;
@@ -230,6 +238,106 @@ export function useCalendarReservations(restaurantId: string | null, defaultTime
       }
     },
     [restaurantId, refresh],
+  );
+
+  const runUpdate = useCallback(
+    async (
+      reservation: OperationalReservationItem,
+      patch: { partySize?: number | undefined; notes?: string | null | undefined },
+    ) => {
+      if (!restaurantId) return false;
+      setBusy(true);
+      setFeedback(null);
+      try {
+        const updated = await patchReservation(restaurantId, reservation.id, {
+          expectedVersion: reservation.version,
+          ...patch,
+        });
+        setFeedback({
+          type: "success",
+          message: `Réservation ${updated.publicReference} mise à jour.`,
+        });
+        await refresh();
+        if (selectedId === reservation.id) {
+          await loadDetail(reservation.id);
+        }
+        return true;
+      } catch (err) {
+        setFeedback({
+          type: "danger",
+          message: err instanceof ApiClientError ? err.message : "Mise à jour refusée.",
+        });
+        return false;
+      } finally {
+        setBusy(false);
+      }
+    },
+    [restaurantId, refresh, selectedId, loadDetail],
+  );
+
+  const loadAvailability = useCallback(
+    async (params: {
+      date: string;
+      partySize: number;
+      zoneId?: string | undefined;
+      excludeReservationId?: string | undefined;
+    }): Promise<StaffAvailabilityPayload | null> => {
+      if (!restaurantId) return null;
+      return fetchStaffAvailability(restaurantId, params);
+    },
+    [restaurantId],
+  );
+
+  const runReschedule = useCallback(
+    async (
+      reservation: OperationalReservationItem,
+      payload: {
+        startsAt: string;
+        partySize?: number | undefined;
+        preferredZoneId?: string | undefined;
+        preferredTableId?: string | undefined;
+        reason?: string | undefined;
+      },
+    ) => {
+      if (!restaurantId) return false;
+      setBusy(true);
+      setFeedback(null);
+      try {
+        const result = await rescheduleReservation(restaurantId, reservation.id, {
+          expectedVersion: reservation.version,
+          ...payload,
+        });
+        const tablesLabel = result.reservation.tableLabels.join(" + ") || "table attribuée";
+        setFeedback({
+          type: "success",
+          message: `Réservation ${result.reservation.publicReference} replanifiée (${result.reservation.serviceName}, ${tablesLabel}).`,
+        });
+        const tz = listData?.restaurant.timezone ?? defaultTimeZone;
+        const newLocalDate = utcToLocalDateString(new Date(result.reservation.startsAt), tz);
+        if (newLocalDate !== date) {
+          setDate(newLocalDate);
+        } else {
+          await refresh();
+        }
+        if (selectedId === reservation.id) {
+          await loadDetail(reservation.id);
+        }
+        return true;
+      } catch (err) {
+        setFeedback({
+          type: "danger",
+          message:
+            err instanceof ApiClientError
+              ? err.message
+              : "Replanification refusée : la réservation initiale a été conservée.",
+        });
+        await refresh();
+        return false;
+      } finally {
+        setBusy(false);
+      }
+    },
+    [restaurantId, listData?.restaurant.timezone, defaultTimeZone, date, refresh, selectedId, loadDetail],
   );
 
   return {
@@ -263,5 +371,8 @@ export function useCalendarReservations(restaurantId: string | null, defaultTime
     runTransition,
     runReassign,
     runCreate,
+    runUpdate,
+    loadAvailability,
+    runReschedule,
   };
 }

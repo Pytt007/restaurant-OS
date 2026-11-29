@@ -27,6 +27,7 @@ export async function GET(
       partySize: url.searchParams.get("partySize") ?? "",
       serviceId: url.searchParams.get("serviceId") || undefined,
       zoneId: url.searchParams.get("zoneId") || undefined,
+      excludeReservationId: url.searchParams.get("excludeReservationId") || undefined,
     });
     if (!parsedQuery.success) {
       return apiValidationError(parsedQuery.error, requestId);
@@ -55,6 +56,7 @@ export async function GET(
             client,
             restaurantId,
             parsedQuery.data.date,
+            { excludeReservationId: parsedQuery.data.excludeReservationId },
           );
           if (!snapshot) return { kind: "not_found" as const };
 

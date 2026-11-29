@@ -161,12 +161,15 @@ describe("Lot 13 (L13) — Durcissement sécurité HTTP, CORS/CSP, Anti-fuite PI
     restId = ((await restRes.json()) as { data: { id: string } }).data.id;
     createdRests.push(restId);
 
-    // Passe le restaurant en Premium pour tester la création de rôles personnalisés (DEC-039)
+    // Passe le restaurant en Premium et actif pour tester la création de rôles personnalisés (DEC-039) & endpoints publics
     const c = await migratorPool.connect();
     try {
       await c.query("BEGIN");
       await c.query("SELECT set_config('app.tenant_id', $1, true)", [restId]);
-      await c.query(`UPDATE restaurants SET current_plan_code = 'premium' WHERE id = $1`, [restId]);
+      await c.query(
+        `UPDATE restaurants SET current_plan_code = 'premium', status = 'active', activated_at = now() WHERE id = $1`,
+        [restId],
+      );
       await c.query("COMMIT");
     } finally {
       c.release();
@@ -277,6 +280,7 @@ describe("Lot 13 (L13) — Durcissement sécurité HTTP, CORS/CSP, Anti-fuite PI
         await c.query(`DELETE FROM security_events WHERE restaurant_id = $1`, [rid]);
         await c.query(`DELETE FROM memberships WHERE restaurant_id = $1`, [rid]);
         await c.query(`DELETE FROM user_active_contexts WHERE active_restaurant_id = $1`, [rid]);
+        await c.query(`DELETE FROM audit_events WHERE restaurant_id = $1`, [rid]);
         await c.query(`DELETE FROM restaurants WHERE id = $1`, [rid]);
         await c.query("COMMIT");
       }

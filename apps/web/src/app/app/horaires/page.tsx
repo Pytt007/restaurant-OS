@@ -1,6 +1,7 @@
 "use client";
 
 import { AppShellL02 } from "@/components/AppShellL02";
+import { FloatingFeedbackToast } from "@/components/FloatingFeedbackToast";
 import type { MeResponseData } from "@ros/contracts";
 import {
   ActionButton,
@@ -13,7 +14,7 @@ import {
   StatusBadge,
 } from "@ros/ui";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 
 const WEEKDAY_LABELS = [
   "Dimanche",
@@ -82,9 +83,13 @@ export default function HorairesPage() {
   const router = useRouter();
   const [me, setMe] = useState<MeResponseData | null>(null);
   const [timezone, setTimezone] = useState("Africa/Abidjan");
+  const [confirmationMode, setConfirmationMode] = useState<"auto" | "manual">("auto");
+  const [pendingTtlMinutes, setPendingTtlMinutes] = useState<15 | 30 | 60 | 120>(30);
+  const [selfCancelCutoffHours, setSelfCancelCutoffHours] = useState<0 | 2 | 6 | 24>(2);
   const [canWrite, setCanWrite] = useState(false);
   const [services, setServices] = useState<ServiceItem[]>([]);
   const [exceptions, setExceptions] = useState<ExceptionItem[]>([]);
+  const [savedSnapshot, setSavedSnapshot] = useState<string>("");
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<{ type: "success" | "danger"; message: string } | null>(
@@ -135,16 +140,62 @@ export default function HorairesPage() {
     const json = (await res.json()) as {
       data: {
         restaurant: { timezone: string };
+        reservationPolicy?: {
+          confirmationMode: "auto" | "manual";
+          pendingTtlMinutes: 15 | 30 | 60 | 120;
+          selfCancelCutoffHours: 0 | 2 | 6 | 24;
+        };
         canWrite: boolean;
         services: ServiceItem[];
         exceptions: ExceptionItem[];
       };
     };
-    setTimezone(json.data.restaurant.timezone);
+    const nextTz = json.data.restaurant.timezone;
+    const nextMode = json.data.reservationPolicy?.confirmationMode ?? "auto";
+    const nextTtl = json.data.reservationPolicy?.pendingTtlMinutes ?? 30;
+    const nextCutoff = json.data.reservationPolicy?.selfCancelCutoffHours ?? 2;
+    setTimezone(nextTz);
+    setConfirmationMode(nextMode);
+    setPendingTtlMinutes(nextTtl);
+    setSelfCancelCutoffHours(nextCutoff);
     setCanWrite(json.data.canWrite);
     setServices(json.data.services);
     setExceptions(json.data.exceptions);
+    setSavedSnapshot(
+      JSON.stringify({
+        timezone: nextTz,
+        confirmationMode: nextMode,
+        pendingTtlMinutes: nextTtl,
+        selfCancelCutoffHours: nextCutoff,
+        services: json.data.services,
+        exceptions: json.data.exceptions,
+      }),
+    );
   }
+
+  const currentSnapshot = useMemo(
+    () =>
+      JSON.stringify({
+        timezone,
+        confirmationMode,
+        pendingTtlMinutes,
+        selfCancelCutoffHours,
+        services,
+        exceptions,
+      }),
+    [timezone, confirmationMode, pendingTtlMinutes, selfCancelCutoffHours, services, exceptions],
+  );
+  const hasUnsavedChanges = Boolean(canWrite && savedSnapshot && currentSnapshot !== savedSnapshot);
+
+  useEffect(() => {
+    if (!hasUnsavedChanges) return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [hasUnsavedChanges]);
 
   useEffect(() => {
     loadAll()
@@ -211,6 +262,9 @@ export default function HorairesPage() {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           timezone: timezone.trim(),
+          confirmationMode,
+          pendingTtlMinutes,
+          selfCancelCutoffHours,
           services: services.map((s) => ({
             ...(s.id ? { id: s.id } : {}),
             weekday: s.weekday,
@@ -241,7 +295,7 @@ export default function HorairesPage() {
       }
       setFeedback({
         type: "success",
-        message: "Horaires, fuseau IANA et exceptions enregistrés avec succès.",
+        message: "Horaires, règles de réservation, fuseau IANA et exceptions enregistrés avec succès.",
       });
       await loadAll();
     } finally {
@@ -303,51 +357,114 @@ export default function HorairesPage() {
           </p>
         </div>
         {canWrite ? (
-          <ActionButton onClick={handleSaveAll} disabled={busy}>
-            {busy ? "Enregistrement..." : "Enregistrer la configuration"}
-          </ActionButton>
+          <div className="flex flex-wrap items-center gap-2">
+            {hasUnsavedChanges ? (
+              <StatusBadge variant="pending">Modifications non enregistrées</StatusBadge>
+            ) : null}
+            <ActionButton onClick={handleSaveAll} disabled={busy}>
+              {busy ? "Enregistrement..." : "Enregistrer la configuration"}
+            </ActionButton>
+          </div>
         ) : (
           <NeutralBadge>Lecture seule</NeutralBadge>
         )}
       </header>
 
+      {hasUnsavedChanges ? (
+        <AlertBanner variant="pending" title="Modifications non enregistrées">
+          Vous avez modifié vos horaires, règles de réservation ou exceptions. Cliquez sur
+          « Enregistrer la configuration » pour appliquer ces changements côté serveur.
+        </AlertBanner>
+      ) : null}
+
       {feedback ? <AlertBanner variant={feedback.type}>{feedback.message}</AlertBanner> : null}
 
       <Card>
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-          <div className="flex-1">
-            <h2 className="text-base font-semibold text-[var(--ros-ink)]">
-              Fuseau horaire &amp; règles de réservation
-            </h2>
-            <p className="mt-1 text-xs text-[var(--ros-text-muted)]">
-              Règles de réservation : pas de 15 min, préavis minimal de 30 min, horizon de 90 jours.
-            </p>
-            <div className="mt-3 flex flex-wrap gap-2">
-              <NeutralBadge>Pas : 15 min</NeutralBadge>
-              <NeutralBadge>Préavis : 30 min</NeutralBadge>
-              <NeutralBadge>Horizon : 90 jours</NeutralBadge>
-              <NeutralBadge>Défaut : 90 min</NeutralBadge>
+        <div className="flex flex-col gap-4">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+            <div className="flex-1">
+              <h2 className="text-base font-semibold text-[var(--ros-ink)]">
+                Fuseau horaire &amp; règles de réservation
+              </h2>
+              <p className="mt-1 text-xs text-[var(--ros-text-muted)]">
+                Règles globales : pas de 15 min, préavis minimal de 30 min, horizon de 90 jours.
+                Ajustez ci-dessous la confirmation et le délai d&apos;annulation autonome.
+              </p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <NeutralBadge>Pas : 15 min</NeutralBadge>
+                <NeutralBadge>Préavis : 30 min</NeutralBadge>
+                <NeutralBadge>Horizon : 90 jours</NeutralBadge>
+                <NeutralBadge>Défaut : 90 min</NeutralBadge>
+              </div>
+            </div>
+
+            <div className="w-full sm:w-64">
+              <FieldSelect
+                id="restaurant-timezone"
+                label="Fuseau horaire IANA"
+                value={timezone}
+                disabled={!canWrite}
+                onChange={(e) => setTimezone(e.target.value)}
+              >
+                {COMMON_TIMEZONES.map((tz) => (
+                  <option key={tz} value={tz}>
+                    {tz}
+                  </option>
+                ))}
+                {!COMMON_TIMEZONES.includes(timezone as (typeof COMMON_TIMEZONES)[number]) ? (
+                  <option value={timezone}>{timezone}</option>
+                ) : null}
+              </FieldSelect>
             </div>
           </div>
 
-          <div className="w-full sm:w-64">
+          <div className="grid grid-cols-1 gap-3 border-t border-[var(--ros-border)] pt-4 sm:grid-cols-3">
             <FieldSelect
-              id="restaurant-timezone"
-              label="Fuseau horaire IANA"
-              value={timezone}
+              id="policy-confirmation-mode"
+              label="Mode de confirmation"
+              value={confirmationMode}
               disabled={!canWrite}
-              onChange={(e) => setTimezone(e.target.value)}
+              onChange={(e) => setConfirmationMode(e.target.value as "auto" | "manual")}
             >
-              {COMMON_TIMEZONES.map((tz) => (
-                <option key={tz} value={tz}>
-                  {tz}
-                </option>
-              ))}
-              {!COMMON_TIMEZONES.includes(timezone as (typeof COMMON_TIMEZONES)[number]) ? (
-                <option value={timezone}>{timezone}</option>
-              ) : null}
+              <option value="auto">Automatique (confirmation immédiate)</option>
+              <option value="manual">Validation manuelle (en attente)</option>
+            </FieldSelect>
+
+            <FieldSelect
+              id="policy-pending-ttl"
+              label="Délai de confirmation manuelle (TTL)"
+              value={String(pendingTtlMinutes)}
+              disabled={!canWrite}
+              onChange={(e) =>
+                setPendingTtlMinutes(Number(e.target.value) as 15 | 30 | 60 | 120)
+              }
+            >
+              <option value="15">15 minutes</option>
+              <option value="30">30 minutes (défaut)</option>
+              <option value="60">60 minutes (1 heure)</option>
+              <option value="120">120 minutes (2 heures)</option>
+            </FieldSelect>
+
+            <FieldSelect
+              id="policy-self-cancel-cutoff"
+              label="Annulation autonome client"
+              value={String(selfCancelCutoffHours)}
+              disabled={!canWrite}
+              onChange={(e) =>
+                setSelfCancelCutoffHours(Number(e.target.value) as 0 | 2 | 6 | 24)
+              }
+            >
+              <option value="0">Jusqu&apos;au début du service (0h)</option>
+              <option value="2">Jusqu&apos;à 2h avant le service</option>
+              <option value="6">Jusqu&apos;à 6h avant le service</option>
+              <option value="24">Jusqu&apos;à 24h avant le service</option>
             </FieldSelect>
           </div>
+          <p className="text-xs text-[var(--ros-text-muted)]">
+            {confirmationMode === "manual"
+              ? `En mode manuel, toute nouvelle demande reste en attente pendant ${pendingTtlMinutes} minutes maximum avant expiration automatique et libération de la table.`
+              : "En mode automatique, toute demande sur un créneau disponible est confirmée immédiatement."}
+          </p>
         </div>
       </Card>
 
@@ -694,6 +811,12 @@ export default function HorairesPage() {
           </div>
         ) : null}
       </Card>
+
+      <FloatingFeedbackToast
+        variant={feedback?.type ?? "success"}
+        message={feedback?.message}
+        onDismiss={() => setFeedback(null)}
+      />
     </AppShellL02>
   );
 }

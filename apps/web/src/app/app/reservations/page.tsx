@@ -1,6 +1,8 @@
 "use client";
 
 import { AppShellL02 } from "@/components/AppShellL02";
+import { ConfirmCancelDialog } from "@/components/ConfirmCancelDialog";
+import { FloatingFeedbackToast } from "@/components/FloatingFeedbackToast";
 import { ReservationDetailPanel } from "@/components/l06/ReservationDetailPanel";
 import {
   formatLocalDateShort,
@@ -10,6 +12,8 @@ import {
 } from "@/components/l06/reservation-format";
 import { useMeSession } from "@/hooks/useMeSession";
 import { useReservationsManager } from "@/hooks/useReservationsManager";
+import { PHONE_FIELD_HINT_FR, validatePhoneInputFr } from "@/lib/phone-validation";
+import type { OperationalReservationItem } from "@ros/contracts";
 import { localDateTimeToUtc, utcToLocalDateString } from "@ros/domain";
 import {
   ActionButton,
@@ -59,6 +63,7 @@ export default function ReservationsPage() {
     loading,
     busy,
     feedback,
+    setFeedback,
     lastPrivateLinkNotice,
     dateFilter,
     setDateFilter,
@@ -80,17 +85,23 @@ export default function ReservationsPage() {
     handleTransition,
     handleReassign,
     handleUpdate,
+    loadAvailability,
+    handleReschedule,
   } = useReservationsManager(restaurantId, urlFilters);
 
   // Formulaire de création staff — champs vides avec exemples en placeholder (FIX-05)
   const [guestName, setGuestName] = useState("");
   const [guestPhone, setGuestPhone] = useState("");
+  const [phoneError, setPhoneError] = useState<string | null>(null);
+  const [phoneSuggestion, setPhoneSuggestion] = useState<string | null>(null);
   const [guestEmail, setGuestEmail] = useState("");
   const [partySize, setPartySize] = useState("2");
   const [dateInput, setDateInput] = useState(() =>
     utcToLocalDateString(new Date(Date.now() + 2 * 24 * 60 * 60 * 1000), "Africa/Abidjan"),
   );
   const [timeInput, setTimeInput] = useState("19:00");
+  // P2-1 : confirmation explicite avant toute annulation manuelle depuis la liste
+  const [cancelCandidate, setCancelCandidate] = useState<OperationalReservationItem | null>(null);
 
   // Synchronise les filtres URL (?search=, ?state=, ?date=, ?reservationId=) au montage client
   useEffect(() => {
@@ -125,11 +136,34 @@ export default function ReservationsPage() {
 
   async function onSubmitCreate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    setPhoneError(null);
+    setPhoneSuggestion(null);
+
+    if (!guestPhone.trim() && !guestEmail.trim()) {
+      const msg =
+        "Renseignez un numéro de téléphone international (ex. +2250701020304) ou une adresse e-mail.";
+      setPhoneError(msg);
+      setFeedback({ type: "danger", message: msg });
+      return;
+    }
+
+    let normalizedPhone: string | undefined;
+    if (guestPhone.trim()) {
+      const phoneCheck = validatePhoneInputFr(guestPhone);
+      if (!phoneCheck.valid) {
+        setPhoneError(phoneCheck.message);
+        setPhoneSuggestion(phoneCheck.suggestion ?? null);
+        setFeedback({ type: "danger", message: phoneCheck.message });
+        return;
+      }
+      normalizedPhone = phoneCheck.normalized;
+    }
+
     const restaurantTz = data?.restaurant.timezone ?? "Africa/Abidjan";
     const startsAt = localDateTimeToUtc(dateInput, timeInput, restaurantTz).toISOString();
     const created = await handleCreate({
       name: guestName.trim(),
-      ...(guestPhone.trim() ? { phone: guestPhone.trim() } : {}),
+      ...(normalizedPhone ? { phone: normalizedPhone } : {}),
       ...(guestEmail.trim() ? { email: guestEmail.trim() } : {}),
       partySize: Number(partySize) || 2,
       startsAt,
@@ -137,7 +171,10 @@ export default function ReservationsPage() {
     if (created) {
       setGuestName("");
       setGuestPhone("");
+      setPhoneError(null);
+      setPhoneSuggestion(null);
       setGuestEmail("");
+      setPartySize("2");
       await loadDetail(created.id);
     }
   }
@@ -174,7 +211,7 @@ export default function ReservationsPage() {
               <NeutralBadge>
                 Quota :{" "}
                 {data.quota.maxPerCycle === null
-                  ? `${data.quota.usedUnits} (Illimité)`
+                  ? "Illimité (sans plafond mensuel)"
                   : `${data.quota.usedUnits} / ${data.quota.maxPerCycle}`}
               </NeutralBadge>
               <ActionButton variant="secondary" disabled={loading} onClick={() => void refresh()}>
@@ -219,13 +256,37 @@ export default function ReservationsPage() {
               onChange={(e) => setGuestName(e.target.value)}
               placeholder="Ex. Awa Koné"
             />
-            <FieldInput
-              id="res-phone"
-              label="Téléphone E.164"
-              value={guestPhone}
-              onChange={(e) => setGuestPhone(e.target.value)}
-              placeholder="+2250701020304"
-            />
+            <div className="flex flex-col gap-1">
+              <FieldInput
+                id="res-phone"
+                label="Téléphone (format international)"
+                type="tel"
+                value={guestPhone}
+                onChange={(e) => {
+                  setGuestPhone(e.target.value);
+                  if (phoneError) {
+                    setPhoneError(null);
+                    setPhoneSuggestion(null);
+                  }
+                }}
+                hint={PHONE_FIELD_HINT_FR}
+                {...(phoneError ? { error: phoneError } : {})}
+                placeholder="+225 07 01 02 03 04"
+              />
+              {phoneSuggestion ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setGuestPhone(phoneSuggestion);
+                    setPhoneError(null);
+                    setPhoneSuggestion(null);
+                  }}
+                  className="self-start text-xs font-semibold text-[var(--ros-brand-primary)] underline-offset-2 hover:underline"
+                >
+                  Appliquer {phoneSuggestion}
+                </button>
+              ) : null}
+            </div>
             <FieldInput
               id="res-email"
               label="E-mail (optionnel)"
@@ -321,7 +382,7 @@ export default function ReservationsPage() {
             >
               <option value="all">Tous statuts</option>
               <option value="active">Actives</option>
-              <option value="pending">En attente (pending)</option>
+              <option value="pending">En attente</option>
               <option value="confirmed">Confirmées</option>
               <option value="checked_in">Arrivées</option>
               <option value="seated">Placées</option>
@@ -342,6 +403,9 @@ export default function ReservationsPage() {
                   setZoneFilter("");
                   setStateFilter("all");
                   setSearchQuery("");
+                  if (typeof window !== "undefined" && window.location.search) {
+                    window.history.replaceState(null, "", window.location.pathname);
+                  }
                 }}
               >
                 Réinitialiser les filtres
@@ -598,7 +662,7 @@ export default function ReservationsPage() {
                                     variant="danger"
                                     disabled={busy}
                                     aria-label={`Annuler ${r.publicReference}`}
-                                    onClick={() => void handleTransition(r, "cancel")}
+                                    onClick={() => setCancelCandidate(r)}
                                   >
                                     Annuler
                                   </ActionButton>
@@ -636,6 +700,7 @@ export default function ReservationsPage() {
           </Card>
 
           <ReservationDetailPanel
+            key={detail?.reservation.id ?? "empty"}
             detail={detail}
             loading={detailLoading}
             busy={busy}
@@ -647,9 +712,35 @@ export default function ReservationsPage() {
             onTransition={handleTransition}
             onReassign={handleReassign}
             onUpdate={handleUpdate}
+            onLoadAvailability={loadAvailability}
+            onReschedule={handleReschedule}
           />
         </div>
       ) : null}
+
+      <ConfirmCancelDialog
+        open={Boolean(cancelCandidate)}
+        reservationReference={cancelCandidate?.publicReference ?? ""}
+        customerName={cancelCandidate?.customer.name ?? ""}
+        slotLabel={
+          cancelCandidate
+            ? `${formatLocalDateShort(cancelCandidate.startsAt, timeZone)} · ${formatLocalSlotSpan(cancelCandidate.startsAt, cancelCandidate.endsAt, timeZone)}`
+            : undefined
+        }
+        busy={busy}
+        onCancel={() => setCancelCandidate(null)}
+        onConfirm={async (reason) => {
+          if (!cancelCandidate) return;
+          const ok = await handleTransition(cancelCandidate, "cancel", { reason });
+          if (ok) setCancelCandidate(null);
+        }}
+      />
+
+      <FloatingFeedbackToast
+        variant={feedback?.type ?? "success"}
+        message={feedback?.message ?? meError}
+        onDismiss={() => setFeedback(null)}
+      />
     </AppShellL02>
   );
 }

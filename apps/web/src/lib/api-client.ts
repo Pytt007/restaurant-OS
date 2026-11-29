@@ -23,15 +23,27 @@ import type {
   TenantFinancialResolutionsListData,
 } from "@ros/contracts";
 
+import {
+  extractDetailedApiErrorMessage,
+  type ApiValidationDetail,
+} from "@/lib/phone-validation";
+
 export class ApiClientError extends Error {
   readonly status: number;
   readonly code: string;
+  readonly details: readonly ApiValidationDetail[];
 
-  constructor(status: number, code: string, message: string) {
+  constructor(
+    status: number,
+    code: string,
+    message: string,
+    details: readonly ApiValidationDetail[] = [],
+  ) {
     super(message);
     this.name = "ApiClientError";
     this.status = status;
     this.code = code;
+    this.details = details;
   }
 }
 
@@ -40,6 +52,7 @@ interface ApiEnvelope<T> {
   error?: {
     code?: string;
     message?: string;
+    details?: ApiValidationDetail[];
   };
 }
 
@@ -76,10 +89,15 @@ export async function apiRequest<T>(
 
   const json = (await res.json().catch(() => ({}))) as ApiEnvelope<T>;
   if (!res.ok || json.data === undefined) {
+    const detailedMessage = extractDetailedApiErrorMessage(
+      json.error,
+      `Erreur serveur (${res.status}).`,
+    );
     throw new ApiClientError(
       res.status,
       json.error?.code ?? "HTTP_ERROR",
-      json.error?.message ?? `Erreur serveur (${res.status}).`,
+      detailedMessage,
+      json.error?.details ?? [],
     );
   }
   return json.data;
@@ -239,7 +257,6 @@ export async function patchReservation(
   reservationId: string,
   body: {
     expectedVersion: number;
-    startsAt?: string | undefined;
     partySize?: number | undefined;
     preferredZoneId?: string | undefined;
     preferredTableId?: string | undefined;
@@ -250,6 +267,83 @@ export async function patchReservation(
     `/api/v1/restaurants/${restaurantId}/reservations/${reservationId}`,
     {
       method: "PATCH",
+      body,
+    },
+  );
+}
+
+export interface StaffAvailabilitySlot {
+  serviceId: string;
+  serviceName: string;
+  startsAt: string;
+  endsAt: string;
+  durationMinutes: number;
+  available: boolean;
+}
+
+export interface StaffAvailabilityPayload {
+  restaurantId: string;
+  timezone: string;
+  date: string;
+  partySize: number;
+  withinBookingWindow: boolean;
+  reasonIfOutsideWindow: string | null;
+  slots: StaffAvailabilitySlot[];
+}
+
+export async function fetchStaffAvailability(
+  restaurantId: string,
+  params: {
+    date: string;
+    partySize: number;
+    serviceId?: string | undefined;
+    zoneId?: string | undefined;
+    excludeReservationId?: string | undefined;
+  },
+): Promise<StaffAvailabilityPayload> {
+  const sp = new URLSearchParams();
+  sp.set("date", params.date);
+  sp.set("partySize", String(params.partySize));
+  if (params.serviceId) sp.set("serviceId", params.serviceId);
+  if (params.zoneId) sp.set("zoneId", params.zoneId);
+  if (params.excludeReservationId) sp.set("excludeReservationId", params.excludeReservationId);
+  return apiRequest<StaffAvailabilityPayload>(
+    `/api/v1/restaurants/${restaurantId}/availability?${sp.toString()}`,
+  );
+}
+
+export interface RescheduleReservationResponse {
+  reservation: OperationalReservationItem;
+  previousStartsAt: string;
+  previousEndsAt: string;
+  previousServiceName: string;
+  previousTableLabels: string[];
+  idempotentReplay: boolean;
+}
+
+export async function rescheduleReservation(
+  restaurantId: string,
+  reservationId: string,
+  body: {
+    expectedVersion: number;
+    startsAt: string;
+    partySize?: number | undefined;
+    preferredZoneId?: string | undefined;
+    preferredTableId?: string | undefined;
+    reason?: string | undefined;
+  },
+  idempotencyKey?: string,
+): Promise<RescheduleReservationResponse> {
+  const key =
+    idempotencyKey ??
+    (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+      ? `reschedule-${crypto.randomUUID()}`
+      : `reschedule-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`);
+  return apiRequest<RescheduleReservationResponse>(
+    `/api/v1/restaurants/${restaurantId}/reservations/${reservationId}/reschedule`,
+    {
+      method: "POST",
+      idempotencyKey: key,
       body,
     },
   );

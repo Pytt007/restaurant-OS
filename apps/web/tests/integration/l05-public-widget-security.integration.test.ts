@@ -101,6 +101,7 @@ describe("L05 Intégration — Profil public, Widget Pro/Premium vs Starter, COR
         await c.query(`DELETE FROM memberships WHERE restaurant_id = $1`, [rid]);
         await c.query(`DELETE FROM security_events WHERE restaurant_id = $1`, [rid]);
         await c.query(`DELETE FROM user_active_contexts WHERE active_restaurant_id = $1`, [rid]);
+        await c.query(`DELETE FROM audit_events WHERE restaurant_id = $1`, [rid]);
         await c.query(`DELETE FROM restaurants WHERE id = $1`, [rid]);
         await c.query("COMMIT");
       }
@@ -132,6 +133,21 @@ describe("L05 Intégration — Profil public, Widget Pro/Premium vs Starter, COR
         restaurantId,
         plan,
       ]);
+      await c.query("COMMIT");
+    } finally {
+      c.release();
+    }
+  }
+
+  async function markRestaurantActive(restaurantId: string) {
+    const c = await migratorPool.connect();
+    try {
+      await c.query("BEGIN");
+      await c.query("SELECT set_config('app.tenant_id', $1, true)", [restaurantId]);
+      await c.query(
+        `UPDATE restaurants SET status = 'active', activated_at = COALESCE(activated_at, now()) WHERE id = $1`,
+        [restaurantId],
+      );
       await c.query("COMMIT");
     } finally {
       c.release();
@@ -246,6 +262,7 @@ describe("L05 Intégration — Profil public, Widget Pro/Premium vs Starter, COR
         { params: Promise.resolve({ restaurantId: rid }) },
       );
       expect(s.status).toBe(200);
+      await markRestaurantActive(rid);
     }
 
     // 2. Profil public GET /public/restaurants/{slug} : zéro UUID interne / tables / équipe / CRM

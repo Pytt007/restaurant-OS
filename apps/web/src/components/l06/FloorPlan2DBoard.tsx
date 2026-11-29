@@ -18,7 +18,7 @@ import {
   getActionButtonClassName,
 } from "@ros/ui";
 import Link from "next/link";
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { computeFloorPlanLayout, formatSavedTableCoordinates } from "./floorplan-layout";
 import { reservationStateLabel, reservationStateVariant } from "./reservation-format";
 
@@ -102,8 +102,17 @@ export function FloorPlan2DBoard({
   onAssignToTable,
 }: FloorPlan2DBoardProps) {
   const [displayMode, setDisplayMode] = useState<"map" | "list">("map");
+  const userToggledModeRef = useRef(false);
   const [selectedReservationToPlace, setSelectedReservationToPlace] = useState<string>("");
   const [reassignTargetTableId, setReassignTargetTableId] = useState<string>("");
+
+  // Vue liste par défaut sur smartphone (< 640px) pour une lisibilité immédiate sans scroll horizontal forcé
+  useEffect(() => {
+    if (typeof window === "undefined" || userToggledModeRef.current) return;
+    if (window.matchMedia?.("(max-width: 639px)").matches) {
+      setDisplayMode("list");
+    }
+  }, []);
 
   const allow2D = data.entitlements.floorPlan2D;
   const effectiveMode = allow2D ? displayMode : "list";
@@ -221,7 +230,10 @@ export function FloorPlan2DBoard({
           <SegmentedTabs
             ariaLabel="Mode d'affichage de la salle"
             value={displayMode}
-            onChange={setDisplayMode}
+            onChange={(next) => {
+              userToggledModeRef.current = true;
+              setDisplayMode(next);
+            }}
             options={[
               { value: "map", label: "Plan 2D" },
               { value: "list", label: "Vue liste (mobile)" },

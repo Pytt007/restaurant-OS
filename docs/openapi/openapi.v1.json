@@ -279,10 +279,71 @@
         }
       }
     },
+    "/invitations/preview": {
+      "post": {
+        "operationId": "previewInvitation",
+        "summary": "Prévisualiser une invitation via en-tête X-Invitation-Token sans fuite de jeton ni PII brute (P0-2)",
+        "parameters": [
+          {
+            "name": "X-Invitation-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 16,
+              "maxLength": 256
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Statut d'invitation (valid, expired, used, revoked, not_found) et destinataire masqué (Cache-Control: no-store)"
+          }
+        }
+      }
+    },
+    "/invitations/accept": {
+      "post": {
+        "operationId": "acceptInvitationByHeader",
+        "summary": "Accepter une invitation authentifiée via en-tête X-Invitation-Token sans exposer le jeton en URL, avec contrôle atomique de siège et bascule du contexte actif (P0-2, DEC-023)",
+        "parameters": [
+          {
+            "name": "X-Invitation-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 16,
+              "maxLength": 256
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Membre activé et restaurant défini comme contexte actif"
+          },
+          "401": {
+            "description": "Authentification requise (AUTH_REQUIRED)"
+          },
+          "403": {
+            "description": "Compte connecté ne correspondant pas au destinataire (FORBIDDEN)"
+          },
+          "409": {
+            "description": "Invitation déjà utilisée ou révoquée (CONFLICT)"
+          },
+          "410": {
+            "description": "Invitation expirée J+7 (LINK_EXPIRED)"
+          },
+          "422": {
+            "description": "Quota sièges atteint (BUSINESS_RULE)"
+          }
+        }
+      }
+    },
     "/invitations/{token}/accept": {
       "post": {
         "operationId": "acceptInvitation",
-        "summary": "Accepter une invitation authentifiée (vérification inline J+7, L02)",
+        "summary": "Accepter une invitation authentifiée (route historique compatible, préférer POST /invitations/accept avec en-tête X-Invitation-Token — L02, P0-2)",
         "responses": {
           "200": {
             "description": "Membre activé"
@@ -840,7 +901,56 @@
     "/restaurants/{restaurantId}/availability": {
       "get": {
         "operationId": "getRestaurantAvailability",
-        "summary": "Calculer les créneaux disponibles [début, fin) pour vérification opérationnelle (L03, DEC-062, RES-003)",
+        "summary": "Calculer les créneaux disponibles [début, fin) pour vérification opérationnelle et replanification (L03, DEC-062, RES-003)",
+        "parameters": [
+          {
+            "name": "restaurantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "date",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "partySize",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200
+            }
+          },
+          {
+            "name": "zoneId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "excludeReservationId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Exclut temporairement l'allocation d'une réservation existante lors du calcul de créneaux de replanification (staff uniquement)."
+          }
+        ],
         "responses": {
           "200": {
             "description": "Créneaux calculés"
@@ -1238,7 +1348,7 @@
       },
       "patch": {
         "operationId": "updateRestaurantReservation",
-        "summary": "Modifier horaire/couverts/table avec expectedVersion et préservation d'ancien hold en cas d'échec (L04, RES-009)",
+        "summary": "Modifier couverts et/ou notes d'une réservation avec expectedVersion (L04, RES-009). La modification de startsAt est interdite (422 BUSINESS_RULE) : utiliser POST /reschedule.",
         "x-required-permissions": [
           "reservation:update"
         ],
@@ -1248,6 +1358,110 @@
           },
           "409": {
             "description": "Conflit version ou occupation"
+          },
+          "422": {
+            "description": "Tentative de modification de startsAt via PATCH ou règle métier violée (BUSINESS_RULE)"
+          }
+        }
+      }
+    },
+    "/restaurants/{restaurantId}/reservations/{reservationId}/reschedule": {
+      "post": {
+        "operationId": "rescheduleRestaurantReservation",
+        "summary": "Replanifier atomiquement la date/heure (et optionnellement couverts/zone/table) d'une réservation pending ou confirmed",
+        "description": "Transaction PostgreSQL atomique avec expectedVersion, Idempotency-Key optionnelle, évaluation multi-fenêtres (chevauchements & passage minuit), allocation sous SAVEPOINT + btree_gist, conservation de l'ID/référence/historique/lien privé (expiration recalée à newStartsAt + 24h), annulation/reprogrammation des rappels, notification locale reservation_modified, journal d'audit Premium avant/après et zéro consommation supplémentaire du quota Starter.",
+        "x-required-permissions": [
+          "reservation:update"
+        ],
+        "parameters": [
+          {
+            "name": "restaurantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "reservationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 4,
+              "maxLength": 128
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "expectedVersion",
+                  "startsAt"
+                ],
+                "properties": {
+                  "expectedVersion": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "startsAt": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "partySize": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 200
+                  },
+                  "preferredZoneId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "preferredTableId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "maxLength": 250
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Réservation replanifiée atomiquement (idempotentReplay possible)"
+          },
+          "401": {
+            "description": "Authentification requise (AUTH_REQUIRED)"
+          },
+          "403": {
+            "description": "Permission reservation:update manquante ou établissement suspendu/fermé (FORBIDDEN)"
+          },
+          "404": {
+            "description": "Réservation ou établissement inaccessible (NOT_FOUND)"
+          },
+          "409": {
+            "description": "Conflit version optimiste, occupation GiST ou payload d'idempotence (CONFLICT / OCCUPANCY_CONFLICT)"
+          },
+          "422": {
+            "description": "État non éligible (hors pending/confirmed) ou créneau hors règles métier (BUSINESS_RULE)"
           }
         }
       }
@@ -1338,13 +1552,16 @@
     "/restaurants/{restaurantId}/reservations/{reservationId}/reassign": {
       "post": {
         "operationId": "reassignReservation",
-        "summary": "Réaffecter atomiquement zone/table avec SAVEPOINT préservant l'ancien hold en cas de conflit (L04, RES-009)",
+        "summary": "Réaffecter atomiquement zone/table avec SAVEPOINT préservant l'ancien hold en cas de conflit (L04, RES-009). Rejette 422 si la table cible est identique à l'unique table actuelle.",
         "responses": {
           "200": {
             "description": "Réaffectée"
           },
           "409": {
             "description": "Conflit version ou occupation"
+          },
+          "422": {
+            "description": "Réaffectation no-op vers la même table ou règle métier violée (BUSINESS_RULE)"
           }
         }
       }

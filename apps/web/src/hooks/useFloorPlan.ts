@@ -1,5 +1,6 @@
 "use client";
 
+import { reservationActionLabel } from "@/components/l06/reservation-format";
 import {
   ApiClientError,
   createDiningTable,
@@ -118,6 +119,17 @@ export function useFloorPlan(restaurantId: string | null, defaultTimeZone = "Afr
     [restaurantId, runMutation],
   );
 
+  const editTable = useCallback(
+    (tableId: string, body: Record<string, unknown>) =>
+      restaurantId
+        ? runMutation(
+            () => updateDiningTable(restaurantId, tableId, body),
+            "Table mise à jour avec succès.",
+          )
+        : Promise.resolve(false),
+    [restaurantId, runMutation],
+  );
+
   const updateTablePosition = useCallback(
     (tableId: string, posX: number, posY: number) =>
       restaurantId
@@ -179,7 +191,7 @@ export function useFloorPlan(restaurantId: string | null, defaultTimeZone = "Afr
                 reason: extra?.reason,
                 tableId: extra?.tableId,
               }),
-            `Action « ${action} » exécutée sur ${reservation.publicReference}.`,
+            `${reservationActionLabel(action)} enregistrée pour ${reservation.publicReference}.`,
           )
         : Promise.resolve(false),
     [restaurantId, runMutation],
@@ -228,6 +240,7 @@ export function useFloorPlan(restaurantId: string | null, defaultTimeZone = "Afr
     toggleZone,
     addTable,
     toggleTable,
+    editTable,
     updateTablePosition,
     addCombination,
     addBlock,

@@ -202,6 +202,14 @@ async function main() {
     });
     if (bOverlap.status !== 409) throw new Error(`Expected 409 overlap, got ${bOverlap.status}`);
 
+    // P0-1 : la lecture publique exige que l'établissement soit actif
+    const actRes = await api(`/api/v1/restaurants/${restId}/activate`, {
+      method: "POST",
+      cookie,
+      body: {},
+    });
+    if (actRes.status !== 200) throw new Error(`Activate failed: ${actRes.status}`);
+
     const pubAvail = await api(
       `/api/v1/public/restaurants/${slug}/availability?date=${targetDate}&partySize=4`,
     );
@@ -244,6 +252,7 @@ async function main() {
           await c.query(`DELETE FROM memberships WHERE restaurant_id = $1`, [restId]);
           await c.query(`DELETE FROM security_events WHERE restaurant_id = $1`, [restId]);
           await c.query(`DELETE FROM user_active_contexts WHERE active_restaurant_id = $1`, [restId]);
+          await c.query(`DELETE FROM audit_events WHERE restaurant_id = $1`, [restId]);
           await c.query(`DELETE FROM restaurants WHERE id = $1`, [restId]);
         }
         if (orgId) await c.query(`DELETE FROM organizations WHERE id = $1`, [orgId]);

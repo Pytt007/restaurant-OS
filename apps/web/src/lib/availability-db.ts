@@ -45,6 +45,7 @@ export async function loadRestaurantAvailabilitySnapshot(
   client: PoolClient,
   restaurantId: string,
   localDate: string,
+  options?: { excludeReservationId?: string | undefined },
 ): Promise<RestaurantAvailabilitySnapshot | null> {
   const restRes = await client.query<{
     id: string;
@@ -139,6 +140,7 @@ export async function loadRestaurantAvailabilitySnapshot(
 
   // Fenêtre large [-24h, +48h] autour de la date locale pour couvrir tous les fuseaux IANA + passages à minuit
   // Agrège les blocs manuels actifs ET les allocations de réservations actives (non expirées)
+  const excludeResId = options?.excludeReservationId ?? null;
   const blocksRes = await client.query<{ table_id: string; starts_at: Date; ends_at: Date }>(
     `SELECT table_id, lower(period) AS starts_at, upper(period) AS ends_at
      FROM occupancy_blocks
@@ -156,13 +158,14 @@ export async function loadRestaurantAvailabilitySnapshot(
        ON r.id = a.reservation_id AND r.restaurant_id = a.restaurant_id
      WHERE a.restaurant_id = $1
        AND a.active = true
+       AND ($3::uuid IS NULL OR a.reservation_id <> $3::uuid)
        AND NOT (r.state = 'pending' AND r.expires_at IS NOT NULL AND r.expires_at <= now())
        AND a.occupancy_period && tstzrange(
          ($2::date - interval '1 day')::timestamptz,
          ($2::date + interval '2 days')::timestamptz,
          '[)'
        )`,
-    [restaurantId, localDate],
+    [restaurantId, localDate, excludeResId],
   );
 
   const membersByCombo = new Map<string, string[]>();

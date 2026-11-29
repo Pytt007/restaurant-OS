@@ -65,6 +65,7 @@ export async function loadPublicRestaurantBySlug(slug: string): Promise<PublicWi
         id: string;
         slug: string;
         name: string;
+        status: "draft" | "active" | "suspended" | "closed";
         timezone: string;
         current_plan_code: PlanCode;
         confirmation_mode: "auto" | "manual";
@@ -73,7 +74,7 @@ export async function loadPublicRestaurantBySlug(slug: string): Promise<PublicWi
         public_description: string | null;
         widget_allowed_origins: string[] | null;
       }>(
-        `SELECT id, slug, name, timezone, current_plan_code, confirmation_mode,
+        `SELECT id, slug, name, status, timezone, current_plan_code, confirmation_mode,
                 pending_ttl_minutes, self_cancel_cutoff_hours, public_description,
                 widget_allowed_origins
          FROM restaurants
@@ -82,7 +83,8 @@ export async function loadPublicRestaurantBySlug(slug: string): Promise<PublicWi
         [normalizedSlug],
       );
       const row = res.rows[0];
-      if (!row) return null;
+      // P0-1 : aucune exposition publique ni widget tant que l'établissement n'est pas explicitement actif
+      if (!row || row.status !== "active") return null;
       return {
         id: row.id,
         slug: row.slug,
@@ -105,6 +107,9 @@ export async function loadPublicRestaurantBySlug(slug: string): Promise<PublicWi
     const synced = await withTenantTransaction(pool, base.id, (tc) =>
       syncAndLoadRestaurantSubscriptionInTx(tc, base.id),
     );
+    if (synced && synced.restaurant.status !== "active") {
+      return null;
+    }
     return {
       ...base,
       planCode: synced?.effectivePlanCode ?? base.planCode,

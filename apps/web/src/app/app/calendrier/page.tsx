@@ -1,6 +1,7 @@
 "use client";
 
 import { AppShellL02 } from "@/components/AppShellL02";
+import { FloatingFeedbackToast } from "@/components/FloatingFeedbackToast";
 import { ReservationDetailPanel } from "@/components/l06/ReservationDetailPanel";
 import {
   formatLocalSlotSpan,
@@ -10,6 +11,7 @@ import {
 } from "@/components/l06/reservation-format";
 import { useCalendarReservations } from "@/hooks/useCalendarReservations";
 import { useMeSession } from "@/hooks/useMeSession";
+import { PHONE_FIELD_HINT_FR, validatePhoneInputFr } from "@/lib/phone-validation";
 import { addDaysToLocalDate, localDateTimeToUtc, utcToLocalDateString } from "@ros/domain";
 import {
   ActionButton,
@@ -54,6 +56,7 @@ export default function CalendrierPage() {
     loading,
     busy,
     feedback,
+    setFeedback,
     selectedId,
     detail,
     detailLoading,
@@ -65,14 +68,30 @@ export default function CalendrierPage() {
     runTransition,
     runReassign,
     runCreate,
+    runUpdate,
+    loadAvailability,
+    runReschedule,
   } = useCalendarReservations(restaurantId);
 
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [guestName, setGuestName] = useState("");
   const [guestPhone, setGuestPhone] = useState("");
+  const [phoneError, setPhoneError] = useState<string | null>(null);
+  const [phoneSuggestion, setPhoneSuggestion] = useState<string | null>(null);
   const [guestEmail, setGuestEmail] = useState("");
   const [partySize, setPartySize] = useState("2");
   const [createTime, setCreateTime] = useState("19:30");
+
+  // P1-2 : réinitialisation complète de tous les champs après création et à chaque nouvelle ouverture
+  function resetCreateForm() {
+    setGuestName("");
+    setGuestPhone("");
+    setPhoneError(null);
+    setPhoneSuggestion(null);
+    setGuestEmail("");
+    setPartySize("2");
+    setCreateTime("19:30");
+  }
 
   if (meLoading || !me) {
     return (
@@ -110,17 +129,40 @@ export default function CalendrierPage() {
 
   async function handleQuickCreate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    setPhoneError(null);
+    setPhoneSuggestion(null);
+
+    if (!guestPhone.trim() && !guestEmail.trim()) {
+      const msg =
+        "Renseignez un numéro de téléphone international (ex. +2250701020304) ou une adresse e-mail.";
+      setPhoneError(msg);
+      setFeedback({ type: "danger", message: msg });
+      return;
+    }
+
+    let normalizedPhone: string | undefined;
+    if (guestPhone.trim()) {
+      const phoneCheck = validatePhoneInputFr(guestPhone);
+      if (!phoneCheck.valid) {
+        setPhoneError(phoneCheck.message);
+        setPhoneSuggestion(phoneCheck.suggestion ?? null);
+        setFeedback({ type: "danger", message: phoneCheck.message });
+        return;
+      }
+      normalizedPhone = phoneCheck.normalized;
+    }
+
     const startsAtUtc = localDateTimeToUtc(date, createTime, timeZone);
     const created = await runCreate({
       name: guestName.trim(),
-      ...(guestPhone.trim() ? { phone: guestPhone.trim() } : {}),
+      ...(normalizedPhone ? { phone: normalizedPhone } : {}),
       ...(guestEmail.trim() ? { email: guestEmail.trim() } : {}),
       partySize: Number(partySize) || 2,
       startsAt: startsAtUtc.toISOString(),
       ...(zoneId ? { preferredZoneId: zoneId } : {}),
     });
     if (created) {
-      setGuestName("");
+      resetCreateForm();
       setShowCreateForm(false);
       await loadDetail(created.id);
     }
@@ -140,7 +182,13 @@ export default function CalendrierPage() {
             {canCreate ? (
               <ActionButton
                 variant="primary"
-                onClick={() => setShowCreateForm((prev) => !prev)}
+                onClick={() =>
+                  setShowCreateForm((prev) => {
+                    const next = !prev;
+                    if (next) resetCreateForm();
+                    return next;
+                  })
+                }
               >
                 {showCreateForm ? "Masquer le formulaire" : "+ Réservation"}
               </ActionButton>
@@ -170,13 +218,37 @@ export default function CalendrierPage() {
               onChange={(e) => setGuestName(e.target.value)}
               placeholder="Ex. Awa Koné"
             />
-            <FieldInput
-              id="cal-guest-phone"
-              label="Téléphone E.164"
-              value={guestPhone}
-              onChange={(e) => setGuestPhone(e.target.value)}
-              placeholder="+2250701020304"
-            />
+            <div className="flex flex-col gap-1">
+              <FieldInput
+                id="cal-guest-phone"
+                label="Téléphone (format international)"
+                type="tel"
+                value={guestPhone}
+                onChange={(e) => {
+                  setGuestPhone(e.target.value);
+                  if (phoneError) {
+                    setPhoneError(null);
+                    setPhoneSuggestion(null);
+                  }
+                }}
+                hint={PHONE_FIELD_HINT_FR}
+                {...(phoneError ? { error: phoneError } : {})}
+                placeholder="+225 07 01 02 03 04"
+              />
+              {phoneSuggestion ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setGuestPhone(phoneSuggestion);
+                    setPhoneError(null);
+                    setPhoneSuggestion(null);
+                  }}
+                  className="self-start text-xs font-semibold text-[var(--ros-brand-primary)] underline-offset-2 hover:underline"
+                >
+                  Appliquer {phoneSuggestion}
+                </button>
+              ) : null}
+            </div>
             <FieldInput
               id="cal-guest-email"
               label="E-mail (optionnel)"
@@ -292,6 +364,24 @@ export default function CalendrierPage() {
             <option value="no_show">No-show</option>
           </FieldSelect>
         </div>
+
+        {serviceId || zoneId || stateFilter !== "all" ? (
+          <div>
+            <ActionButton
+              variant="secondary"
+              onClick={() => {
+                setServiceId("");
+                setZoneId("");
+                setStateFilter("all");
+                if (typeof window !== "undefined" && window.location.search) {
+                  window.history.replaceState(null, "", window.location.pathname);
+                }
+              }}
+            >
+              Réinitialiser les filtres
+            </ActionButton>
+          </div>
+        ) : null}
       </Card>
 
       {/* Corps du calendrier + Panneau de détail latéral */}
@@ -505,6 +595,7 @@ export default function CalendrierPage() {
         {/* Panneau latéral de détail & actions L04 */}
         <div className="min-w-0">
           <ReservationDetailPanel
+            key={detail?.reservation.id ?? "empty"}
             detail={detail}
             loading={detailLoading}
             busy={busy}
@@ -515,9 +606,18 @@ export default function CalendrierPage() {
             onClose={selectedId ? closeDetail : undefined}
             onTransition={runTransition}
             onReassign={runReassign}
+            onUpdate={runUpdate}
+            onLoadAvailability={loadAvailability}
+            onReschedule={runReschedule}
           />
         </div>
       </div>
+
+      <FloatingFeedbackToast
+        variant={feedback?.type ?? "success"}
+        message={feedback?.message ?? meError}
+        onDismiss={() => setFeedback(null)}
+      />
     </AppShellL02>
   );
 }

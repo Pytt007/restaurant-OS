@@ -129,6 +129,21 @@ export async function PATCH(
       const parsedJson = await parseJsonBody(request, requestId);
       if (!parsedJson.ok) return parsedJson.response;
 
+      // Protection anti-contournement : interdit toute modification de `startsAt` via PATCH
+      if (
+        parsedJson.body &&
+        typeof parsedJson.body === "object" &&
+        "startsAt" in parsedJson.body &&
+        (parsedJson.body as Record<string, unknown>).startsAt !== undefined
+      ) {
+        return apiError(
+          422,
+          "BUSINESS_RULE",
+          "La modification de la date ou de l'heure doit passer par l'endpoint dédié POST /reschedule.",
+          requestId,
+        );
+      }
+
       const parsed = updateReservationBodySchema.safeParse(parsedJson.body);
       if (!parsed.success) {
         return apiValidationError(parsed.error, requestId);
@@ -149,7 +164,6 @@ export async function PATCH(
             reservationId,
             actorUserId: authCtx.user.id,
             expectedVersion: parsed.data.expectedVersion,
-            startsAtUtc: parsed.data.startsAt ? new Date(parsed.data.startsAt) : undefined,
             partySize: parsed.data.partySize,
             destinationZoneId: parsed.data.preferredZoneId,
             targetTableId: parsed.data.preferredTableId,

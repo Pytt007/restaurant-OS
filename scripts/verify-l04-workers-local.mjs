@@ -172,6 +172,14 @@ async function main() {
     });
     if (sched.status !== 200) throw new Error(`PUT schedules failed: ${sched.status}`);
 
+    // P0-1 : activer l'établissement avant les réservations publiques
+    const act = await api(`/api/v1/restaurants/${restId}/activate`, {
+      method: "POST",
+      cookie,
+      body: {},
+    });
+    if (act.status !== 200) throw new Error(`Activate failed: ${act.status}`);
+
     // 3. Réservation publique sans compte + idempotence replay + consultation lien privé + réémission double preuve + 410 ancien + annulation
     const idemKey = `wk-res-${runId}`;
     const bookingBody = {
@@ -269,6 +277,7 @@ async function main() {
           await c.query(`DELETE FROM memberships WHERE restaurant_id = $1`, [restId]);
           await c.query(`DELETE FROM security_events WHERE restaurant_id = $1`, [restId]);
           await c.query(`DELETE FROM user_active_contexts WHERE active_restaurant_id = $1`, [restId]);
+          await c.query(`DELETE FROM audit_events WHERE restaurant_id = $1`, [restId]);
           await c.query(`DELETE FROM restaurants WHERE id = $1`, [restId]);
           await c.query("COMMIT");
         }

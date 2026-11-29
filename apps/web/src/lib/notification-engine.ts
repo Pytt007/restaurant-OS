@@ -379,9 +379,175 @@ export async function cancelPendingReservationRemindersInTx(
        AND entity_type = 'reservation'
        AND entity_id = $2
        AND event_type = 'reservation_reminder'
-       AND state IN ('pending', 'retry_scheduled', 'leased')`,
+       AND state IN ('pending', 'retry_scheduled', 'leased', 'uncertain_reconcile')`,
     [restaurantId, reservationId, reasonCode],
   );
+}
+
+/**
+ * Synchronisation atomique des rappels et notification locale lors d'une replanification (`/reschedule`) :
+ * - Annule immédiatement tout ancien rappel en attente / leasé / en retry.
+ * - Si la réservation est `confirmed` (hors import sans opt-in) et éligible T-24h / T-2h sur le nouvel horaire,
+ *   crée une nouvelle tâche outbox de rappel et met à jour atomiquement l'intention unique `reminder_intents`.
+ * - Sinon (ex. `pending` ou nouvel horaire < 2h), marque l'intention de rappel `canceled`.
+ * - Enqueue une notification locale `reservation_modified` dans l'outbox (sans appel fournisseur dans la tx).
+ */
+export async function rescheduleReservationNotificationsNonBlockingInTx(
+  client: PoolClient,
+  params: {
+    restaurantId: string;
+    restaurantName: string;
+    timezone: string;
+    reservationId: string;
+    publicReference: string;
+    reservationState: ReservationState;
+    source: ReservationSource;
+    previousServiceStartUtc: Date;
+    newServiceStartUtc: Date;
+    previousServiceName: string;
+    newServiceName: string;
+    partySize: number;
+    newVersion: number;
+    customerEmail: string | null;
+    nowUtc: Date;
+  },
+): Promise<void> {
+  await client.query("SAVEPOINT sp_l10_reschedule_hook");
+  try {
+    // 1. Annule systématiquement tout ancien rappel outbox en attente / en cours
+    await client.query(
+      `UPDATE notification_outbox
+       SET state = 'canceled',
+           last_error_code = 'reservation_rescheduled',
+           lease_owner = NULL,
+           lease_until = NULL,
+           updated_at = now()
+       WHERE restaurant_id = $1
+         AND entity_type = 'reservation'
+         AND entity_id = $2
+         AND event_type = 'reservation_reminder'
+         AND state IN ('pending', 'retry_scheduled', 'leased', 'uncertain_reconcile')`,
+      [params.restaurantId, params.reservationId],
+    );
+
+    // 2. Recalcule l'éligibilité du rappel unique sur le nouvel horaire (DEC-033, DEC-087)
+    const schedule = computeUniqueReminderSchedule({
+      startsAtUtc: params.newServiceStartUtc,
+      nowUtc: params.nowUtc,
+      reservationState: params.reservationState,
+      source: params.source,
+    });
+
+    if (params.reservationState === "confirmed" && params.customerEmail && schedule.eligible) {
+      const reminderEventKey = buildNotificationEventKey({
+        eventType: "reservation_reminder",
+        entityId: params.reservationId,
+        discriminator: `reschedule-v${params.newVersion}`,
+      });
+      const outbox = await enqueueNotificationOutboxInTx(client, {
+        restaurantId: params.restaurantId,
+        eventKey: reminderEventKey,
+        eventType: "reservation_reminder",
+        entityType: "reservation",
+        entityId: params.reservationId,
+        channel: "email",
+        recipientAddress: params.customerEmail,
+        dueAtUtc: schedule.dueAtUtc,
+        stopAfterAtUtc: params.newServiceStartUtc,
+        payload: {
+          restaurantName: params.restaurantName,
+          reference: params.publicReference,
+          serviceStartIso: params.newServiceStartUtc.toISOString(),
+          timezone: params.timezone,
+          partySize: params.partySize,
+          reminderKind: schedule.reminderKind,
+          rescheduledFromIso: params.previousServiceStartUtc.toISOString(),
+        },
+      });
+
+      const logicalKey = buildReminderLogicalKey(params.reservationId);
+      await client.query(
+        `INSERT INTO reminder_intents (
+           restaurant_id, reservation_id, outbox_id, reminder_kind,
+           due_at, service_start, state, provider_channel, logical_key, attempts, last_error_code
+         )
+         VALUES ($1, $2, $3, $4, $5::timestamptz, $6::timestamptz, 'scheduled', 'email', $7, 0, NULL)
+         ON CONFLICT (reservation_id)
+         DO UPDATE SET
+           outbox_id = EXCLUDED.outbox_id,
+           reminder_kind = EXCLUDED.reminder_kind,
+           due_at = EXCLUDED.due_at,
+           service_start = EXCLUDED.service_start,
+           state = 'scheduled',
+           attempts = 0,
+           last_error_code = NULL,
+           updated_at = now()`,
+        [
+          params.restaurantId,
+          params.reservationId,
+          outbox.id,
+          schedule.reminderKind,
+          schedule.dueAtUtc.toISOString(),
+          params.newServiceStartUtc.toISOString(),
+          logicalKey,
+        ],
+      );
+    } else {
+      await client.query(
+        `UPDATE reminder_intents
+         SET state = 'canceled',
+             outbox_id = NULL,
+             last_error_code = 'reservation_rescheduled',
+             updated_at = now()
+         WHERE restaurant_id = $1
+           AND reservation_id = $2
+           AND state NOT IN ('sent', 'canceled', 'skipped_past_service')`,
+        [params.restaurantId, params.reservationId],
+      );
+    }
+
+    // 3. Notification locale de changement d'horaire dans l'outbox (hors import auto DEC-087)
+    if (params.source !== "imported" && params.customerEmail) {
+      const modEventKey = buildNotificationEventKey({
+        eventType: "reservation_modified",
+        entityId: params.reservationId,
+        discriminator: `reschedule-v${params.newVersion}`,
+      });
+      await enqueueNotificationOutboxInTx(client, {
+        restaurantId: params.restaurantId,
+        eventKey: modEventKey,
+        eventType: "reservation_modified",
+        entityType: "reservation",
+        entityId: params.reservationId,
+        channel: "email",
+        recipientAddress: params.customerEmail,
+        dueAtUtc: params.nowUtc,
+        stopAfterAtUtc: params.newServiceStartUtc,
+        payload: {
+          restaurantName: params.restaurantName,
+          reference: params.publicReference,
+          previousServiceStartIso: params.previousServiceStartUtc.toISOString(),
+          serviceStartIso: params.newServiceStartUtc.toISOString(),
+          previousServiceName: params.previousServiceName,
+          newServiceName: params.newServiceName,
+          timezone: params.timezone,
+          partySize: params.partySize,
+          hasSecurePrivateLink: true,
+        },
+      });
+    }
+
+    await client.query("RELEASE SAVEPOINT sp_l10_reschedule_hook");
+  } catch (err) {
+    await client.query("ROLLBACK TO SAVEPOINT sp_l10_reschedule_hook").catch(() => undefined);
+    logger.warn("Echec non-bloquant lors de la synchronisation notifications/rappels de replanification", {
+      context: {
+        restaurantId: params.restaurantId,
+        reservationId: params.reservationId,
+        errorName: err instanceof Error ? err.name : "UnknownError",
+      },
+    });
+  }
 }
 
 /**
@@ -635,11 +801,22 @@ export async function processDueNotificationOutbox(
 
   // --- Phase 2 & 3 : Exécution HORS transaction + persistance atomique ---
   for (const job of leasedJobs) {
-    // Relecture fraîche de l'état réel en base (restaurant + réservation si applicable)
+    // Relecture fraîche de l'état réel en base (outbox lease + restaurant + réservation — anti-course P1-7)
     const liveContext = await withTenantTransaction(
       pool,
       params.restaurantId,
       async (client) => {
+        const outboxRes = await client.query<{
+          state: NotificationOutboxState;
+          lease_owner: string | null;
+        }>(
+          `SELECT state, lease_owner
+           FROM notification_outbox
+           WHERE id = $1 AND restaurant_id = $2
+           LIMIT 1`,
+          [job.id, params.restaurantId],
+        );
+
         const restRes = await client.query<{ name: string; timezone: string }>(
           `SELECT name, timezone FROM restaurants WHERE id = $1 LIMIT 1`,
           [params.restaurantId],
@@ -671,6 +848,8 @@ export async function processDueNotificationOutbox(
         }
 
         return {
+          outboxState: outboxRes.rows[0]?.state ?? null,
+          outboxLeaseOwner: outboxRes.rows[0]?.lease_owner ?? null,
           restaurantName: restRes.rows[0]?.name ?? "Restaurant OS",
           timezone: restRes.rows[0]?.timezone ?? "Africa/Abidjan",
           reservationState,
@@ -682,6 +861,31 @@ export async function processDueNotificationOutbox(
       { readOnly: true },
     );
 
+    const expectedLeaseState: NotificationOutboxState =
+      job.previousState === "uncertain_reconcile" ? "uncertain_reconcile" : "leased";
+
+    // Garde anti-course P1-7 : si une transition concurrente a annulé la tâche ou révoqué notre bail
+    // entre Phase 1 et Phase 2, ne jamais appeler le fournisseur ni réécrire l'état.
+    if (
+      liveContext.outboxState !== expectedLeaseState ||
+      liveContext.outboxLeaseOwner !== workerLeaseOwner
+    ) {
+      canceledOrSkippedCount += 1;
+      results.push({
+        outboxId: job.id,
+        eventKey: job.eventKey,
+        eventType: job.eventType,
+        action: "canceled",
+        attempts: job.attempts,
+        providerRef: job.providerRef,
+        errorCode:
+          liveContext.outboxState === "canceled"
+            ? "canceled_concurrently"
+            : "lease_lost_before_send",
+      });
+      continue;
+    }
+
     const effectiveStopAfter =
       job.eventType === "reservation_reminder"
         ? liveContext.reservationStart ?? job.stopAfterAt
@@ -692,7 +896,7 @@ export async function processDueNotificationOutbox(
       reconciledCount += 1;
       const providerRef = job.providerRef ?? `missing-ref-${job.id}`;
       const statusRes = await provider.fetchMessageStatus(providerRef, params.reconcileOutcome);
-      const decision = evaluateReconciliationDecision({
+      const rawDecision = evaluateReconciliationDecision({
         attemptsUsed: job.attempts,
         maxAttempts: job.maxAttempts,
         reconciliationChecksSoFar: job.reconciliationChecks,
@@ -700,6 +904,19 @@ export async function processDueNotificationOutbox(
         nowUtc,
         stopAfterAtUtc: effectiveStopAfter,
       });
+
+      // P1-7 : ne jamais replanifier un retry de rappel si la réservation n'est plus `confirmed`
+      const decision =
+        job.eventType === "reservation_reminder" &&
+        rawDecision.nextOutboxState === "retry_scheduled" &&
+        liveContext.reservationState !== "confirmed"
+          ? {
+              ...rawDecision,
+              nextOutboxState: "canceled" as const,
+              nextReminderState: "canceled" as const,
+              nextDueAtUtc: null,
+            }
+          : rawDecision;
 
       await withTenantTransaction(pool, params.restaurantId, async (client) => {
         const nextPayload = redactNotificationPayload({
@@ -711,7 +928,7 @@ export async function processDueNotificationOutbox(
           },
         });
 
-        await client.query(
+        const updOutbox = await client.query<{ state: NotificationOutboxState }>(
           `UPDATE notification_outbox
            SET state = $3,
                due_at = COALESCE($4::timestamptz, due_at),
@@ -723,7 +940,11 @@ export async function processDueNotificationOutbox(
                lease_owner = NULL,
                lease_until = NULL,
                updated_at = now()
-           WHERE id = $1 AND restaurant_id = $2`,
+           WHERE id = $1
+             AND restaurant_id = $2
+             AND state = 'uncertain_reconcile'
+             AND lease_owner = $9
+           RETURNING state`,
           [
             job.id,
             params.restaurantId,
@@ -735,16 +956,19 @@ export async function processDueNotificationOutbox(
               : null,
             nowUtc.toISOString(),
             JSON.stringify(nextPayload),
+            workerLeaseOwner,
           ],
         );
 
-        if (job.eventType === "reservation_reminder") {
+        if (job.eventType === "reservation_reminder" && (updOutbox.rowCount ?? 0) > 0) {
           await client.query(
             `UPDATE reminder_intents
              SET state = $3,
                  last_error_code = $4,
                  updated_at = now()
-             WHERE restaurant_id = $1 AND reservation_id = $2`,
+             WHERE restaurant_id = $1
+               AND reservation_id = $2
+               AND state NOT IN ('canceled', 'skipped_past_service')`,
             [
               params.restaurantId,
               job.entityId,
@@ -802,7 +1026,10 @@ export async function processDueNotificationOutbox(
                lease_owner = NULL,
                lease_until = NULL,
                updated_at = now()
-           WHERE id = $1 AND restaurant_id = $2`,
+           WHERE id = $1
+             AND restaurant_id = $2
+             AND state = 'leased'
+             AND lease_owner = $6`,
           [
             job.id,
             params.restaurantId,
@@ -811,8 +1038,9 @@ export async function processDueNotificationOutbox(
             guard.reason === "past_service_start"
               ? "Envoi stoppé : début du service atteint ou dépassé (DEC-055, DEC-072)."
               : guard.reason === "reservation_canceled_or_invalid"
-                ? "Envoi annulé : réservation annulée, refusée, expirée ou non confirmée (NOTIF-006)."
+                ? "Envoi annulé : réservation annulée, refusée, expirée, clôturée ou non confirmée (NOTIF-006)."
                 : "Envoi annulé par politique de canal ou destinataire manquant.",
+            workerLeaseOwner,
           ],
         );
 
@@ -822,7 +1050,9 @@ export async function processDueNotificationOutbox(
              SET state = $3,
                  last_error_code = $4,
                  updated_at = now()
-             WHERE restaurant_id = $1 AND reservation_id = $2`,
+             WHERE restaurant_id = $1
+               AND reservation_id = $2
+               AND state NOT IN ('sent', 'canceled', 'skipped_past_service')`,
             [params.restaurantId, job.entityId, guard.nextReminderState, guard.reason],
           );
         }
@@ -852,6 +1082,10 @@ export async function processDueNotificationOutbox(
         ? liveContext.reservationStart.toISOString()
         : typeof job.payloadRedacted.serviceStartIso === "string"
           ? job.payloadRedacted.serviceStartIso
+          : null,
+      previousServiceStartLabel:
+        typeof job.payloadRedacted.previousServiceStartIso === "string"
+          ? job.payloadRedacted.previousServiceStartIso
           : null,
       partySize:
         liveContext.partySize ??
@@ -910,7 +1144,12 @@ export async function processDueNotificationOutbox(
     });
 
     // --- Persistance atomique du résultat + journal append-only `notification_attempts` ---
-    await withTenantTransaction(pool, params.restaurantId, async (client) => {
+    // Garde anti-course P1-7 : ne jamais écraser un état `canceled` posé concurremment par une
+    // transition métier pendant l'appel fournisseur (revival de retry strictement impossible).
+    const persistedOutboxState: NotificationOutboxState | null = await withTenantTransaction(
+      pool,
+      params.restaurantId,
+      async (client) => {
       await client.query(
         `INSERT INTO notification_attempts (
            restaurant_id, outbox_id, attempt_number, started_at, finished_at,
@@ -938,7 +1177,28 @@ export async function processDueNotificationOutbox(
         ],
       );
 
-      await client.query(
+      // Si une transition concurrente a basculé la réservation vers un état non-confirmed
+      // pendant l'appel fournisseur et que la tentative a échoué, annuler plutôt que replanifier.
+      let effectiveNextOutboxState = transition.nextOutboxState;
+      let effectiveNextReminderState = transition.nextReminderState;
+      let effectiveNextDueAt = transition.nextDueAtUtc;
+
+      if (
+        job.eventType === "reservation_reminder" &&
+        effectiveNextOutboxState === "retry_scheduled"
+      ) {
+        const resNow = await client.query<{ state: ReservationState }>(
+          `SELECT state FROM reservations WHERE id = $1 AND restaurant_id = $2 LIMIT 1`,
+          [job.entityId, params.restaurantId],
+        );
+        if (resNow.rows[0]?.state !== "confirmed") {
+          effectiveNextOutboxState = "canceled";
+          effectiveNextReminderState = "canceled";
+          effectiveNextDueAt = null;
+        }
+      }
+
+      const outboxUpd = await client.query<{ state: NotificationOutboxState }>(
         `UPDATE notification_outbox
          SET state = $3,
              attempts = $4,
@@ -950,21 +1210,28 @@ export async function processDueNotificationOutbox(
              lease_owner = NULL,
              lease_until = NULL,
              updated_at = now()
-         WHERE id = $1 AND restaurant_id = $2`,
+         WHERE id = $1
+           AND restaurant_id = $2
+           AND state = 'leased'
+           AND lease_owner = $10
+         RETURNING state`,
         [
           job.id,
           params.restaurantId,
-          transition.nextOutboxState,
+          effectiveNextOutboxState,
           transition.attemptNumber,
-          transition.nextDueAtUtc ? transition.nextDueAtUtc.toISOString() : null,
+          effectiveNextDueAt ? effectiveNextDueAt.toISOString() : null,
           attemptProviderRef,
-          transition.nextOutboxState === "delivered" ? null : errorCode,
-          transition.nextOutboxState === "delivered" ? null : errorMessage,
+          effectiveNextOutboxState === "delivered" ? null : errorCode,
+          effectiveNextOutboxState === "delivered" ? null : errorMessage,
           finishedAt.toISOString(),
+          workerLeaseOwner,
         ],
       );
 
-      if (job.eventType === "reservation_reminder") {
+      const nextState = outboxUpd.rows[0]?.state ?? null;
+
+      if (job.eventType === "reservation_reminder" && nextState !== null) {
         await client.query(
           `UPDATE reminder_intents
            SET state = $3,
@@ -972,36 +1239,46 @@ export async function processDueNotificationOutbox(
                due_at = COALESCE($5::timestamptz, due_at),
                last_error_code = $6,
                updated_at = now()
-           WHERE restaurant_id = $1 AND reservation_id = $2`,
+           WHERE restaurant_id = $1
+             AND reservation_id = $2
+             AND state NOT IN ('canceled', 'skipped_past_service')`,
           [
             params.restaurantId,
             job.entityId,
-            transition.nextReminderState,
+            effectiveNextReminderState,
             transition.attemptNumber,
-            transition.nextDueAtUtc ? transition.nextDueAtUtc.toISOString() : null,
-            transition.nextOutboxState === "delivered" ? null : errorCode,
+            effectiveNextDueAt ? effectiveNextDueAt.toISOString() : null,
+            effectiveNextOutboxState === "delivered" ? null : errorCode,
           ],
         );
       }
-    });
 
-    if (transition.nextOutboxState === "delivered") deliveredCount += 1;
-    else if (transition.nextOutboxState === "retry_scheduled") retryScheduledCount += 1;
-    else if (transition.nextOutboxState === "uncertain_reconcile") uncertainCount += 1;
-    else if (transition.nextOutboxState === "failed_exhausted") failedExhaustedCount += 1;
-    else if (transition.nextOutboxState === "canceled") canceledOrSkippedCount += 1;
+      return nextState;
+    },
+    );
 
-    const action: ProcessNotificationItemResultDto["action"] = providerDownIncident
-      ? "provider_unavailable_incident"
-      : transition.nextOutboxState === "delivered"
-        ? "delivered"
-        : transition.nextOutboxState === "retry_scheduled"
-          ? "retry_scheduled"
-          : transition.nextOutboxState === "uncertain_reconcile"
-            ? "uncertain_reconcile"
-            : transition.nextOutboxState === "failed_exhausted"
-              ? "failed_exhausted"
-              : "canceled";
+    const finalOutboxState: NotificationOutboxState = persistedOutboxState ?? "canceled";
+
+    if (finalOutboxState === "delivered") deliveredCount += 1;
+    else if (finalOutboxState === "retry_scheduled") retryScheduledCount += 1;
+    else if (finalOutboxState === "uncertain_reconcile") uncertainCount += 1;
+    else if (finalOutboxState === "failed_exhausted") failedExhaustedCount += 1;
+    else if (finalOutboxState === "canceled") canceledOrSkippedCount += 1;
+
+    const action: ProcessNotificationItemResultDto["action"] =
+      persistedOutboxState === null
+        ? "canceled"
+        : providerDownIncident
+          ? "provider_unavailable_incident"
+          : finalOutboxState === "delivered"
+            ? "delivered"
+            : finalOutboxState === "retry_scheduled"
+              ? "retry_scheduled"
+              : finalOutboxState === "uncertain_reconcile"
+                ? "uncertain_reconcile"
+                : finalOutboxState === "failed_exhausted"
+                  ? "failed_exhausted"
+                  : "canceled";
 
     results.push({
       outboxId: job.id,

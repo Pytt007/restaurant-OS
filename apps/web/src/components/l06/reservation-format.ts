@@ -38,6 +38,27 @@ export function reservationStateLabel(state: string): string {
   }
 }
 
+export function reservationActionLabel(action: string): string {
+  switch (action) {
+    case "confirm":
+      return "Confirmation";
+    case "reject":
+      return "Refus";
+    case "cancel":
+      return "Annulation";
+    case "check-in":
+      return "Arrivée enregistrée";
+    case "seat":
+      return "Placement à table";
+    case "complete":
+      return "Clôture du service";
+    case "no-show":
+      return "Déclaration no-show";
+    default:
+      return action;
+  }
+}
+
 export function eventTypeLabel(eventType: string): string {
   switch (eventType) {
     case "reservation_created":
@@ -61,10 +82,12 @@ export function eventTypeLabel(eventType: string): string {
       return "Marquée no-show";
     case "reservation_updated":
       return "Modification";
+    case "reservation_rescheduled":
+      return "Replanification (date / heure)";
     case "reservation_reassigned":
       return "Réaffectation table/zone";
     case "pending_expired_inline":
-      return "Expiration automatique pending";
+      return "Expiration automatique (délai dépassé)";
     case "private_link_reissued":
       return "Lien privé réémis";
     default:

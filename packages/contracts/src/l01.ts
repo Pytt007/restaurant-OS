@@ -73,6 +73,8 @@ export const restaurantSummarySchema = z.object({
   roleCode: systemRoleCodeSchema,
   roleId: z.string().uuid().optional(),
   isPrimaryOwner: z.boolean(),
+  permissions: z.array(z.string()).default([]),
+  hasPendingOwnershipTransfer: z.boolean().default(false),
 });
 
 export const meResponseDataSchema = z.object({

@@ -22,32 +22,31 @@ export const crmCustomersQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(30),
 });
 
+const crmPhoneE164Schema = z
+  .string()
+  .trim()
+  .transform((v) => v.replace(/[\s().-]+/g, ""))
+  .refine((v) => /^\+[1-9][0-9]{6,15}$/.test(v), {
+    message:
+      "Numéro de téléphone international requis (ex. +2250701020304 ou +33612345678). Pour un numéro local ivoirien (07…), ajoutez l'indicatif +225.",
+  });
+
 export const createCrmCustomerBodySchema = z
   .object({
     name: z.string().trim().min(1, "Nom client requis.").max(120),
-    phoneE164: z
-      .string()
-      .trim()
-      .regex(/^\+[1-9][0-9]{6,15}$/, "Format téléphone E.164 requis (ex. +2250700000001).")
-      .nullable()
-      .optional(),
+    phoneE164: crmPhoneE164Schema.nullable().optional(),
     email: z.string().trim().email("Adresse e-mail invalide.").max(254).nullable().optional(),
     notesRedacted: z.string().trim().max(500).nullable().optional(),
   })
   .refine((val) => Boolean(val.phoneE164 || val.email), {
-    message: "Fournissez au moins un téléphone E.164 ou un e-mail valide pour éviter toute fusion ambiguë.",
+    message: "Fournissez au moins un téléphone international (+225…) ou un e-mail valide pour éviter toute fusion ambiguë.",
     path: ["phoneE164"],
   });
 
 export const updateCrmCustomerBodySchema = z
   .object({
     name: z.string().trim().min(1).max(120).optional(),
-    phoneE164: z
-      .string()
-      .trim()
-      .regex(/^\+[1-9][0-9]{6,15}$/, "Format téléphone E.164 requis.")
-      .nullable()
-      .optional(),
+    phoneE164: crmPhoneE164Schema.nullable().optional(),
     email: z.string().trim().email("Adresse e-mail invalide.").max(254).nullable().optional(),
     notesRedacted: z.string().trim().max(500).nullable().optional(),
   })

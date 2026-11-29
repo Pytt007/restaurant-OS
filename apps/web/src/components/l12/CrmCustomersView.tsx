@@ -1,6 +1,8 @@
 "use client";
 
+import { FloatingFeedbackToast } from "@/components/FloatingFeedbackToast";
 import type { CrmCustomerDetailPayload } from "@/lib/api-client-l12";
+import { PHONE_FIELD_HINT_FR, validatePhoneInputFr } from "@/lib/phone-validation";
 import type { CrmCustomersListData } from "@ros/contracts";
 import {
   ActionButton,
@@ -89,26 +91,44 @@ export function CrmCustomersView({
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [newName, setNewName] = useState("");
   const [newPhone, setNewPhone] = useState("");
+  const [newPhoneError, setNewPhoneError] = useState<string | null>(null);
+  const [newPhoneSuggestion, setNewPhoneSuggestion] = useState<string | null>(null);
   const [newEmail, setNewEmail] = useState("");
   const [newNotes, setNewNotes] = useState("");
 
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editName, setEditName] = useState("");
   const [editPhone, setEditPhone] = useState("");
+  const [editPhoneError, setEditPhoneError] = useState<string | null>(null);
+  const [editPhoneSuggestion, setEditPhoneSuggestion] = useState<string | null>(null);
   const [editEmail, setEditEmail] = useState("");
   const [editNotes, setEditNotes] = useState("");
 
   async function handleCreateSubmit(e: FormEvent) {
     e.preventDefault();
+    setNewPhoneError(null);
+    setNewPhoneSuggestion(null);
+    let normalizedPhone: string | null = null;
+    if (newPhone.trim()) {
+      const check = validatePhoneInputFr(newPhone);
+      if (!check.valid) {
+        setNewPhoneError(check.message);
+        setNewPhoneSuggestion(check.suggestion ?? null);
+        return;
+      }
+      normalizedPhone = check.normalized;
+    }
     const ok = await onCreateCustomer({
       name: newName,
-      phoneE164: newPhone.trim() || null,
+      phoneE164: normalizedPhone,
       email: newEmail.trim() || null,
       notesRedacted: newNotes.trim() || null,
     });
     if (ok) {
       setNewName("");
       setNewPhone("");
+      setNewPhoneError(null);
+      setNewPhoneSuggestion(null);
       setNewEmail("");
       setNewNotes("");
       setShowCreateForm(false);
@@ -120,6 +140,8 @@ export function CrmCustomersView({
     setEditingId(selectedDetail.customer.id);
     setEditName(selectedDetail.customer.name);
     setEditPhone(selectedDetail.customer.phoneE164 ?? "");
+    setEditPhoneError(null);
+    setEditPhoneSuggestion(null);
     setEditEmail(selectedDetail.customer.emailNormalized ?? "");
     setEditNotes(selectedDetail.customer.notesRedacted ?? "");
   }
@@ -127,9 +149,21 @@ export function CrmCustomersView({
   async function handleEditSubmit(e: FormEvent) {
     e.preventDefault();
     if (!editingId) return;
+    setEditPhoneError(null);
+    setEditPhoneSuggestion(null);
+    let normalizedPhone: string | null = null;
+    if (editPhone.trim()) {
+      const check = validatePhoneInputFr(editPhone);
+      if (!check.valid) {
+        setEditPhoneError(check.message);
+        setEditPhoneSuggestion(check.suggestion ?? null);
+        return;
+      }
+      normalizedPhone = check.normalized;
+    }
     const ok = await onUpdateCustomer(editingId, {
       name: editName,
-      phoneE164: editPhone.trim() || null,
+      phoneE164: normalizedPhone,
       email: editEmail.trim() || null,
       notesRedacted: editNotes.trim() || null,
     });
@@ -205,13 +239,37 @@ export function CrmCustomersView({
               placeholder="Ex. Awa Koné"
               required
             />
-            <FieldInput
-              id="crm-create-phone"
-              label="Téléphone (format E.164)"
-              value={newPhone}
-              onChange={(e) => setNewPhone(e.target.value)}
-              placeholder="+2250700000001"
-            />
+            <div className="flex flex-col gap-1">
+              <FieldInput
+                id="crm-create-phone"
+                label="Téléphone (format international)"
+                type="tel"
+                value={newPhone}
+                onChange={(e) => {
+                  setNewPhone(e.target.value);
+                  if (newPhoneError) {
+                    setNewPhoneError(null);
+                    setNewPhoneSuggestion(null);
+                  }
+                }}
+                hint={PHONE_FIELD_HINT_FR}
+                {...(newPhoneError ? { error: newPhoneError } : {})}
+                placeholder="+225 07 00 00 00 01"
+              />
+              {newPhoneSuggestion ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNewPhone(newPhoneSuggestion);
+                    setNewPhoneError(null);
+                    setNewPhoneSuggestion(null);
+                  }}
+                  className="self-start text-xs font-semibold text-[var(--ros-brand-primary)] underline-offset-2 hover:underline"
+                >
+                  Appliquer {newPhoneSuggestion}
+                </button>
+              ) : null}
+            </div>
             <FieldInput
               id="crm-create-email"
               label="Adresse e-mail"
@@ -418,12 +476,37 @@ export function CrmCustomersView({
                 onChange={(e) => setEditName(e.target.value)}
                 required
               />
-              <FieldInput
-                id="crm-edit-phone"
-                label="Téléphone E.164"
-                value={editPhone}
-                onChange={(e) => setEditPhone(e.target.value)}
-              />
+              <div className="flex flex-col gap-1">
+                <FieldInput
+                  id="crm-edit-phone"
+                  label="Téléphone (format international)"
+                  type="tel"
+                  value={editPhone}
+                  onChange={(e) => {
+                    setEditPhone(e.target.value);
+                    if (editPhoneError) {
+                      setEditPhoneError(null);
+                      setEditPhoneSuggestion(null);
+                    }
+                  }}
+                  hint={PHONE_FIELD_HINT_FR}
+                  {...(editPhoneError ? { error: editPhoneError } : {})}
+                  placeholder="+225 07 00 00 00 01"
+                />
+                {editPhoneSuggestion ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditPhone(editPhoneSuggestion);
+                      setEditPhoneError(null);
+                      setEditPhoneSuggestion(null);
+                    }}
+                    className="self-start text-xs font-semibold text-[var(--ros-brand-primary)] underline-offset-2 hover:underline"
+                  >
+                    Appliquer {editPhoneSuggestion}
+                  </button>
+                ) : null}
+              </div>
               <FieldInput
                 id="crm-edit-email"
                 label="E-mail"
@@ -508,6 +591,11 @@ export function CrmCustomersView({
           )}
         </Card>
       ) : null}
+
+      <FloatingFeedbackToast
+        variant={error || newPhoneError || editPhoneError ? "danger" : "success"}
+        message={error ?? newPhoneError ?? editPhoneError ?? feedback}
+      />
     </div>
   );
 }

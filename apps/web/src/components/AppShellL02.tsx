@@ -1,6 +1,7 @@
 "use client";
 
 import { NavIcon } from "@/components/AppNavIcons";
+import { clearPendingInvitationToken } from "@/lib/invitation-client";
 import type { MeResponseData } from "@ros/contracts";
 import { ActionButton, AppShell, type AppShellNavItem } from "@ros/ui";
 import Link from "next/link";
@@ -13,17 +14,68 @@ interface AppNavDefinition extends AppShellNavItem {
   readonly requiresProOrPremium?: boolean;
   readonly requiresPremiumOrAdmin?: boolean;
   readonly requiresPrimaryOwner?: boolean;
+  readonly requiresOwnerOrTransferRecipient?: boolean;
   readonly requiresSaasAdmin?: boolean;
+  readonly requiredAnyPermissions?: readonly string[];
 }
 
 const NAV_DEFINITIONS: readonly AppNavDefinition[] = [
-  { href: "/app/vue-ensemble", label: "Vue d’ensemble", section: "Exploitation", iconName: "grid", requiresRestaurant: true },
-  { href: "/app/calendrier", label: "Calendrier", section: "Exploitation", iconName: "calendar", requiresRestaurant: true },
-  { href: "/app/reservations", label: "Réservations", section: "Exploitation", iconName: "list", requiresRestaurant: true },
-  { href: "/app/notifications", label: "Notifications & rappels", section: "Exploitation", iconName: "bell", requiresRestaurant: true },
-  { href: "/app/salle", label: "Salle & tables", section: "Salle & clients", iconName: "table", requiresRestaurant: true },
-  { href: "/app/horaires", label: "Horaires & services", section: "Salle & clients", iconName: "clock", requiresRestaurant: true },
-  { href: "/app/clients", label: "Clients", section: "Salle & clients", iconName: "users", requiresRestaurant: true },
+  {
+    href: "/app/vue-ensemble",
+    label: "Vue d’ensemble",
+    section: "Exploitation",
+    iconName: "grid",
+    requiresRestaurant: true,
+    requiredAnyPermissions: ["dashboard:read"],
+  },
+  {
+    href: "/app/calendrier",
+    label: "Calendrier",
+    section: "Exploitation",
+    iconName: "calendar",
+    requiresRestaurant: true,
+    requiredAnyPermissions: ["reservation:read"],
+  },
+  {
+    href: "/app/reservations",
+    label: "Réservations",
+    section: "Exploitation",
+    iconName: "list",
+    requiresRestaurant: true,
+    requiredAnyPermissions: ["reservation:read"],
+  },
+  {
+    href: "/app/notifications",
+    label: "Notifications & rappels",
+    section: "Exploitation",
+    iconName: "bell",
+    requiresRestaurant: true,
+    requiredAnyPermissions: ["dashboard:read"],
+  },
+  {
+    href: "/app/salle",
+    label: "Salle & tables",
+    section: "Salle & clients",
+    iconName: "table",
+    requiresRestaurant: true,
+    requiredAnyPermissions: ["table:read", "table:write", "zone:write"],
+  },
+  {
+    href: "/app/horaires",
+    label: "Horaires & services",
+    section: "Salle & clients",
+    iconName: "clock",
+    requiresRestaurant: true,
+    requiredAnyPermissions: ["table:read", "schedule:write"],
+  },
+  {
+    href: "/app/clients",
+    label: "Clients",
+    section: "Salle & clients",
+    iconName: "users",
+    requiresRestaurant: true,
+    requiredAnyPermissions: ["customer:read"],
+  },
   {
     href: "/app/rapports",
     label: "Rapports",
@@ -31,6 +83,7 @@ const NAV_DEFINITIONS: readonly AppNavDefinition[] = [
     iconName: "chart",
     requiresRestaurant: true,
     requiresProOrPremium: true,
+    requiredAnyPermissions: ["report:read"],
   },
   {
     href: "/app/audit",
@@ -38,10 +91,32 @@ const NAV_DEFINITIONS: readonly AppNavDefinition[] = [
     section: "Analyses & conformité",
     iconName: "shield",
     requiresPremiumOrAdmin: true,
+    requiredAnyPermissions: ["audit:read"],
   },
-  { href: "/app/equipe", label: "Équipe & sièges", section: "Administration", iconName: "team", requiresRestaurant: true },
-  { href: "/app/roles", label: "Rôles & permissions", section: "Administration", iconName: "key", requiresRestaurant: true },
-  { href: "/app/abonnement", label: "Abonnement", section: "Administration", iconName: "crown", requiresRestaurant: true },
+  {
+    href: "/app/equipe",
+    label: "Équipe & sièges",
+    section: "Administration",
+    iconName: "team",
+    requiresRestaurant: true,
+    requiredAnyPermissions: ["member:read"],
+  },
+  {
+    href: "/app/roles",
+    label: "Rôles & permissions",
+    section: "Administration",
+    iconName: "key",
+    requiresRestaurant: true,
+    requiredAnyPermissions: ["role:read"],
+  },
+  {
+    href: "/app/abonnement",
+    label: "Abonnement",
+    section: "Administration",
+    iconName: "crown",
+    requiresRestaurant: true,
+    requiredAnyPermissions: ["billing:change", "member:read"],
+  },
   {
     href: "/app/import",
     label: "Importer données",
@@ -49,6 +124,7 @@ const NAV_DEFINITIONS: readonly AppNavDefinition[] = [
     iconName: "upload",
     requiresRestaurant: true,
     requiresPrimaryOwner: true,
+    requiredAnyPermissions: ["data:import"],
   },
   {
     href: "/app/export",
@@ -57,6 +133,7 @@ const NAV_DEFINITIONS: readonly AppNavDefinition[] = [
     iconName: "download",
     requiresRestaurant: true,
     requiresPrimaryOwner: true,
+    requiredAnyPermissions: ["data:export"],
   },
   {
     href: "/app/transfert-propriete",
@@ -64,6 +141,7 @@ const NAV_DEFINITIONS: readonly AppNavDefinition[] = [
     section: "Administration",
     iconName: "transfer",
     requiresRestaurant: true,
+    requiresOwnerOrTransferRecipient: true,
   },
   { href: "/app", label: "Contexte & Sécurité", section: "Compte", iconName: "settings" },
   { href: "/app/onboarding", label: "Nouvel établissement", section: "Compte", iconName: "plus" },
@@ -240,6 +318,12 @@ export function AppShellL02({ me, children }: AppShellL02Props) {
     setOpenPopover(null);
   }, [pathname]);
 
+  const activePermissions = useMemo(
+    () => new Set(activeRestaurant?.permissions ?? []),
+    [activeRestaurant?.permissions],
+  );
+  const hasResolvedPermissions = activePermissions.size > 0;
+
   const visibleNavItems: readonly AppShellNavItem[] = NAV_DEFINITIONS.filter((item) => {
     if (item.requiresSaasAdmin && !me.isSaasAdmin) return false;
     if (item.requiresRestaurant && !activeRestaurant) return false;
@@ -247,10 +331,34 @@ export function AppShellL02({ me, children }: AppShellL02Props) {
       if (!activeRestaurant || activeRestaurant.currentPlanCode === "starter") return false;
     }
     if (item.requiresPremiumOrAdmin) {
+      if (me.isSaasAdmin) return true;
       const hasPremium = activeRestaurant?.currentPlanCode === "premium";
-      if (!hasPremium && !me.isSaasAdmin) return false;
+      if (!hasPremium) return false;
+      if (
+        hasResolvedPermissions &&
+        item.requiredAnyPermissions &&
+        !item.requiredAnyPermissions.some((p) => activePermissions.has(p))
+      ) {
+        return false;
+      }
+      return true;
     }
     if (item.requiresPrimaryOwner && !activeRestaurant?.isPrimaryOwner) {
+      return false;
+    }
+    if (
+      item.requiresOwnerOrTransferRecipient &&
+      !activeRestaurant?.isPrimaryOwner &&
+      !activeRestaurant?.hasPendingOwnershipTransfer
+    ) {
+      return false;
+    }
+    if (
+      item.requiredAnyPermissions &&
+      activeRestaurant &&
+      hasResolvedPermissions &&
+      !item.requiredAnyPermissions.some((p) => activePermissions.has(p))
+    ) {
       return false;
     }
     return true;
@@ -274,6 +382,7 @@ export function AppShellL02({ me, children }: AppShellL02Props) {
   async function handleLogout() {
     setLoggingOut(true);
     try {
+      clearPendingInvitationToken();
       await fetch("/api/auth/sign-out", {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -288,8 +397,15 @@ export function AppShellL02({ me, children }: AppShellL02Props) {
     }
   }
 
+  const canManageBilling = activeRestaurant
+    ? hasResolvedPermissions
+      ? activePermissions.has("billing:change")
+      : activeRestaurant.isPrimaryOwner
+    : false;
   const showPlanPromo =
-    Boolean(activeRestaurant) && activeRestaurant?.currentPlanCode !== "premium";
+    Boolean(activeRestaurant) &&
+    activeRestaurant?.currentPlanCode !== "premium" &&
+    canManageBilling;
 
   return (
     <AppShell

@@ -1,6 +1,7 @@
 "use client";
 
 import { AppShellL02 } from "@/components/AppShellL02";
+import { FloatingFeedbackToast } from "@/components/FloatingFeedbackToast";
 import { FloorPlan2DBoard } from "@/components/l06/FloorPlan2DBoard";
 import {
   FLOORPLAN_COORD_MAX,
@@ -51,6 +52,7 @@ export default function SallePage() {
     addZone,
     toggleZone,
     addTable,
+    editTable,
     toggleTable,
     addCombination,
     addBlock,
@@ -71,6 +73,14 @@ export default function SallePage() {
   const [tableMax, setTableMax] = useState("4");
   const [tablePosX, setTablePosX] = useState("100");
   const [tablePosY, setTablePosY] = useState("100");
+  // Édition d'une table existante
+  const [editingTableId, setEditingTableId] = useState<string | null>(null);
+  const [editTableZoneId, setEditTableZoneId] = useState("");
+  const [editTableLabel, setEditTableLabel] = useState("");
+  const [editTableMin, setEditTableMin] = useState("1");
+  const [editTableMax, setEditTableMax] = useState("4");
+  const [editTablePosX, setEditTablePosX] = useState("100");
+  const [editTablePosY, setEditTablePosY] = useState("100");
   const [comboName, setComboName] = useState("");
   const [comboMin, setComboMin] = useState("4");
   const [comboTotal, setComboTotal] = useState("6");
@@ -121,6 +131,51 @@ export default function SallePage() {
     }
     const ok = await addTable(body);
     if (ok) setTableLabel("");
+  }
+
+  function startEditTable(table: {
+    id: string;
+    zoneId: string;
+    label: string;
+    minCapacity: number;
+    maxCapacity: number;
+    layout2d?: { posX: number | null; posY: number | null } | null;
+  }) {
+    setEditingTableId(table.id);
+    setEditTableZoneId(table.zoneId);
+    setEditTableLabel(table.label);
+    setEditTableMin(String(table.minCapacity));
+    setEditTableMax(String(table.maxCapacity));
+    setEditTablePosX(String(table.layout2d?.posX ?? 100));
+    setEditTablePosY(String(table.layout2d?.posY ?? 100));
+  }
+
+  async function handleSaveEditTable(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!editingTableId) return;
+    const minCap = Number(editTableMin) || 1;
+    const maxCap = Number(editTableMax) || minCap;
+    if (maxCap < minCap) {
+      setFeedback({
+        type: "danger",
+        message: "La capacité maximale doit être supérieure ou égale à la capacité minimale.",
+      });
+      return;
+    }
+    const payload: Record<string, unknown> = {
+      zoneId: editTableZoneId,
+      label: editTableLabel.trim(),
+      minCapacity: minCap,
+      maxCapacity: maxCap,
+    };
+    if (data?.entitlements.floorPlan2D) {
+      payload.posX = Number(editTablePosX) || 0;
+      payload.posY = Number(editTablePosY) || 0;
+    }
+    const ok = await editTable(editingTableId, payload);
+    if (ok) {
+      setEditingTableId(null);
+    }
   }
 
   function toggleComboMember(tableId: string) {
@@ -431,6 +486,106 @@ export default function SallePage() {
               </form>
             ) : null}
 
+            {/* Formulaire d'édition d'une table existante */}
+            {data.permissions.canWriteTables && editingTableId ? (
+              <form
+                onSubmit={handleSaveEditTable}
+                aria-label="Modifier une table existante"
+                className="mt-4 flex flex-col gap-3 rounded-[var(--ros-radius-control)] border border-[var(--ros-brand-primary)] bg-[var(--ros-bg)] p-3.5"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-xs font-semibold tracking-wide text-[var(--ros-brand-primary)] uppercase">
+                    Modification de la table « {editTableLabel || "—"} »
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setEditingTableId(null)}
+                    className="text-xs font-medium text-[var(--ros-text-muted)] hover:underline"
+                  >
+                    Annuler
+                  </button>
+                </div>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4 xl:items-end">
+                  <FieldSelect
+                    id="edit-table-zone"
+                    label="Zone"
+                    value={editTableZoneId}
+                    onChange={(e) => setEditTableZoneId(e.target.value)}
+                  >
+                    {data.zones.map((z) => (
+                      <option key={z.id} value={z.id}>
+                        {z.name}
+                      </option>
+                    ))}
+                  </FieldSelect>
+                  <FieldInput
+                    id="edit-table-label"
+                    label="Libellé"
+                    required
+                    value={editTableLabel}
+                    onChange={(e) => setEditTableLabel(e.target.value)}
+                  />
+                  <FieldInput
+                    id="edit-table-min"
+                    label="Min couverts"
+                    type="number"
+                    min={1}
+                    max={100}
+                    required
+                    value={editTableMin}
+                    onChange={(e) => setEditTableMin(e.target.value)}
+                  />
+                  <FieldInput
+                    id="edit-table-max"
+                    label="Max couverts"
+                    type="number"
+                    min={1}
+                    max={100}
+                    required
+                    value={editTableMax}
+                    onChange={(e) => setEditTableMax(e.target.value)}
+                  />
+                  {data.entitlements.floorPlan2D ? (
+                    <div className="grid grid-cols-2 gap-2 sm:col-span-2">
+                      <FieldInput
+                        id="edit-table-x"
+                        label="Position horizontale"
+                        type="number"
+                        min={FLOORPLAN_COORD_MIN}
+                        max={FLOORPLAN_COORD_MAX}
+                        step={10}
+                        value={editTablePosX}
+                        onChange={(e) => setEditTablePosX(e.target.value)}
+                      />
+                      <FieldInput
+                        id="edit-table-y"
+                        label="Position verticale"
+                        type="number"
+                        min={FLOORPLAN_COORD_MIN}
+                        max={FLOORPLAN_COORD_MAX}
+                        step={10}
+                        value={editTablePosY}
+                        onChange={(e) => setEditTablePosY(e.target.value)}
+                      />
+                    </div>
+                  ) : null}
+                  <div className="flex flex-wrap gap-2 sm:col-span-2 xl:col-span-2">
+                    <ActionButton type="submit" disabled={busy}>
+                      Enregistrer la table
+                    </ActionButton>
+                    <ActionButton
+                      type="button"
+                      variant="secondary"
+                      disabled={busy}
+                      onClick={() => setEditingTableId(null)}
+                    >
+                      Annuler
+                    </ActionButton>
+                  </div>
+                </div>
+              </form>
+            ) : null}
+
             {/* Vue cartes mobile (< 640px) — FIX-09 */}
             <div className="mt-4 flex flex-col gap-2.5 sm:hidden" aria-label="Liste des tables">
               {visibleTables.length === 0 ? (
@@ -460,12 +615,20 @@ export default function SallePage() {
                       </p>
                     ) : null}
                     {data.permissions.canWriteTables ? (
-                      <div className="mt-2.5">
+                      <div className="mt-2.5 flex gap-2">
+                        <ActionButton
+                          variant="secondary"
+                          disabled={busy}
+                          onClick={() => startEditTable(t)}
+                          className="flex-1"
+                        >
+                          Modifier
+                        </ActionButton>
                         <ActionButton
                           variant="secondary"
                           disabled={busy}
                           onClick={() => void toggleTable(t.id, !t.isActive)}
-                          className="w-full"
+                          className="flex-1"
                         >
                           {t.isActive ? "Désactiver" : "Activer"}
                         </ActionButton>
@@ -533,13 +696,23 @@ export default function SallePage() {
                         </td>
                         <td className="py-3 text-right">
                           {data.permissions.canWriteTables ? (
-                            <ActionButton
-                              variant="secondary"
-                              disabled={busy}
-                              onClick={() => void toggleTable(t.id, !t.isActive)}
-                            >
-                              {t.isActive ? "Désactiver" : "Activer"}
-                            </ActionButton>
+                            <div className="inline-flex flex-wrap justify-end gap-2">
+                              <ActionButton
+                                variant="secondary"
+                                disabled={busy}
+                                aria-label={`Modifier ${t.label}`}
+                                onClick={() => startEditTable(t)}
+                              >
+                                Modifier
+                              </ActionButton>
+                              <ActionButton
+                                variant="secondary"
+                                disabled={busy}
+                                onClick={() => void toggleTable(t.id, !t.isActive)}
+                              >
+                                {t.isActive ? "Désactiver" : "Activer"}
+                              </ActionButton>
+                            </div>
                           ) : (
                             <span className="text-xs text-[var(--ros-text-muted)]">—</span>
                           )}
@@ -760,6 +933,12 @@ export default function SallePage() {
           </section>
         </>
       ) : null}
+
+      <FloatingFeedbackToast
+        variant={feedback?.type ?? (meError ? "danger" : "success")}
+        message={feedback?.message ?? meError}
+        onDismiss={() => setFeedback(null)}
+      />
     </AppShellL02>
   );
 }

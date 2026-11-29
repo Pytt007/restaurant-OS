@@ -361,6 +361,7 @@ async function main() {
           await c.query(`DELETE FROM dining_tables WHERE restaurant_id = $1`, [restId]);
           await c.query(`DELETE FROM zones WHERE restaurant_id = $1`, [restId]);
           await c.query(`DELETE FROM memberships WHERE restaurant_id = $1`, [restId]);
+          await c.query(`DELETE FROM audit_events WHERE restaurant_id = $1`, [restId]);
           await c.query(`DELETE FROM restaurants WHERE id = $1`, [restId]);
         }
         if (orgId) {

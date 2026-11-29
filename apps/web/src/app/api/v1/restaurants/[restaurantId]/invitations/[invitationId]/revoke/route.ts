@@ -1,4 +1,5 @@
 import { apiError, apiSuccess, getRequestId, logServerError } from "@/lib/api-response";
+import { recordAuditEventNonBlockingInTx } from "@/lib/audit-engine";
 import { getAuthenticatedContext } from "@/lib/auth";
 import { withAppPool } from "@/lib/db-request";
 import { actorHasPermission, resolveTenantActor } from "@/lib/rbac";
@@ -53,6 +54,17 @@ export async function POST(
              VALUES ($1, $2, 'invitation_revoked', 'low', 'success', $3::jsonb)`,
             [restaurantId, authCtx.user.id, JSON.stringify({ invitationId, requestId })],
           );
+
+          await recordAuditEventNonBlockingInTx(client, {
+            restaurantId,
+            actorUserId: authCtx.user.id,
+            actorKind: actor.isPrimaryOwner ? "owner" : "staff",
+            eventFamily: "staff",
+            action: "invitation_revoked",
+            objectKind: "invitation",
+            objectId: invitationId,
+            diff: { status: "revoked", requestId },
+          });
 
           return { kind: "ok" as const };
         },

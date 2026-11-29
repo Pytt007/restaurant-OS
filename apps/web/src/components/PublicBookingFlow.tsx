@@ -1,5 +1,12 @@
 "use client";
 
+import { FloatingFeedbackToast } from "@/components/FloatingFeedbackToast";
+import {
+  extractDetailedApiErrorMessage,
+  PHONE_FIELD_HINT_FR,
+  validatePhoneInputFr,
+  type ApiValidationDetail,
+} from "@/lib/phone-validation";
 import {
   ActionButton,
   AlertBanner,
@@ -134,6 +141,8 @@ export function PublicBookingFlow({
   // Coordonnées client (e-mail facultatif selon V4.2)
   const [guestName, setGuestName] = useState<string>("");
   const [guestPhone, setGuestPhone] = useState<string>("");
+  const [phoneError, setPhoneError] = useState<string | null>(null);
+  const [phoneSuggestion, setPhoneSuggestion] = useState<string | null>(null);
   const [guestEmail, setGuestEmail] = useState<string>("");
   const [guestNotes, setGuestNotes] = useState<string>("");
 
@@ -214,6 +223,8 @@ export function PublicBookingFlow({
     event.preventDefault();
     setSubmitError(null);
     setCopyFeedback(null);
+    setPhoneError(null);
+    setPhoneSuggestion(null);
 
     if (!selectedSlot || !selectedSlot.available) {
       setSubmitError("Veuillez sélectionner un créneau disponible avant d'envoyer votre demande.");
@@ -224,8 +235,23 @@ export function PublicBookingFlow({
       return;
     }
     if (!guestPhone.trim() && !guestEmail.trim()) {
-      setSubmitError("Veuillez saisir un numéro de téléphone E.164 (ou une adresse e-mail).");
+      const msg =
+        "Veuillez saisir un numéro de téléphone international (ex. +2250701020304) ou une adresse e-mail.";
+      setPhoneError(msg);
+      setSubmitError(msg);
       return;
+    }
+
+    let normalizedPhone: string | undefined;
+    if (guestPhone.trim()) {
+      const phoneCheck = validatePhoneInputFr(guestPhone);
+      if (!phoneCheck.valid) {
+        setPhoneError(phoneCheck.message);
+        setPhoneSuggestion(phoneCheck.suggestion ?? null);
+        setSubmitError(phoneCheck.message);
+        return;
+      }
+      normalizedPhone = phoneCheck.normalized;
     }
 
     setSubmitting(true);
@@ -245,7 +271,7 @@ export function PublicBookingFlow({
           },
           body: JSON.stringify({
             name: guestName.trim(),
-            ...(guestPhone.trim() ? { phone: guestPhone.trim() } : {}),
+            ...(normalizedPhone ? { phone: normalizedPhone } : {}),
             ...(guestEmail.trim() ? { email: guestEmail.trim() } : {}),
             ...(guestNotes.trim() ? { notes: guestNotes.trim() } : {}),
             partySize,
@@ -267,7 +293,7 @@ export function PublicBookingFlow({
           expiresAt: string | null;
           privateLink?: string;
         };
-        error?: { code?: string; message?: string };
+        error?: { code?: string; message?: string; details?: ApiValidationDetail[] };
       };
 
       if (!res.ok || !json.data) {
@@ -278,7 +304,10 @@ export function PublicBookingFlow({
           await loadAvailability();
         } else {
           setSubmitError(
-            json.error?.message ?? "Votre demande n'a pas pu être enregistrée. Vérifiez vos informations.",
+            extractDetailedApiErrorMessage(
+              json.error,
+              "Votre demande n'a pas pu être enregistrée. Vérifiez vos informations.",
+            ),
           );
         }
         return;
@@ -632,15 +661,39 @@ export function PublicBookingFlow({
                 value={guestName}
                 onChange={(e) => setGuestName(e.target.value)}
               />
-              <FieldInput
-                id="pub-phone"
-                label="Téléphone *"
-                type="tel"
-                autoComplete="tel"
-                placeholder="+2250701020304"
-                value={guestPhone}
-                onChange={(e) => setGuestPhone(e.target.value)}
-              />
+              <div className="flex flex-col gap-1">
+                <FieldInput
+                  id="pub-phone"
+                  label="Téléphone (format international) *"
+                  type="tel"
+                  autoComplete="tel"
+                  placeholder="+225 07 01 02 03 04"
+                  hint={PHONE_FIELD_HINT_FR}
+                  {...(phoneError ? { error: phoneError } : {})}
+                  value={guestPhone}
+                  onChange={(e) => {
+                    setGuestPhone(e.target.value);
+                    if (phoneError) {
+                      setPhoneError(null);
+                      setPhoneSuggestion(null);
+                    }
+                  }}
+                />
+                {phoneSuggestion ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setGuestPhone(phoneSuggestion);
+                      setPhoneError(null);
+                      setPhoneSuggestion(null);
+                      setSubmitError(null);
+                    }}
+                    className="self-start text-xs font-semibold text-[var(--ros-brand-primary)] underline-offset-2 hover:underline"
+                  >
+                    Appliquer {phoneSuggestion}
+                  </button>
+                ) : null}
+              </div>
               <FieldInput
                 id="pub-email"
                 label="E-mail (facultatif)"
@@ -794,6 +847,12 @@ export function PublicBookingFlow({
           </Card>
         </aside>
       ) : null}
+
+      <FloatingFeedbackToast
+        variant="danger"
+        message={submitError}
+        onDismiss={() => setSubmitError(null)}
+      />
     </div>
   );
 }

@@ -509,8 +509,12 @@ export async function syncAndLoadRestaurantSubscriptionInTx(
     access: {
       effectivePlanCode: effectiveAccess.effectivePlanCode,
       entitlements: effectiveAccess.entitlements,
-      canCreateNewReservations: effectiveAccess.canCreateNewReservations,
-      canManageExistingReservations: effectiveAccess.canManageExistingReservations,
+      canCreateNewReservations:
+        effectiveAccess.canCreateNewReservations &&
+        rest.status !== "suspended" &&
+        rest.status !== "closed",
+      canManageExistingReservations:
+        effectiveAccess.canManageExistingReservations && rest.status !== "closed",
       quotaMode: effectiveAccess.quotaMode,
       quotaCycleKey: effectiveAccess.quotaCycleKey,
     },

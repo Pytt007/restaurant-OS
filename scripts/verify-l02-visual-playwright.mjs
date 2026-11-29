@@ -515,7 +515,7 @@ async function main() {
     await page.getByLabel(/Libellé du rôle/i).fill("Maître d'hôtel");
     await page.getByLabel(/Code technique/i).fill("maitre_hotel");
     await page.getByRole("button", { name: /Créer le rôle personnalisé/i }).click();
-    await page.getByText(/Rôle personnalisé « Maître d'hôtel » créé/i).waitFor({
+    await page.getByText(/Rôle personnalisé « Maître d'hôtel » créé/i).first().waitFor({
       state: "visible",
       timeout: 10000,
     });
@@ -566,13 +566,13 @@ async function main() {
     await page.getByLabel(/Mot de passe actuel/i).fill(password);
     await page.getByLabel(/Code de votre application TOTP/i).fill(generateTotp(owner.secret));
     await page.getByRole("button", { name: /Vérifier et initier le transfert/i }).click();
-    await page.getByText(/Demande de transfert créée/i).waitFor({
+    await page.getByText(/Demande de transfert créée/i).first().waitFor({
       state: "visible",
       timeout: 10000,
     });
 
     await page.getByRole("button", { name: /Révoquer la demande/i }).click();
-    await page.getByText(/Demande de transfert révoquée/i).waitFor({
+    await page.getByText(/Demande de transfert révoquée/i).first().waitFor({
       state: "visible",
       timeout: 10000,
     });
@@ -622,6 +622,7 @@ async function main() {
           await c.query(`ALTER TABLE ${t} NO FORCE ROW LEVEL SECURITY`);
         }
         if (createdRestId) {
+          await c.query(`DELETE FROM audit_events WHERE restaurant_id = $1`, [createdRestId]);
           await c.query(`DELETE FROM restaurants WHERE id = $1`, [createdRestId]);
         }
         if (createdOrgId) {

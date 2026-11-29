@@ -274,6 +274,7 @@ describe("L11 Portability Import/Export Full Integration (MIG-001..030, DEC-081.
         await c.query(`DELETE FROM subscriptions WHERE restaurant_id = $1`, [rid]);
         await c.query(`DELETE FROM security_events WHERE restaurant_id = $1`, [rid]);
         await c.query(`DELETE FROM memberships WHERE restaurant_id = $1`, [rid]);
+        await c.query(`DELETE FROM audit_events WHERE restaurant_id = $1`, [rid]);
         await c.query(`DELETE FROM restaurants WHERE id = $1`, [rid]);
         await c.query("COMMIT");
       }

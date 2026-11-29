@@ -1,13 +1,15 @@
 "use client";
 
 import { formatAuthErrorFr, type AuthErrorPayload } from "@/lib/auth-errors";
+import { sanitizeRelativeNextPath } from "@/lib/invitation-client";
 import { ActionButton, AlertBanner, Card, FieldInput } from "@ros/ui";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 
 export default function ConnexionPage() {
   const router = useRouter();
+  const [nextPath, setNextPath] = useState<string>("/app");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [step, setStep] = useState<"credentials" | "totp" | "backup">("credentials");
@@ -15,6 +17,12 @@ export default function ConnexionPage() {
   const [backupCode, setBackupCode] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const sp = new URLSearchParams(window.location.search);
+    setNextPath(sanitizeRelativeNextPath(sp.get("next"), "/app"));
+  }, []);
 
   async function handleLogin(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -45,7 +53,7 @@ export default function ConnexionPage() {
         return;
       }
 
-      router.push("/app");
+      router.push(nextPath);
     } catch {
       setError("Erreur réseau lors de la connexion.");
     } finally {
@@ -79,7 +87,7 @@ export default function ConnexionPage() {
         return;
       }
 
-      router.push("/app");
+      router.push(nextPath);
     } catch {
       setError("Erreur réseau lors de la vérification du second facteur.");
     } finally {
@@ -114,7 +122,11 @@ export default function ConnexionPage() {
           Restaurant<span className="text-[var(--ros-brand-primary)]">OS</span>
         </Link>
         <Link
-          href="/inscription"
+          href={
+            nextPath !== "/app"
+              ? `/inscription?next=${encodeURIComponent(nextPath)}`
+              : "/inscription"
+          }
           className="text-sm font-semibold text-[var(--ros-brand-primary)] hover:underline"
         >
           Créer un compte
@@ -122,6 +134,13 @@ export default function ConnexionPage() {
       </div>
 
       <Card>
+        {nextPath === "/invitations/rejoindre" ? (
+          <div className="mb-4">
+            <AlertBanner variant="pending" title="Invitation collaborateur">
+              Connectez-vous pour rejoindre l&apos;établissement qui vous a invité.
+            </AlertBanner>
+          </div>
+        ) : null}
         {step === "credentials" ? (
           <>
             <h1 className="text-xl font-semibold text-[var(--ros-ink)]">Connexion</h1>

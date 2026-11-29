@@ -519,6 +519,7 @@ export interface NotificationTemplateInput {
   reference?: string | null;
   customerName?: string | null;
   serviceStartLabel?: string | null;
+  previousServiceStartLabel?: string | null;
   partySize?: number | null;
   expiresAtLabel?: string | null;
   planCode?: string | null;
@@ -579,8 +580,13 @@ export function renderNotificationTemplate(
       break;
     }
     case "reservation_modified": {
-      subject = `[${resto}] Réservation modifiée${ref}`;
-      bodyCore = `Votre réservation${ref} chez ${resto} a été mise à jour : ${covers}, ${slot}.`;
+      if (input.previousServiceStartLabel) {
+        subject = `[${resto}] Nouvel horaire de votre réservation${ref}`;
+        bodyCore = `Votre réservation${ref} chez ${resto} (${covers}) a été replanifiée du ${input.previousServiceStartLabel} au ${slot}. Votre lien privé de gestion reste valable.`;
+      } else {
+        subject = `[${resto}] Réservation modifiée${ref}`;
+        bodyCore = `Votre réservation${ref} chez ${resto} a été mise à jour : ${covers}, ${slot}.`;
+      }
       break;
     }
     case "reservation_reminder": {

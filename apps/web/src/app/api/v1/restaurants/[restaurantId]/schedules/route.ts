@@ -6,6 +6,7 @@ import {
   logServerError,
   parseJsonBody,
 } from "@/lib/api-response";
+import { recordAuditEventNonBlockingInTx } from "@/lib/audit-engine";
 import { getAuthenticatedContext } from "@/lib/auth";
 import { withAppPool } from "@/lib/db-request";
 import { actorHasPermission, resolveTenantActor } from "@/lib/rbac";
@@ -390,6 +391,25 @@ export async function PUT(
              ORDER BY local_date ASC`,
             [restaurantId],
           );
+
+          await recordAuditEventNonBlockingInTx(client, {
+            restaurantId,
+            actorUserId: authCtx.user.id,
+            actorKind: actor.isPrimaryOwner ? "owner" : "staff",
+            eventFamily: "sensitive_settings",
+            action: "schedules_policy_updated",
+            objectKind: "restaurant",
+            objectId: restaurantId,
+            diff: {
+              timezone: restRes.rows[0]?.timezone ?? AVAILABILITY_POLICY_V42.defaultTimeZone,
+              confirmationMode: restRes.rows[0]?.confirmation_mode ?? "auto",
+              pendingTtlMinutes: Number(restRes.rows[0]?.pending_ttl_minutes ?? 30),
+              selfCancelCutoffHours: Number(restRes.rows[0]?.self_cancel_cutoff_hours ?? 2),
+              servicesCount: schedRes.rows.length,
+              exceptionsCount: excRes.rows.length,
+              requestId,
+            },
+          });
 
           return {
             kind: "ok" as const,

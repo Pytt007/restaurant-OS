@@ -1,6 +1,7 @@
 "use client";
 
 import { AppShellL02 } from "@/components/AppShellL02";
+import { FloatingFeedbackToast } from "@/components/FloatingFeedbackToast";
 import type { MeResponseData, PermissionDefinition } from "@ros/contracts";
 import {
   ActionButton,
@@ -158,6 +159,28 @@ export default function RolesPage() {
     }
   }
 
+  const activeRole = data?.roles.find((r) => r.id === selectedRoleId) ?? null;
+  const delegablePerms = data?.permissionCatalog.filter((p) => !p.protected) ?? [];
+  const protectedPerms = data?.permissionCatalog.filter((p) => p.protected) ?? [];
+  const canEditSelected =
+    Boolean(data?.customRolesAllowed && data?.canWriteRoles && activeRole && !activeRole.isSystem);
+  const hasUnsavedRoleChanges = Boolean(
+    canEditSelected &&
+      activeRole &&
+      (editedPermissions.size !== activeRole.permissions.length ||
+        activeRole.permissions.some((p) => !editedPermissions.has(p))),
+  );
+
+  useEffect(() => {
+    if (!hasUnsavedRoleChanges) return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [hasUnsavedRoleChanges]);
+
   if (loading || !me) {
     return (
       <main className="mx-auto max-w-5xl px-4 py-8">
@@ -165,12 +188,6 @@ export default function RolesPage() {
       </main>
     );
   }
-
-  const activeRole = data?.roles.find((r) => r.id === selectedRoleId) ?? null;
-  const delegablePerms = data?.permissionCatalog.filter((p) => !p.protected) ?? [];
-  const protectedPerms = data?.permissionCatalog.filter((p) => p.protected) ?? [];
-  const canEditSelected =
-    Boolean(data?.customRolesAllowed && data?.canWriteRoles && activeRole && !activeRole.isSystem);
 
   return (
     <AppShellL02 me={me}>
@@ -220,7 +237,7 @@ export default function RolesPage() {
                           {role.permissions.length} permission(s)
                         </span>
                       </span>
-                      <NeutralBadge>{role.isSystem ? "Standard" : "Custom"}</NeutralBadge>
+                      <NeutralBadge>{role.isSystem ? "Standard" : "Personnalisé"}</NeutralBadge>
                     </button>
                   );
                 })}
@@ -340,10 +357,13 @@ export default function RolesPage() {
                 </div>
 
                 {canEditSelected ? (
-                  <div className="mt-5">
+                  <div className="mt-5 flex flex-wrap items-center gap-3">
                     <ActionButton onClick={handleSavePermissions} disabled={busy}>
                       Sauvegarder les permissions
                     </ActionButton>
+                    {hasUnsavedRoleChanges ? (
+                      <StatusBadge variant="pending">Modifications non enregistrées</StatusBadge>
+                    ) : null}
                   </div>
                 ) : null}
               </>
@@ -351,6 +371,12 @@ export default function RolesPage() {
           </Card>
         </div>
       ) : null}
+
+      <FloatingFeedbackToast
+        variant={feedback?.type ?? "success"}
+        message={feedback?.message}
+        onDismiss={() => setFeedback(null)}
+      />
     </AppShellL02>
   );
 }

@@ -257,6 +257,7 @@ async function main() {
         await client.query(`DELETE FROM customers WHERE restaurant_id = $1`, [restId]);
         await client.query(`DELETE FROM security_events WHERE restaurant_id = $1`, [restId]);
         await client.query(`DELETE FROM memberships WHERE restaurant_id = $1`, [restId]);
+        await client.query(`DELETE FROM audit_events WHERE restaurant_id = $1`, [restId]);
         await client.query(`DELETE FROM restaurants WHERE id = $1`, [restId]);
         await client.query("COMMIT");
       }

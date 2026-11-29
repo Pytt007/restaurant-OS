@@ -1,6 +1,7 @@
 "use client";
 
 import { AppShellL02 } from "@/components/AppShellL02";
+import { FloatingFeedbackToast } from "@/components/FloatingFeedbackToast";
 import type { MeResponseData } from "@ros/contracts";
 import {
   ActionButton,
@@ -371,6 +372,12 @@ export default function TransfertProprietePage() {
           </div>
         </Card>
       </div>
+
+      <FloatingFeedbackToast
+        variant={feedback?.type ?? "success"}
+        message={feedback?.message}
+        onDismiss={() => setFeedback(null)}
+      />
     </AppShellL02>
   );
 }

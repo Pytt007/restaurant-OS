@@ -148,6 +148,23 @@ export default function OnboardingPage() {
       {error ? <AlertBanner variant="danger">{error}</AlertBanner> : null}
       {success ? <AlertBanner variant="success">{success}</AlertBanner> : null}
 
+      <Card className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h2 className="text-sm font-semibold text-[var(--ros-ink)]">
+            Vous avez été invité(e) dans une équipe existante ?
+          </h2>
+          <p className="mt-0.5 text-xs text-[var(--ros-text-muted)]">
+            Rejoignez directement le restaurant sans créer de nouvelle organisation.
+          </p>
+        </div>
+        <Link
+          href="/invitations/rejoindre"
+          className={getActionButtonClassName("secondary", "shrink-0")}
+        >
+          Accepter une invitation →
+        </Link>
+      </Card>
+
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <Card>
           <h2 className="text-base font-semibold text-[var(--ros-ink)]">1. Organisation</h2>

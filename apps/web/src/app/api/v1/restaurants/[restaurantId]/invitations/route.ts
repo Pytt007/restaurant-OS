@@ -6,6 +6,7 @@ import {
   logServerError,
   parseJsonBody,
 } from "@/lib/api-response";
+import { recordAuditEventNonBlockingInTx } from "@/lib/audit-engine";
 import { getAuthenticatedContext } from "@/lib/auth";
 import { withAppPool } from "@/lib/db-request";
 import {
@@ -168,6 +169,17 @@ export async function POST(
                 JSON.stringify({ invitationId: inv.id, roleId: targetRole.id, requestId }),
               ],
             );
+
+            await recordAuditEventNonBlockingInTx(client, {
+              restaurantId,
+              actorUserId: authCtx.user.id,
+              actorKind: actor.isPrimaryOwner ? "owner" : "staff",
+              eventFamily: "staff",
+              action: "invitation_created",
+              objectKind: "invitation",
+              objectId: inv.id,
+              diff: { roleId: targetRole.id, roleCode: targetRole.code, requestId },
+            });
 
             const appEnv = (process.env.APP_ENV ?? "local").toLowerCase();
             const exposeLocalAcceptToken = appEnv === "local" || appEnv === "test";

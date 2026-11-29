@@ -1,6 +1,8 @@
 "use client";
 
 import { AppShellL02 } from "@/components/AppShellL02";
+import { FloatingFeedbackToast } from "@/components/FloatingFeedbackToast";
+import { extractInvitationToken } from "@/lib/invitation-client";
 import type { MeResponseData } from "@ros/contracts";
 import {
   ActionButton,
@@ -16,7 +18,7 @@ import {
 } from "@ros/ui";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 
 interface MembersPayload {
   restaurant: { id: string; name: string; planCode: "starter" | "pro" | "premium" };
@@ -78,7 +80,10 @@ export default function EquipePage() {
   );
   const [recipient, setRecipient] = useState("");
   const [selectedRoleId, setSelectedRoleId] = useState("");
-  const [lastCreatedToken, setLastCreatedToken] = useState<string | null>(null);
+  // Jeton conservé uniquement en mémoire volatile (jamais rendu en clair dans le DOM — P0-2)
+  const lastCreatedTokenRef = useRef<string | null>(null);
+  const [lastCreatedRecipient, setLastCreatedRecipient] = useState<string | null>(null);
+  const [copyFeedback, setCopyFeedback] = useState<string | null>(null);
   const [acceptTokenInput, setAcceptTokenInput] = useState("");
 
   async function loadAll() {
@@ -128,7 +133,9 @@ export default function EquipePage() {
     event.preventDefault();
     if (!me?.activeRestaurantId || !selectedRoleId) return;
     setFeedback(null);
-    setLastCreatedToken(null);
+    lastCreatedTokenRef.current = null;
+    setLastCreatedRecipient(null);
+    setCopyFeedback(null);
     setBusy(true);
     try {
       const res = await fetch(`/api/v1/restaurants/${me.activeRestaurantId}/invitations`, {
@@ -145,7 +152,10 @@ export default function EquipePage() {
         return;
       }
       setRecipient("");
-      setLastCreatedToken(json.data.acceptToken ?? null);
+      if (json.data.acceptToken) {
+        lastCreatedTokenRef.current = json.data.acceptToken;
+        setLastCreatedRecipient(json.data.recipient);
+      }
       setFeedback({
         type: "success",
         message: `Invitation créée pour ${json.data.recipient} (valide 7 jours).`,
@@ -153,6 +163,22 @@ export default function EquipePage() {
       await loadAll();
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function handleCopyInvitationLink() {
+    const token = lastCreatedTokenRef.current;
+    if (!token || typeof window === "undefined") return;
+    const inviteUrl = `${window.location.origin}/invitations/rejoindre#token=${token}`;
+    try {
+      await navigator.clipboard.writeText(inviteUrl);
+      setCopyFeedback(
+        "Lien d'invitation sécurisé copié. Transmettez-le directement au collaborateur (valide 7 jours).",
+      );
+    } catch {
+      setCopyFeedback(
+        "Copie automatique bloquée par le navigateur : autorisez l'accès au presse-papiers pour copier le lien.",
+      );
     }
   }
 
@@ -206,20 +232,37 @@ export default function EquipePage() {
 
   async function handleAcceptToken(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!acceptTokenInput.trim()) return;
+    const extracted = extractInvitationToken(acceptTokenInput);
+    setAcceptTokenInput("");
+    if (!extracted) {
+      setFeedback({
+        type: "danger",
+        message: "Lien ou jeton d'invitation invalide. Collez le lien complet ou le jeton reçu.",
+      });
+      return;
+    }
     setFeedback(null);
     setBusy(true);
     try {
-      const res = await fetch(`/api/v1/invitations/${encodeURIComponent(acceptTokenInput.trim())}/accept`, {
+      const res = await fetch("/api/v1/invitations/accept", {
         method: "POST",
+        headers: { "x-invitation-token": extracted },
+        cache: "no-store",
       });
-      const json = (await res.json()) as { error?: { message: string } };
+      const json = (await res.json()) as {
+        data?: { restaurantName?: string; roleLabel?: string };
+        error?: { message: string };
+      };
       if (!res.ok) {
         setFeedback({ type: "danger", message: json.error?.message ?? "Acceptation refusée." });
         return;
       }
-      setAcceptTokenInput("");
-      setFeedback({ type: "success", message: "Invitation acceptée : vous êtes membre actif." });
+      setFeedback({
+        type: "success",
+        message: json.data?.restaurantName
+          ? `Invitation acceptée : vous avez rejoint ${json.data.restaurantName} (${json.data.roleLabel ?? "membre actif"}).`
+          : "Invitation acceptée : vous êtes membre actif.",
+      });
       await loadAll();
     } finally {
       setBusy(false);
@@ -237,6 +280,7 @@ export default function EquipePage() {
   const canInvite = data?.actorPermissions.includes("member:invite") ?? false;
   const canSuspend = data?.actorPermissions.includes("member:suspend") ?? false;
   const canReactivate = data?.actorPermissions.includes("member:reactivate") ?? false;
+  const canReadRoles = data?.actorPermissions.includes("role:read") ?? false;
 
   return (
     <AppShellL02 me={me}>
@@ -244,19 +288,33 @@ export default function EquipePage() {
         title="Équipe & invitations"
         description="Gardez le contrôle de l'accès au restaurant et de vos sièges."
         actions={
-          <Link href="/app/roles" className={getActionButtonClassName("secondary")}>
-            Rôles &amp; permissions
-          </Link>
+          canReadRoles ? (
+            <Link href="/app/roles" className={getActionButtonClassName("secondary")}>
+              Rôles &amp; permissions
+            </Link>
+          ) : undefined
         }
       />
 
       {feedback ? <AlertBanner variant={feedback.type}>{feedback.message}</AlertBanner> : null}
 
       {!data ? (
-        <Card>
+        <Card className="flex flex-col gap-3">
           <p className="text-sm text-[var(--ros-text-muted)]">
-            Sélectionnez ou créez d&apos;abord un restaurant pour gérer votre équipe.
+            {me.activeRestaurantId
+              ? "Vous ne disposez pas de la permission requise pour gérer l'équipe de cet établissement."
+              : "Sélectionnez ou créez d'abord un restaurant pour gérer votre équipe, ou acceptez une invitation reçue."}
           </p>
+          <div className="flex flex-wrap gap-2">
+            <Link href="/invitations/rejoindre" className={getActionButtonClassName("primary")}>
+              Accepter une invitation reçue →
+            </Link>
+            {!me.activeRestaurantId ? (
+              <Link href="/app/onboarding" className={getActionButtonClassName("secondary")}>
+                Créer un établissement
+              </Link>
+            ) : null}
+          </div>
         </Card>
       ) : (
         <>
@@ -344,14 +402,37 @@ export default function EquipePage() {
                 </ActionButton>
               </form>
 
-              {lastCreatedToken ? (
-                <div className="mt-4 rounded-[var(--ros-radius-control)] border border-[var(--ros-border)] bg-[var(--ros-bg)] p-3">
-                  <p className="text-xs font-medium text-[var(--ros-text-muted)]">
-                    Jeton d&apos;acceptation (environnement local uniquement — non conservé en clair)
+              {lastCreatedRecipient ? (
+                <div className="mt-4 flex flex-col gap-2 rounded-[var(--ros-radius-control)] border border-[var(--ros-border)] bg-[var(--ros-bg)] p-3">
+                  <p className="text-xs font-medium text-[var(--ros-ink)]">
+                    Lien d&apos;invitation sécurisé prêt pour{" "}
+                    <span className="font-semibold">{lastCreatedRecipient}</span> (usage unique ·
+                    valide 7 jours)
                   </p>
-                  <code className="mt-1 block break-all text-xs text-[var(--ros-ink)]">
-                    {lastCreatedToken}
-                  </code>
+                  <p className="text-xs text-[var(--ros-text-muted)]">
+                    Pour votre sécurité, le jeton n&apos;est jamais affiché en clair dans la page.
+                    Copiez le lien sécurisé pour le transmettre au collaborateur.
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    <ActionButton variant="secondary" onClick={() => void handleCopyInvitationLink()}>
+                      Copier le lien d&apos;invitation sécurisé
+                    </ActionButton>
+                    <ActionButton
+                      variant="secondary"
+                      onClick={() => {
+                        lastCreatedTokenRef.current = null;
+                        setLastCreatedRecipient(null);
+                        setCopyFeedback(null);
+                      }}
+                    >
+                      Effacer de la mémoire
+                    </ActionButton>
+                  </div>
+                  {copyFeedback ? (
+                    <p role="status" className="text-xs font-medium text-[var(--ros-success)]">
+                      {copyFeedback}
+                    </p>
+                  ) : null}
                 </div>
               ) : null}
             </Card>
@@ -484,9 +565,17 @@ export default function EquipePage() {
           </Card>
 
           <Card>
-            <h2 className="text-base font-semibold text-[var(--ros-ink)]">
-              Accepter une invitation reçue
-            </h2>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-base font-semibold text-[var(--ros-ink)]">
+                Accepter une invitation reçue
+              </h2>
+              <Link
+                href="/invitations/rejoindre"
+                className="text-xs font-semibold text-[var(--ros-brand-primary)] hover:underline"
+              >
+                Ouvrir la page dédiée →
+              </Link>
+            </div>
             <form
               onSubmit={handleAcceptToken}
               className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-end"
@@ -494,10 +583,12 @@ export default function EquipePage() {
               <div className="flex-1">
                 <FieldInput
                   id="accept-invitation-token"
-                  label="Jeton d'invitation"
+                  label="Lien ou jeton d'invitation (champ masqué)"
+                  type="password"
+                  autoComplete="off"
                   value={acceptTokenInput}
                   onChange={(e) => setAcceptTokenInput(e.target.value)}
-                  placeholder="Collez le jeton reçu..."
+                  placeholder="Collez le lien ou le jeton reçu..."
                 />
               </div>
               <ActionButton type="submit" disabled={busy || !acceptTokenInput.trim()}>
@@ -507,6 +598,12 @@ export default function EquipePage() {
           </Card>
         </>
       )}
+
+      <FloatingFeedbackToast
+        variant={feedback?.type ?? "success"}
+        message={feedback?.message}
+        onDismiss={() => setFeedback(null)}
+      />
     </AppShellL02>
   );
 }

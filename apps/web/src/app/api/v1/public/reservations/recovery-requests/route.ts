@@ -56,7 +56,7 @@ export async function POST(request: Request) {
     await withAppPool(async (pool) => {
       const rest = await withPublicSlugLookup(pool, slug, async (client) => {
         const r = await client.query<{ id: string }>(
-          `SELECT id FROM restaurants WHERE slug = $1 LIMIT 1`,
+          `SELECT id FROM restaurants WHERE slug = $1 AND status = 'active' LIMIT 1`,
           [slug],
         );
         return r.rows[0] ?? null;

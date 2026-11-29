@@ -475,7 +475,7 @@ async function main() {
     });
     await tableSelect.selectOption(t3OptionVal);
     await page.getByRole("button", { name: /^Réaffecter/i }).click();
-    await page.getByText(/réaffectée vers T03/i).waitFor({ state: "visible", timeout: 10000 });
+    await page.getByText(/réaffectée vers T03/i).first().waitFor({ state: "visible", timeout: 10000 });
     report.interactiveChecks.push({
       test: "Reservations search + detail history + transactional table reassignment (T01 -> T03)",
       passed: true,
@@ -487,7 +487,7 @@ async function main() {
     await page.getByText("Fatou Bamba").first().waitFor({ state: "visible", timeout: 10000 });
     await page.getByRole("button", { name: /Table T02/i }).click();
     await page.getByRole("button", { name: /^Confirmer$/i }).click();
-    await page.getByText(/Action « confirm » exécutée/i).waitFor({ state: "visible", timeout: 10000 });
+    await page.getByText(/Confirmation enregistrée|Confirmation effectuée|Action « confirm » exécutée/i).first().waitFor({ state: "visible", timeout: 10000 });
     report.interactiveChecks.push({
       test: "Floor Plan 2D interactive table selection + controlled server confirmation",
       passed: true,
@@ -555,6 +555,7 @@ async function main() {
           await c.query(`DELETE FROM memberships WHERE restaurant_id = $1`, [rid]);
           await c.query(`DELETE FROM security_events WHERE restaurant_id = $1`, [rid]);
           await c.query(`DELETE FROM user_active_contexts WHERE active_restaurant_id = $1`, [rid]);
+          await c.query(`DELETE FROM audit_events WHERE restaurant_id = $1`, [rid]);
           await c.query(`DELETE FROM restaurants WHERE id = $1`, [rid]);
           await c.query("COMMIT");
         }

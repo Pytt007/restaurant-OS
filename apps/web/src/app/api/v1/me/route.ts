@@ -1,8 +1,9 @@
 import { apiError, apiSuccess, getRequestId, logServerError } from "@/lib/api-response";
 import { getAuthenticatedContext } from "@/lib/auth";
 import { withAppPool } from "@/lib/db-request";
+import { resolveTenantActor } from "@/lib/rbac";
 import { meResponseDataSchema } from "@ros/contracts";
-import { withUserContextTransaction } from "@ros/db";
+import { withTenantTransaction, withUserContextTransaction } from "@ros/db";
 
 interface OrgRow {
   id: string;
@@ -35,7 +36,7 @@ export async function GET(request: Request) {
         return apiError(401, "AUTH_REQUIRED", "Authentification requise.", requestId);
       }
 
-      const data = await withUserContextTransaction(pool, authCtx.user.id, async (client) => {
+      const base = await withUserContextTransaction(pool, authCtx.user.id, async (client) => {
         const orgsRes = await client.query<OrgRow>(
           `SELECT id, name, status, trial_claimed_at, created_at
            FROM organizations
@@ -65,6 +66,19 @@ export async function GET(request: Request) {
         );
         const isSaasAdmin = adminCheckRes.rowCount !== null && adminCheckRes.rowCount > 0;
 
+        // Transferts de propriété en attente destinés à l'utilisateur courant (autorisé par RLS app.user_id)
+        const pendingTransfersRes = await client.query<{ restaurant_id: string }>(
+          `SELECT restaurant_id
+           FROM ownership_transfers
+           WHERE to_user_id = $1
+             AND state = 'awaiting_acceptance'
+             AND expires_at > now()`,
+          [authCtx.user.id],
+        );
+        const pendingTransferRestaurantIds = new Set(
+          pendingTransfersRes.rows.map((row) => row.restaurant_id),
+        );
+
         const accessibleIds = new Set(restRes.rows.map((r) => r.id));
         const storedActive = activeCtxRes.rows[0]?.active_restaurant_id ?? null;
         const activeRestaurantId =
@@ -72,36 +86,61 @@ export async function GET(request: Request) {
             ? storedActive
             : (restRes.rows[0]?.id ?? null);
 
-        return meResponseDataSchema.parse({
-          user: {
-            id: authCtx.user.id,
-            email: authCtx.user.email,
-            name: authCtx.user.name,
-            twoFactorEnabled: authCtx.user.twoFactorEnabled,
-          },
+        return {
+          orgs: orgsRes.rows,
+          restaurants: restRes.rows,
           isSaasAdmin,
-          organizations: orgsRes.rows.map((o) => ({
-            id: o.id,
-            name: o.name,
-            status: o.status,
-            trialClaimedAt: o.trial_claimed_at ? o.trial_claimed_at.toISOString() : null,
-            createdAt: o.created_at.toISOString(),
-          })),
-          restaurants: restRes.rows.map((r) => ({
-            id: r.id,
-            organizationId: r.organization_id,
-            slug: r.slug,
-            name: r.name,
-            timezone: r.timezone,
-            currentPlanCode: r.current_plan_code,
-            status: r.status,
-            activatedAt: r.activated_at ? r.activated_at.toISOString() : null,
-            roleCode: r.role_code,
-            roleId: r.role_id,
-            isPrimaryOwner: r.primary_owner_user_id === authCtx.user.id,
-          })),
           activeRestaurantId,
-        });
+          pendingTransferRestaurantIds,
+        };
+      });
+
+      // Résolution autoritaire des permissions effectives (système + rôles personnalisés Premium + DEC-039)
+      const permissionsByRestaurantId = new Map<string, string[]>();
+      for (const rest of base.restaurants) {
+        const actor = await withTenantTransaction(
+          pool,
+          rest.id,
+          (tc) => resolveTenantActor(tc, rest.id, authCtx.user.id),
+          { userId: authCtx.user.id, readOnly: true },
+        );
+        permissionsByRestaurantId.set(
+          rest.id,
+          actor ? Array.from(actor.permissions).sort() : [],
+        );
+      }
+
+      const data = meResponseDataSchema.parse({
+        user: {
+          id: authCtx.user.id,
+          email: authCtx.user.email,
+          name: authCtx.user.name,
+          twoFactorEnabled: authCtx.user.twoFactorEnabled,
+        },
+        isSaasAdmin: base.isSaasAdmin,
+        organizations: base.orgs.map((o) => ({
+          id: o.id,
+          name: o.name,
+          status: o.status,
+          trialClaimedAt: o.trial_claimed_at ? o.trial_claimed_at.toISOString() : null,
+          createdAt: o.created_at.toISOString(),
+        })),
+        restaurants: base.restaurants.map((r) => ({
+          id: r.id,
+          organizationId: r.organization_id,
+          slug: r.slug,
+          name: r.name,
+          timezone: r.timezone,
+          currentPlanCode: r.current_plan_code,
+          status: r.status,
+          activatedAt: r.activated_at ? r.activated_at.toISOString() : null,
+          roleCode: r.role_code,
+          roleId: r.role_id,
+          isPrimaryOwner: r.primary_owner_user_id === authCtx.user.id,
+          permissions: permissionsByRestaurantId.get(r.id) ?? [],
+          hasPendingOwnershipTransfer: base.pendingTransferRestaurantIds.has(r.id),
+        })),
+        activeRestaurantId: base.activeRestaurantId,
       });
 
       return apiSuccess(data, requestId, 200);

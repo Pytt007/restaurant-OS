@@ -5,8 +5,16 @@
  * - Purge tout cache à la réception du message { type: "ROS_CLEAR_CACHE" } (déconnexion).
  */
 
-const STATIC_CACHE = "ros-static-lot0-v1";
-const NEVER_CACHE_PREFIXES = ["/api/", "/r/", "/app/", "/admin/"];
+const STATIC_CACHE = "ros-static-lot0-v2";
+const NEVER_CACHE_PREFIXES = [
+  "/api/",
+  "/r/",
+  "/reservations/",
+  "/invitations/",
+  "/widget/",
+  "/app/",
+  "/admin/",
+];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(

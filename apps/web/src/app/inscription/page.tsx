@@ -1,18 +1,26 @@
 "use client";
 
 import { formatAuthErrorFr, type AuthErrorPayload } from "@/lib/auth-errors";
+import { sanitizeRelativeNextPath } from "@/lib/invitation-client";
 import { ActionButton, AlertBanner, Card, FieldInput } from "@ros/ui";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 
 export default function InscriptionPage() {
   const router = useRouter();
+  const [nextPath, setNextPath] = useState<string>("/app/onboarding");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const sp = new URLSearchParams(window.location.search);
+    setNextPath(sanitizeRelativeNextPath(sp.get("next"), "/app/onboarding"));
+  }, []);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -36,7 +44,7 @@ export default function InscriptionPage() {
         return;
       }
 
-      router.push("/app/onboarding");
+      router.push(nextPath);
     } catch {
       setError("Erreur réseau lors de la création du compte.");
     } finally {
@@ -71,7 +79,11 @@ export default function InscriptionPage() {
           Restaurant<span className="text-[var(--ros-brand-primary)]">OS</span>
         </Link>
         <Link
-          href="/connexion"
+          href={
+            nextPath !== "/app/onboarding"
+              ? `/connexion?next=${encodeURIComponent(nextPath)}`
+              : "/connexion"
+          }
           className="text-sm font-semibold text-[var(--ros-brand-primary)] hover:underline"
         >
           Déjà inscrit ? Connexion
@@ -79,6 +91,14 @@ export default function InscriptionPage() {
       </div>
 
       <Card>
+        {nextPath === "/invitations/rejoindre" ? (
+          <div className="mb-4">
+            <AlertBanner variant="pending" title="Rejoindre une équipe invitante">
+              Créez votre compte avec l&apos;adresse e-mail invitée : vous rejoindrez directement
+              l&apos;établissement sans avoir à en créer un.
+            </AlertBanner>
+          </div>
+        ) : null}
         <h1 className="text-xl font-semibold text-[var(--ros-ink)]">Créer votre compte</h1>
         <p className="mt-1 text-sm text-[var(--ros-text-muted)]">
           Aucune carte bancaire requise. L&apos;essai Pro de 14 jours ne démarre qu&apos;après la

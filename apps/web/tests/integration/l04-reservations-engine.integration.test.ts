@@ -108,6 +108,7 @@ describe("L04 Recette officielle — RES-001..009, QUOTA-001..003, SEC-001, SEC-
         await c.query(`DELETE FROM memberships WHERE restaurant_id = $1`, [rid]);
         await c.query(`DELETE FROM security_events WHERE restaurant_id = $1`, [rid]);
         await c.query(`DELETE FROM user_active_contexts WHERE active_restaurant_id = $1`, [rid]);
+        await c.query(`DELETE FROM audit_events WHERE restaurant_id = $1`, [rid]);
         await c.query(`DELETE FROM restaurants WHERE id = $1`, [rid]);
         await c.query("COMMIT");
       }
@@ -136,10 +137,10 @@ describe("L04 Recette officielle — RES-001..009, QUOTA-001..003, SEC-001, SEC-
     try {
       await c.query("BEGIN");
       await c.query("SELECT set_config('app.tenant_id', $1, true)", [restaurantId]);
-      await c.query(`UPDATE restaurants SET current_plan_code = $2 WHERE id = $1`, [
-        restaurantId,
-        plan,
-      ]);
+      await c.query(
+        `UPDATE restaurants SET current_plan_code = $2, status = 'active', activated_at = COALESCE(activated_at, now()) WHERE id = $1`,
+        [restaurantId, plan],
+      );
       await c.query("COMMIT");
     } finally {
       c.release();

@@ -1,6 +1,7 @@
 "use client";
 
 import { AppShellL02 } from "@/components/AppShellL02";
+import { FloatingFeedbackToast } from "@/components/FloatingFeedbackToast";
 import type { MeResponseData } from "@ros/contracts";
 import {
   ActionButton,
@@ -15,6 +16,18 @@ import {
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
+
+interface WidgetSettingsPayload {
+  slug: string;
+  name: string;
+  planCode: "starter" | "pro" | "premium";
+  widgetEnabled: boolean;
+  publicDescription: string | null;
+  widgetAllowedOrigins: string[];
+  frameAncestors: string;
+  publicBookingPath: string;
+  widgetEmbedPath: string | null;
+}
 
 function roleLabelFr(roleCode: string): string {
   switch (roleCode) {
@@ -58,6 +71,12 @@ export default function AppWorkspacePage() {
   const [editName, setEditName] = useState("");
   const [editTimezone, setEditTimezone] = useState("Africa/Abidjan");
 
+  // État page publique & widget intégrable (P1-5)
+  const [widgetSettings, setWidgetSettings] = useState<WidgetSettingsPayload | null>(null);
+  const [publicDescription, setPublicDescription] = useState("");
+  const [originsText, setOriginsText] = useState("");
+  const [savingWidget, setSavingWidget] = useState(false);
+
   // État activation 2FA TOTP + codes de secours
   const [twoFaPassword, setTwoFaPassword] = useState("");
   const [totpSetup, setTotpSetup] = useState<{ totpURI: string; backupCodes: string[] } | null>(
@@ -65,6 +84,26 @@ export default function AppWorkspacePage() {
   );
   const [totpVerifyCode, setTotpVerifyCode] = useState("");
   const [busy, setBusy] = useState(false);
+
+  async function loadWidgetSettings(restaurantId: string) {
+    try {
+      const res = await fetch(`/api/v1/restaurants/${restaurantId}/widget-settings`, {
+        cache: "no-store",
+      });
+      if (!res.ok) {
+        setWidgetSettings(null);
+        return;
+      }
+      const json = (await res.json()) as { data?: WidgetSettingsPayload };
+      if (json.data) {
+        setWidgetSettings(json.data);
+        setPublicDescription(json.data.publicDescription ?? "");
+        setOriginsText(json.data.widgetAllowedOrigins.join("\n"));
+      }
+    } catch {
+      setWidgetSettings(null);
+    }
+  }
 
   async function loadMe() {
     const res = await fetch("/api/v1/me", { cache: "no-store" });
@@ -78,6 +117,17 @@ export default function AppWorkspacePage() {
     if (active) {
       setEditName(active.name);
       setEditTimezone(active.timezone);
+      const canReadWidget =
+        active.permissions.length > 0
+          ? active.permissions.includes("table:read") || active.permissions.includes("schedule:write")
+          : active.roleCode === "owner" || active.roleCode === "manager";
+      if (canReadWidget) {
+        await loadWidgetSettings(active.id);
+      } else {
+        setWidgetSettings(null);
+      }
+    } else {
+      setWidgetSettings(null);
     }
   }
 
@@ -129,6 +179,65 @@ export default function AppWorkspacePage() {
       setFeedback({ type: "success", message: "Paramètres de l'établissement enregistrés." });
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function handleSaveWidgetSettings(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!me?.activeRestaurantId || !widgetSettings) return;
+    setFeedback(null);
+    setSavingWidget(true);
+    try {
+      const parsedOrigins = widgetSettings.widgetEnabled
+        ? originsText
+            .split(/[\n,;]+/)
+            .map((line) => line.trim())
+            .filter(Boolean)
+        : [];
+      const res = await fetch(
+        `/api/v1/restaurants/${me.activeRestaurantId}/widget-settings`,
+        {
+          method: "PUT",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            publicDescription: publicDescription.trim() || null,
+            widgetAllowedOrigins: parsedOrigins,
+          }),
+        },
+      );
+      const json = (await res.json()) as {
+        data?: WidgetSettingsPayload;
+        error?: { message?: string };
+      };
+      if (!res.ok || !json.data) {
+        setFeedback({
+          type: "danger",
+          message:
+            json.error?.message ?? "Impossible d'enregistrer les paramètres publics et widget.",
+        });
+        return;
+      }
+      setWidgetSettings(json.data);
+      setPublicDescription(json.data.publicDescription ?? "");
+      setOriginsText(json.data.widgetAllowedOrigins.join("\n"));
+      setFeedback({
+        type: "success",
+        message: "Paramètres de la page publique et du widget enregistrés.",
+      });
+    } finally {
+      setSavingWidget(false);
+    }
+  }
+
+  async function copyToClipboard(text: string, label: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+      setFeedback({ type: "success", message: `${label} copié dans le presse-papiers.` });
+    } catch {
+      setFeedback({
+        type: "danger",
+        message: "Copie bloquée par le navigateur : sélectionnez et copiez le lien manuellement.",
+      });
     }
   }
 
@@ -198,6 +307,45 @@ export default function AppWorkspacePage() {
   const activeRestaurant =
     me.restaurants.find((r) => r.id === me.activeRestaurantId) ?? null;
 
+  const activePermissions = activeRestaurant?.permissions ?? [];
+  const canEditRestaurant = Boolean(activeRestaurant && activeRestaurant.roleCode === "owner");
+  const canEditSettings = activeRestaurant
+    ? activePermissions.length > 0
+      ? activePermissions.includes("schedule:write")
+      : activeRestaurant.roleCode === "owner" || activeRestaurant.roleCode === "manager"
+    : false;
+  const isRestaurantDirty = Boolean(
+    canEditRestaurant &&
+      activeRestaurant &&
+      (editName.trim() !== activeRestaurant.name || editTimezone.trim() !== activeRestaurant.timezone),
+  );
+  const isWidgetDirty = Boolean(
+    canEditSettings &&
+      widgetSettings &&
+      (publicDescription.trim() !== (widgetSettings.publicDescription ?? "").trim() ||
+        (widgetSettings.widgetEnabled &&
+          originsText.trim() !== widgetSettings.widgetAllowedOrigins.join("\n").trim())),
+  );
+  const canManageBilling = activeRestaurant
+    ? activePermissions.length > 0
+      ? activePermissions.includes("billing:change")
+      : activeRestaurant.isPrimaryOwner
+    : false;
+  const currentOrigin =
+    typeof window !== "undefined" ? window.location.origin : "";
+  const fullPublicUrl = widgetSettings
+    ? `${currentOrigin}${widgetSettings.publicBookingPath}`
+    : activeRestaurant
+      ? `${currentOrigin}/r/${activeRestaurant.slug}`
+      : "";
+  const fullWidgetUrl =
+    widgetSettings && widgetSettings.widgetEmbedPath
+      ? `${currentOrigin}${widgetSettings.widgetEmbedPath}`
+      : null;
+  const widgetIframeSnippet = fullWidgetUrl
+    ? `<iframe src="${fullWidgetUrl}" title="Réserver — ${widgetSettings?.name ?? activeRestaurant?.name ?? "Restaurant"}" width="100%" height="720" style="border:0;border-radius:15px;" loading="lazy"></iframe>`
+    : null;
+
   return (
     <AppShellL02 me={me}>
         <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -232,12 +380,20 @@ export default function AppWorkspacePage() {
                 <p className="text-sm text-[var(--ros-text-muted)]">
                   Aucun établissement configuré pour le moment.
                 </p>
-                <Link
-                  href="/app/onboarding"
-                  className={getActionButtonClassName("primary")}
-                >
-                  Créer une organisation et un restaurant
-                </Link>
+                <div className="flex flex-wrap gap-2">
+                  <Link
+                    href="/app/onboarding"
+                    className={getActionButtonClassName("primary")}
+                  >
+                    Créer une organisation et un restaurant
+                  </Link>
+                  <Link
+                    href="/invitations/rejoindre"
+                    className={getActionButtonClassName("secondary")}
+                  >
+                    Accepter une invitation →
+                  </Link>
+                </div>
               </div>
             ) : (
               <div className="mt-3 flex flex-col gap-4">
@@ -277,6 +433,7 @@ export default function AppWorkspacePage() {
                       label="Nom du restaurant"
                       value={editName}
                       onChange={(e) => setEditName(e.target.value)}
+                      disabled={!canEditRestaurant}
                       required
                       minLength={2}
                     />
@@ -285,11 +442,23 @@ export default function AppWorkspacePage() {
                       label="Fuseau horaire IANA"
                       value={editTimezone}
                       onChange={(e) => setEditTimezone(e.target.value)}
+                      disabled={!canEditRestaurant}
                       required
                     />
-                    <ActionButton type="submit" disabled={busy}>
-                      Enregistrer les modifications
-                    </ActionButton>
+                    {canEditRestaurant ? (
+                      <div className="flex flex-wrap items-center gap-2">
+                        <ActionButton type="submit" disabled={busy}>
+                          Enregistrer les modifications
+                        </ActionButton>
+                        {isRestaurantDirty ? (
+                          <StatusBadge variant="pending">Modifications non enregistrées</StatusBadge>
+                        ) : null}
+                      </div>
+                    ) : (
+                      <p className="text-xs text-[var(--ros-text-muted)]">
+                        Modification réservée au propriétaire.
+                      </p>
+                    )}
                   </form>
                 ) : null}
               </div>
@@ -374,6 +543,191 @@ export default function AppWorkspacePage() {
             ) : null}
           </Card>
         </section>
+
+        {/* P1-5 : Page publique de réservation, description & Widget intégrable selon la formule */}
+        {activeRestaurant && widgetSettings ? (
+          <Card>
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h2 className="text-base font-semibold text-[var(--ros-ink)]">
+                  Page publique de réservation &amp; Widget intégrable
+                </h2>
+                <p className="mt-1 text-xs text-[var(--ros-text-muted)]">
+                  Partagez votre lien public de réservation sans compte client, personnalisez votre
+                  présentation et configurez les origines autorisées du widget.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <NeutralBadge>Formule {widgetSettings.planCode.toUpperCase()}</NeutralBadge>
+                <StatusBadge variant={activeRestaurant.status === "active" ? "success" : "pending"}>
+                  {activeRestaurant.status === "active"
+                    ? "Réservations publiques ouvertes"
+                    : "Brouillon — page publique fermée"}
+                </StatusBadge>
+              </div>
+            </div>
+
+            {activeRestaurant.status !== "active" ? (
+              <div className="mt-4">
+                <AlertBanner variant="pending" title="Établissement non encore activé">
+                  Votre lien public ci-dessous ne sera accessible aux clients qu&apos;après
+                  activation de l&apos;établissement (horaires, zones et tables configurés).
+                  {canManageBilling ? (
+                    <>
+                      {" "}
+                      <Link href="/app/abonnement" className="font-semibold underline">
+                        Activer l&apos;établissement →
+                      </Link>
+                    </>
+                  ) : null}
+                </AlertBanner>
+              </div>
+            ) : null}
+
+            <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
+              <div className="flex flex-col gap-3 rounded-[var(--ros-radius-control)] border border-[var(--ros-border)] bg-[var(--ros-bg)] p-4">
+                <p className="text-xs font-semibold text-[var(--ros-ink)]">
+                  Lien public de réservation
+                </p>
+                <code className="block break-all rounded-[var(--ros-radius-control)] border border-[var(--ros-border)] bg-[var(--ros-surface)] px-3 py-2 text-xs text-[var(--ros-ink)]">
+                  {fullPublicUrl}
+                </code>
+                <div className="flex flex-wrap gap-2">
+                  <ActionButton
+                    variant="secondary"
+                    onClick={() => void copyToClipboard(fullPublicUrl, "Lien public")}
+                  >
+                    Copier le lien public
+                  </ActionButton>
+                  {activeRestaurant.status === "active" ? (
+                    <Link
+                      href={widgetSettings.publicBookingPath}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className={getActionButtonClassName("secondary")}
+                    >
+                      Ouvrir la page publique ↗
+                    </Link>
+                  ) : null}
+                </div>
+
+                <div className="border-t border-[var(--ros-border)] pt-3">
+                  <p className="text-xs font-semibold text-[var(--ros-ink)]">
+                    Widget intégrable (iframe)
+                  </p>
+                  {widgetSettings.widgetEnabled && fullWidgetUrl && widgetIframeSnippet ? (
+                    <div className="mt-2 flex flex-col gap-2">
+                      <code className="block break-all rounded-[var(--ros-radius-control)] border border-[var(--ros-border)] bg-[var(--ros-surface)] px-3 py-2 text-xs text-[var(--ros-ink)]">
+                        {fullWidgetUrl}
+                      </code>
+                      <div className="flex flex-wrap gap-2">
+                        <ActionButton
+                          variant="secondary"
+                          onClick={() => void copyToClipboard(fullWidgetUrl, "URL du widget")}
+                        >
+                          Copier l&apos;URL widget
+                        </ActionButton>
+                        <ActionButton
+                          variant="secondary"
+                          onClick={() =>
+                            void copyToClipboard(widgetIframeSnippet, "Code d'intégration iframe")
+                          }
+                        >
+                          Copier le code iframe
+                        </ActionButton>
+                      </div>
+                      <p className="text-[11px] text-[var(--ros-text-muted)]">
+                        Politique CSP active :{" "}
+                        <code className="font-mono">{widgetSettings.frameAncestors}</code>
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="mt-2">
+                      <AlertBanner variant="pending">
+                        Le widget intégrable est réservé aux formules Pro et Premium. En Starter,
+                        votre page publique <code className="font-mono">{widgetSettings.publicBookingPath}</code>{" "}
+                        reste entièrement utilisable.
+                      </AlertBanner>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <form onSubmit={handleSaveWidgetSettings} className="flex flex-col gap-3">
+                <div className="flex flex-col gap-1.5">
+                  <label
+                    htmlFor="public-description-input"
+                    className="text-sm font-medium text-[var(--ros-ink)]"
+                  >
+                    Description publique de l&apos;établissement
+                  </label>
+                  <textarea
+                    id="public-description-input"
+                    rows={3}
+                    maxLength={400}
+                    disabled={!canEditSettings || savingWidget}
+                    value={publicDescription}
+                    onChange={(e) => setPublicDescription(e.target.value)}
+                    placeholder="Ex. Cuisine ivoirienne contemporaine face à la lagune, terrasse ombragée et salon privé."
+                    className="w-full rounded-[var(--ros-radius-control)] border border-[var(--ros-border)] bg-[var(--ros-surface)] px-3 py-2 text-sm text-[var(--ros-ink)] outline-none focus:border-[var(--ros-brand-primary)] disabled:opacity-60"
+                  />
+                  <span className="text-xs text-[var(--ros-text-muted)]">
+                    Affichée sur votre page de réservation publique ({publicDescription.length}/400
+                    caractères).
+                  </span>
+                </div>
+
+                {widgetSettings.widgetEnabled ? (
+                  <div className="flex flex-col gap-1.5">
+                    <label
+                      htmlFor="widget-origins-input"
+                      className="text-sm font-medium text-[var(--ros-ink)]"
+                    >
+                      Origines autorisées pour le widget (1 URL par ligne)
+                    </label>
+                    <textarea
+                      id="widget-origins-input"
+                      rows={3}
+                      disabled={!canEditSettings || savingWidget}
+                      value={originsText}
+                      onChange={(e) => setOriginsText(e.target.value)}
+                      placeholder={"https://mon-restaurant.ci\nhttps://www.mon-restaurant.ci"}
+                      className="w-full rounded-[var(--ros-radius-control)] border border-[var(--ros-border)] bg-[var(--ros-surface)] px-3 py-2 font-mono text-xs text-[var(--ros-ink)] outline-none focus:border-[var(--ros-brand-primary)] disabled:opacity-60"
+                    />
+                    <span className="text-xs text-[var(--ros-text-muted)]">
+                      Origines HTTPS exactes autorisées à intégrer votre widget (zéro wildcard
+                      « * »).
+                    </span>
+                  </div>
+                ) : null}
+
+                {canEditSettings ? (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <ActionButton type="submit" disabled={savingWidget}>
+                      {savingWidget
+                        ? "Enregistrement..."
+                        : "Enregistrer les paramètres publics & widget"}
+                    </ActionButton>
+                    {isWidgetDirty ? (
+                      <StatusBadge variant="pending">Modifications non enregistrées</StatusBadge>
+                    ) : null}
+                  </div>
+                ) : (
+                  <p className="text-xs text-[var(--ros-text-muted)]">
+                    Permission <code className="font-mono">schedule:write</code> requise pour
+                    modifier la description publique ou les origines widget.
+                  </p>
+                )}
+              </form>
+            </div>
+          </Card>
+        ) : null}
+
+        <FloatingFeedbackToast
+          variant={feedback?.type ?? "success"}
+          message={feedback?.message}
+          onDismiss={() => setFeedback(null)}
+        />
     </AppShellL02>
   );
 }

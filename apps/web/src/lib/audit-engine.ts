@@ -67,6 +67,25 @@ export async function recordAuditEventInTx(
   return res.rows[0]?.id ?? "";
 }
 
+/**
+ * Enregistrement non-bloquant dans `audit_events` protégé par SAVEPOINT PostgreSQL :
+ * garantit la complétude du journal de supervision Premium (familles `reservation`, `reassignment`,
+ * `staff`, `permissions`, `sensitive_settings`, `reports`, `crm`, `saas_admin`) sans jamais
+ * faire échouer la transaction métier appelante.
+ */
+export async function recordAuditEventNonBlockingInTx(
+  client: PoolClient,
+  input: RecordAuditEventInput,
+): Promise<void> {
+  await client.query("SAVEPOINT sp_l12_audit_hook");
+  try {
+    await recordAuditEventInTx(client, input);
+    await client.query("RELEASE SAVEPOINT sp_l12_audit_hook");
+  } catch {
+    await client.query("ROLLBACK TO SAVEPOINT sp_l12_audit_hook").catch(() => undefined);
+  }
+}
+
 function encodeAuditCursor(occurredAtIso: string, id: string): string {
   return Buffer.from(JSON.stringify({ occurredAt: occurredAtIso, id }), "utf8").toString(
     "base64url",

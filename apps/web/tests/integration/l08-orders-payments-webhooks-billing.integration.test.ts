@@ -182,6 +182,7 @@ describe("L08 Intégration PG16 — Commandes, Simulateur Jèko, Webhooks HMAC (
         await c.query(`DELETE FROM invitations WHERE restaurant_id = $1`, [rid]);
         await c.query(`DELETE FROM security_events WHERE restaurant_id = $1`, [rid]);
         await c.query(`DELETE FROM memberships WHERE restaurant_id = $1`, [rid]);
+        await c.query(`DELETE FROM audit_events WHERE restaurant_id = $1`, [rid]);
         await c.query(`DELETE FROM restaurants WHERE id = $1`, [rid]);
         await c.query("COMMIT");
       }

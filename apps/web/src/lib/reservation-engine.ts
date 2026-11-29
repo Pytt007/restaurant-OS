@@ -1,9 +1,11 @@
 import "server-only";
 import { createHash, randomBytes } from "node:crypto";
+import { recordAuditEventNonBlockingInTx } from "@/lib/audit-engine";
 import { loadRestaurantAvailabilitySnapshot } from "@/lib/availability-db";
 import {
   cancelPendingReservationRemindersInTx,
   enqueueReservationLifecycleNonBlockingInTx,
+  rescheduleReservationNotificationsNonBlockingInTx,
 } from "@/lib/notification-engine";
 import { generateOpaqueToken, hashToken } from "@/lib/rbac";
 import { syncAndLoadRestaurantSubscriptionInTx } from "@/lib/subscription-engine";
@@ -125,6 +127,7 @@ interface LockedRestaurantRow {
   id: string;
   name: string;
   slug: string;
+  status: "draft" | "active" | "suspended" | "closed";
   timezone: string;
   current_plan_code: PlanCode;
   confirmation_mode: ConfirmationMode;
@@ -138,7 +141,7 @@ async function lockRestaurant(
   restaurantId: string,
 ): Promise<LockedRestaurantRow | null> {
   const res = await client.query<LockedRestaurantRow>(
-    `SELECT id, name, slug, timezone, current_plan_code,
+    `SELECT id, name, slug, status, timezone, current_plan_code,
             confirmation_mode, pending_ttl_minutes, self_cancel_cutoff_hours, quota_cycle_anchor_day
      FROM restaurants
      WHERE id = $1
@@ -233,16 +236,20 @@ export async function cleanupExpiredPendingReservationsInTx(
 }
 
 /**
- * Résout la fenêtre de service effective contenant `startsAtUtc`, en gérant les services
- * traversant minuit (vérifie le jour local courant ET la veille locale J-1).
+ * Résout TOUTES les fenêtres de service effectives valides contenant `startsAtUtc` (P1-3),
+ * en gérant les services traversant minuit (veille locale J-1 + jour courant) ET les services
+ * qui se chevauchent (ex. Dîner 18:30–23:00 120m + Soirée Lounge 22:00–01:00 90m à 22:00).
+ *
+ * Ne rejette un créneau qu'après avoir évalué l'ensemble des fenêtres candidates couvrant l'horaire,
+ * tout en préservant strictement le préavis minimal, l'horizon 90j, le pas 15m et RES-003.
  */
-function resolveMatchingServiceWindow(params: {
+export function resolveMatchingServiceWindows(params: {
   startsAtUtc: Date;
   timeZone: string;
   nowUtc: Date;
   schedules: Parameters<typeof resolveEffectiveServiceWindows>[2];
   exceptions: Parameters<typeof resolveEffectiveServiceWindows>[3];
-}): EffectiveServiceWindow {
+}): EffectiveServiceWindow[] {
   const { startsAtUtc, timeZone, nowUtc, schedules, exceptions } = params;
 
   const minNoticeMs = nowUtc.getTime() + AVAILABILITY_POLICY_V42.minNoticeMinutes * 60 * 1000;
@@ -274,6 +281,10 @@ function resolveMatchingServiceWindow(params: {
   ];
 
   const startMs = startsAtUtc.getTime();
+  const validMatches: EffectiveServiceWindow[] = [];
+  let sawExceedsClosing = false;
+  let stepMismatchMinutes: number | null = null;
+
   for (const win of candidateWindows) {
     const winStartMs = win.windowStartUtc.getTime();
     const winEndMs = win.windowEndUtc.getTime();
@@ -282,20 +293,36 @@ function resolveMatchingServiceWindow(params: {
 
     if (startMs < winStartMs || startMs >= winEndMs) continue;
     if ((startMs - winStartMs) % stepMs !== 0) {
-      throw new ReservationEngineError(
-        422,
-        "BUSINESS_RULE",
-        `L'horaire doit être aligné sur un pas de ${win.slotStepMinutes} minutes (DEC-062).`,
-      );
+      if (stepMismatchMinutes === null) {
+        stepMismatchMinutes = win.slotStepMinutes;
+      }
+      continue;
     }
     if (startMs + durationMs > winEndMs) {
-      throw new ReservationEngineError(
-        422,
-        "BUSINESS_RULE",
-        "La durée complète du service dépasse l'heure de fermeture (RES-003).",
-      );
+      sawExceedsClosing = true;
+      continue;
     }
-    return win;
+    validMatches.push(win);
+  }
+
+  if (validMatches.length > 0) {
+    return validMatches;
+  }
+
+  if (sawExceedsClosing) {
+    throw new ReservationEngineError(
+      422,
+      "BUSINESS_RULE",
+      "La durée complète du service dépasse l'heure de fermeture (RES-003).",
+    );
+  }
+
+  if (stepMismatchMinutes !== null) {
+    throw new ReservationEngineError(
+      422,
+      "BUSINESS_RULE",
+      `L'horaire doit être aligné sur un pas de ${stepMismatchMinutes} minutes (DEC-062).`,
+    );
   }
 
   throw new ReservationEngineError(
@@ -595,6 +622,28 @@ export async function createReservationInTransaction(
     };
   }
 
+  // 1b. Contrôle strict du statut de l'établissement (P0-1) :
+  // - suspended / closed : aucune nouvelle réservation (ni publique, ni widget, ni interne)
+  // - draft : les réservations publiques et widget sont strictement bloquées (zéro contournement API),
+  //   tandis que la préparation interne (source='staff') reste autorisée avant activation.
+  if (restaurant.status === "suspended" || restaurant.status === "closed") {
+    throw new ReservationEngineError(
+      403,
+      "FORBIDDEN",
+      "Cet établissement n'accepte pas de nouvelles réservations dans son état actuel.",
+    );
+  }
+  if (
+    (params.source === "public" || params.source === "widget") &&
+    restaurant.status !== "active"
+  ) {
+    throw new ReservationEngineError(
+      403,
+      "FORBIDDEN",
+      "Les réservations publiques et widget ne sont pas encore ouvertes pour cet établissement.",
+    );
+  }
+
   // 2. Nettoyage inline des réservations pending échues avant contrôle quota & capacité (RES-008)
   await cleanupExpiredPendingReservationsInTx(client, params.restaurantId, nowUtc);
 
@@ -653,7 +702,7 @@ export async function createReservationInTransaction(
     throw new ReservationEngineError(404, "NOT_FOUND", "Établissement introuvable.");
   }
 
-  const matchedWindow = resolveMatchingServiceWindow({
+  const matchedWindows = resolveMatchingServiceWindows({
     startsAtUtc: params.startsAtUtc,
     timeZone: restaurant.timezone,
     nowUtc,
@@ -662,44 +711,59 @@ export async function createReservationInTransaction(
   });
 
   const serviceStart = params.startsAtUtc;
-  const serviceEnd = new Date(
-    serviceStart.getTime() + matchedWindow.durationMinutes * 60 * 1000,
-  );
 
-  // 5. Attribution automatique (ou table demandée côté staff uniquement)
-  let chosenAllocation: TableAllocationCandidate | null = null;
+  // 5. Attribution automatique (ou table demandée côté staff uniquement) en évaluant les fenêtres candidates valides (P1-3)
+  let preferredTargetTable: (typeof snapshot.tables)[number] | undefined;
   if (params.preferredTableId && params.actorKind === "staff") {
-    const targetTable = snapshot.tables.find((t) => t.id === params.preferredTableId);
-    if (!targetTable || !targetTable.isActive || !targetTable.zoneIsActive) {
+    preferredTargetTable = snapshot.tables.find((t) => t.id === params.preferredTableId);
+    if (!preferredTargetTable || !preferredTargetTable.isActive || !preferredTargetTable.zoneIsActive) {
       throw new ReservationEngineError(422, "BUSINESS_RULE", "Table demandée inactive ou introuvable.");
     }
-    if (params.partySize < targetTable.minCapacity || params.partySize > targetTable.maxCapacity) {
+    if (
+      params.partySize < preferredTargetTable.minCapacity ||
+      params.partySize > preferredTargetTable.maxCapacity
+    ) {
       throw new ReservationEngineError(
         422,
         "BUSINESS_RULE",
-        `La table ${targetTable.label} accepte entre ${targetTable.minCapacity} et ${targetTable.maxCapacity} couverts.`,
+        `La table ${preferredTargetTable.label} accepte entre ${preferredTargetTable.minCapacity} et ${preferredTargetTable.maxCapacity} couverts.`,
       );
     }
-    const evalSingle = evaluateTableAllocations({
-      partySize: params.partySize,
-      slotStartUtc: serviceStart,
-      slotEndUtc: serviceEnd,
-      tables: [targetTable],
-      combinations: [],
-      activeBlocks: snapshot.activeBlocks,
-    });
-    chosenAllocation = evalSingle.best;
-  } else {
-    const evalAll = evaluateTableAllocations({
-      partySize: params.partySize,
-      slotStartUtc: serviceStart,
-      slotEndUtc: serviceEnd,
-      tables: snapshot.tables,
-      combinations: snapshot.combinations,
-      activeBlocks: snapshot.activeBlocks,
-      preferredZoneId: params.preferredZoneId,
-    });
-    chosenAllocation = evalAll.best;
+  }
+
+  let matchedWindow: EffectiveServiceWindow = matchedWindows[0]!;
+  let serviceEnd = new Date(serviceStart.getTime() + matchedWindow.durationMinutes * 60 * 1000);
+  let chosenAllocation: TableAllocationCandidate | null = null;
+
+  for (const candidateWin of matchedWindows) {
+    const candidateEnd = new Date(
+      serviceStart.getTime() + candidateWin.durationMinutes * 60 * 1000,
+    );
+    const allocation = preferredTargetTable
+      ? evaluateTableAllocations({
+          partySize: params.partySize,
+          slotStartUtc: serviceStart,
+          slotEndUtc: candidateEnd,
+          tables: [preferredTargetTable],
+          combinations: [],
+          activeBlocks: snapshot.activeBlocks,
+        }).best
+      : evaluateTableAllocations({
+          partySize: params.partySize,
+          slotStartUtc: serviceStart,
+          slotEndUtc: candidateEnd,
+          tables: snapshot.tables,
+          combinations: snapshot.combinations,
+          activeBlocks: snapshot.activeBlocks,
+          preferredZoneId: params.preferredZoneId,
+        }).best;
+
+    if (allocation) {
+      matchedWindow = candidateWin;
+      serviceEnd = candidateEnd;
+      chosenAllocation = allocation;
+      break;
+    }
   }
 
   if (!chosenAllocation) {
@@ -858,6 +922,26 @@ export async function createReservationInTransaction(
     customerEmail: customer.email,
     eventType: initialState === "pending" ? "reservation_pending" : "reservation_confirmed",
     nowUtc,
+  });
+
+  // Journal d'audit Premium (famille reservation — création)
+  await recordAuditEventNonBlockingInTx(client, {
+    restaurantId: params.restaurantId,
+    actorUserId: params.actorUserId,
+    actorKind: params.actorKind === "staff" ? "staff" : "guest",
+    eventFamily: "reservation",
+    action: "reservation_created",
+    objectKind: "reservation",
+    objectId: summary.id,
+    diff: {
+      publicReference: summary.publicReference,
+      state: summary.state,
+      source: summary.source,
+      partySize: summary.partySize,
+      startsAt: summary.startsAt,
+      serviceName: summary.serviceName,
+      tableLabels: summary.tableLabels,
+    },
   });
 
   // Stockage idempotence SANS le jeton brut (jamais de secret en clair en base)
@@ -1105,6 +1189,25 @@ export async function transitionReservationInTransaction(
 
   const updatedSummary = (await loadReservationSummaryInTx(client, params.restaurantId, current.id))!;
 
+  // P1-7 : dès qu'une réservation atteint un état terminal (completed, no_show, canceled, rejected, expired),
+  // annuler immédiatement tout rappel futur planifié ou en cours de leasing (non-bloquant via SAVEPOINT).
+  if (!ACTIVE_OCCUPANCY_RESERVATION_STATES.has(params.targetState)) {
+    await client.query("SAVEPOINT sp_l10_terminal_reminder_cancel");
+    try {
+      await cancelPendingReservationRemindersInTx(
+        client,
+        params.restaurantId,
+        current.id,
+        `reservation_${params.targetState}`,
+      );
+      await client.query("RELEASE SAVEPOINT sp_l10_terminal_reminder_cancel");
+    } catch {
+      await client
+        .query("ROLLBACK TO SAVEPOINT sp_l10_terminal_reminder_cancel")
+        .catch(() => undefined);
+    }
+  }
+
   // Enqueue outbox transactionnel non-bloquant (annulation/refus stoppe tout rappel — NOTIF-006, NOTIF-007)
   const mappedEventType =
     params.targetState === "confirmed"
@@ -1134,6 +1237,22 @@ export async function transitionReservationInTransaction(
       nowUtc,
     });
   }
+
+  await recordAuditEventNonBlockingInTx(client, {
+    restaurantId: params.restaurantId,
+    actorUserId: params.actorUserId,
+    actorKind: params.actorKind === "staff" ? "staff" : params.actorKind === "guest" ? "guest" : "system",
+    eventFamily: "reservation",
+    action: `reservation_${params.targetState}`,
+    objectKind: "reservation",
+    objectId: updatedSummary.id,
+    diff: {
+      publicReference: updatedSummary.publicReference,
+      fromState: current.state,
+      toState: params.targetState,
+      reason: params.reason ?? null,
+    },
+  });
 
   return updatedSummary;
 }
@@ -1341,36 +1460,48 @@ export async function updateOrReassignReservationInTransaction(
       `Impossible de modifier une réservation en état « ${current.state} ».`,
     );
   }
-
-  let nextStart = new Date(current.service_start);
-  let nextEnd = new Date(current.service_end);
-  let nextDuration = Number(current.duration_minutes);
-  let nextServiceId = current.service_id;
-  let nextServiceName = current.service_name;
-
-  if (params.startsAtUtc && params.startsAtUtc.getTime() !== nextStart.getTime()) {
-    const localDate = utcToLocalDateString(params.startsAtUtc, restaurant.timezone);
-    const snapshot = await loadRestaurantAvailabilitySnapshot(client, params.restaurantId, localDate);
-    if (!snapshot) {
-      throw new ReservationEngineError(404, "NOT_FOUND", "Établissement introuvable.");
-    }
-    const win = resolveMatchingServiceWindow({
-      startsAtUtc: params.startsAtUtc,
-      timeZone: restaurant.timezone,
-      nowUtc,
-      schedules: snapshot.schedules,
-      exceptions: snapshot.exceptions,
-    });
-    nextStart = params.startsAtUtc;
-    nextDuration = win.durationMinutes;
-    nextEnd = new Date(nextStart.getTime() + nextDuration * 60 * 1000);
-    nextServiceId = win.serviceId;
-    nextServiceName = win.serviceName;
+  if (params.startsAtUtc !== undefined) {
+    throw new ReservationEngineError(
+      422,
+      "BUSINESS_RULE",
+      "La modification de la date ou de l'heure doit passer par l'endpoint dédié POST /reschedule.",
+    );
   }
+
+  const prevAllocRes = await client.query<{ table_id: string; label: string }>(
+    `SELECT a.table_id, t.label
+     FROM reservation_table_allocations a
+     INNER JOIN dining_tables t ON t.id = a.table_id AND t.restaurant_id = a.restaurant_id
+     WHERE a.restaurant_id = $1 AND a.reservation_id = $2 AND a.active = true
+     ORDER BY t.label ASC`,
+    [params.restaurantId, current.id],
+  );
+  const previousTableIds = prevAllocRes.rows.map((r) => r.table_id);
+  const previousTableLabels = prevAllocRes.rows.map((r) => r.label);
+
+  // Garde-fou P2/P3 : interdit une réaffectation redondante vers la même table déjà attribuée
+  if (
+    params.eventType === "reservation_reassigned" &&
+    params.targetTableId &&
+    !params.partySize &&
+    previousTableIds.length === 1 &&
+    previousTableIds[0] === params.targetTableId
+  ) {
+    throw new ReservationEngineError(
+      422,
+      "BUSINESS_RULE",
+      `Cette réservation est déjà attribuée à la table ${previousTableLabels[0] ?? "sélectionnée"}.`,
+    );
+  }
+
+  const nextStart = new Date(current.service_start);
+  const nextEnd = new Date(current.service_end);
+  const nextDuration = Number(current.duration_minutes);
+  const nextServiceId = current.service_id;
+  const nextServiceName = current.service_name;
 
   const nextPartySize = params.partySize ?? Number(current.party_size);
   const needsRealloc =
-    nextStart.getTime() !== new Date(current.service_start).getTime() ||
     nextPartySize !== Number(current.party_size) ||
     Boolean(params.destinationZoneId) ||
     Boolean(params.targetTableId);
@@ -1415,16 +1546,6 @@ export async function updateOrReassignReservationInTransaction(
     ],
   );
 
-  // Aligne l'expiration du lien privé actif si l'heure de début a changé (DEC-069)
-  if (nextStart.getTime() !== new Date(current.service_start).getTime()) {
-    await client.query(
-      `UPDATE reservation_access_tokens
-       SET expires_at = $3::timestamptz
-       WHERE restaurant_id = $1 AND reservation_id = $2 AND revoked_at IS NULL`,
-      [params.restaurantId, current.id, computePrivateTokenExpiresAt(nextStart).toISOString()],
-    );
-  }
-
   await client.query(
     `INSERT INTO reservation_events (
        restaurant_id, reservation_id, actor_user_id, actor_kind, from_state, to_state, event_type, metadata_redacted
@@ -1460,7 +1581,388 @@ export async function updateOrReassignReservationInTransaction(
     nowUtc,
   });
 
+  if (params.eventType === "reservation_updated") {
+    await recordAuditEventNonBlockingInTx(client, {
+      restaurantId: params.restaurantId,
+      actorUserId: params.actorUserId,
+      actorKind: "staff",
+      eventFamily: "reservation",
+      action: params.eventType,
+      objectKind: "reservation",
+      objectId: updatedSummary.id,
+      diff: {
+        publicReference: updatedSummary.publicReference,
+        previousPartySize: Number(current.party_size),
+        newPartySize: updatedSummary.partySize,
+        previousTableLabels,
+        newTableLabels: updatedSummary.tableLabels,
+        notesUpdated: params.notes !== undefined,
+      },
+    });
+  }
+
   return updatedSummary;
+}
+
+export interface RescheduleReservationResult {
+  idempotentReplay: boolean;
+  data: {
+    reservation: ReservationSummary;
+    previousStartsAt: string;
+    previousEndsAt: string;
+    previousServiceName: string;
+    previousTableLabels: string[];
+  };
+}
+
+/**
+ * Replanification atomique dédiée (`POST /restaurants/{id}/reservations/{reservationId}/reschedule`) :
+ * - Réservations éligibles UNIQUEMENT en état `pending` ou `confirmed`
+ * - Vérifie statut établissement (`closed`/`suspended` refusés) et droits abonnement (`canManageExistingReservations`)
+ * - Concurrence optimiste (`expectedVersion`) + idempotence optionnelle (`idempotency_keys`)
+ * - Évalue toutes les fenêtres candidates (y compris chevauchantes / passage minuit) et alloue sous GiST + SAVEPOINT
+ * - Préserve intégralement ID, référence `ROS-...`, historique et lien privé (expiration recalée à `newStartsAt + 24h`)
+ * - ZÉRO consommation supplémentaire du quota Starter (imputation conservée au cycle de création)
+ * - Annule les anciens rappels, reprogramme le nouveau si éligible et enqueue une notification locale `reservation_modified`
+ * - Enregistre `reservation_events` (`reservation_rescheduled`) et `audit_events` (`before`/`after` détaillés).
+ */
+export async function rescheduleReservationInTransaction(
+  client: PoolClient,
+  params: {
+    restaurantId: string;
+    reservationId: string;
+    actorUserId: string;
+    expectedVersion: number;
+    startsAtUtc: Date;
+    partySize?: number | undefined;
+    destinationZoneId?: string | undefined;
+    targetTableId?: string | undefined;
+    reason?: string | undefined;
+    idempotencyKey?: string | null | undefined;
+    requestHash?: string | undefined;
+    nowUtc?: Date;
+  },
+): Promise<RescheduleReservationResult> {
+  const nowUtc = params.nowUtc ?? new Date();
+  const restaurant = await lockRestaurant(client, params.restaurantId);
+  if (!restaurant) {
+    throw new ReservationEngineError(404, "NOT_FOUND", "Établissement introuvable.");
+  }
+
+  // 1. Contrôle idempotence (rejeu sûr ou 409 payload différent) si Idempotency-Key fournie
+  const actorScope = `staff:${params.actorUserId}`;
+  const operation = "reservation_reschedule";
+  if (params.idempotencyKey && params.requestHash) {
+    const existingIdem = await client.query<{
+      request_hash: string;
+      response_body: RescheduleReservationResult["data"];
+    }>(
+      `SELECT request_hash, response_body
+       FROM idempotency_keys
+       WHERE restaurant_id = $1 AND actor_scope = $2 AND operation = $3 AND idempotency_key = $4
+       LIMIT 1`,
+      [params.restaurantId, actorScope, operation, params.idempotencyKey],
+    );
+    if (existingIdem.rows[0]) {
+      if (existingIdem.rows[0].request_hash !== params.requestHash) {
+        throw new ReservationEngineError(
+          409,
+          "CONFLICT",
+          "Idempotency-Key déjà utilisée avec une charge utile différente.",
+        );
+      }
+      return {
+        idempotentReplay: true,
+        data: existingIdem.rows[0].response_body,
+      };
+    }
+  }
+
+  // 2. Statut établissement & droits d'abonnement (DEC-029 : restreint conserve gestion de l'existant ; suspended/closed bloqués)
+  if (restaurant.status === "closed" || restaurant.status === "suspended") {
+    throw new ReservationEngineError(
+      403,
+      "FORBIDDEN",
+      "La replanification est impossible lorsque l'établissement est suspendu ou fermé.",
+    );
+  }
+  const syncedSub = await syncAndLoadRestaurantSubscriptionInTx(client, params.restaurantId, {
+    lockRestaurant: false,
+    nowUtc,
+  });
+  if (syncedSub && !syncedSub.access.canManageExistingReservations) {
+    throw new ReservationEngineError(
+      403,
+      "FORBIDDEN",
+      "La gestion des réservations existantes n'est plus autorisée sur cet établissement.",
+    );
+  }
+
+  // 3. Nettoyage inline des pending expirés avant évaluation des disponibilités
+  await cleanupExpiredPendingReservationsInTx(client, params.restaurantId, nowUtc);
+
+  // 4. Verrouillage réservation + vérification version optimiste & éligibilité stricte (pending / confirmed uniquement)
+  const resRow = await client.query<{
+    id: string;
+    public_reference: string;
+    state: ReservationState;
+    version: number;
+    party_size: number;
+    service_id: string | null;
+    service_name: string;
+    service_start: Date;
+    service_end: Date;
+    duration_minutes: number;
+    expires_at: Date | null;
+  }>(
+    `SELECT id, public_reference, state, version, party_size, service_id, service_name,
+            service_start, service_end, duration_minutes, expires_at
+     FROM reservations
+     WHERE id = $1 AND restaurant_id = $2
+     FOR UPDATE`,
+    [params.reservationId, params.restaurantId],
+  );
+  const current = resRow.rows[0];
+  if (!current) {
+    throw new ReservationEngineError(404, "NOT_FOUND", "Réservation introuvable.");
+  }
+  if (Number(current.version) !== params.expectedVersion) {
+    throw new ReservationEngineError(
+      409,
+      "CONFLICT",
+      `Conflit de version optimiste (attendue ${params.expectedVersion}, actuelle ${current.version}).`,
+    );
+  }
+  if (current.state !== "pending" && current.state !== "confirmed") {
+    throw new ReservationEngineError(
+      422,
+      "BUSINESS_RULE",
+      "Seules les réservations en attente ou confirmées peuvent être replanifiées.",
+    );
+  }
+
+  const prevAllocRes = await client.query<{ table_id: string; label: string }>(
+    `SELECT a.table_id, t.label
+     FROM reservation_table_allocations a
+     INNER JOIN dining_tables t ON t.id = a.table_id AND t.restaurant_id = a.restaurant_id
+     WHERE a.restaurant_id = $1 AND a.reservation_id = $2 AND a.active = true
+     ORDER BY t.label ASC`,
+    [params.restaurantId, current.id],
+  );
+  const previousTableLabels = prevAllocRes.rows.map((r) => r.label);
+  const previousStartsAt = new Date(current.service_start);
+  const previousEndsAt = new Date(current.service_end);
+  const previousServiceName = current.service_name;
+
+  // 5. Résolution de toutes les fenêtres candidates valides (horaires, exceptions, minuit, pas 15m, préavis, 90j, RES-003)
+  const localDate = utcToLocalDateString(params.startsAtUtc, restaurant.timezone);
+  const snapshot = await loadRestaurantAvailabilitySnapshot(client, params.restaurantId, localDate, {
+    excludeReservationId: current.id,
+  });
+  if (!snapshot) {
+    throw new ReservationEngineError(404, "NOT_FOUND", "Établissement introuvable.");
+  }
+
+  const candidateWindows = resolveMatchingServiceWindows({
+    startsAtUtc: params.startsAtUtc,
+    timeZone: restaurant.timezone,
+    nowUtc,
+    schedules: snapshot.schedules,
+    exceptions: snapshot.exceptions,
+  });
+
+  const nextPartySize = params.partySize ?? Number(current.party_size);
+  let chosenWindow: EffectiveServiceWindow | null = null;
+  let lastAllocError: unknown = null;
+
+  // 6. Réallocation atomique sous SAVEPOINT + contrainte GiST (préserve l'existant en cas d'échec)
+  for (const win of candidateWindows) {
+    const candidateEnd = new Date(params.startsAtUtc.getTime() + win.durationMinutes * 60 * 1000);
+    try {
+      await swapReservationTablesInTx(client, {
+        restaurantId: params.restaurantId,
+        reservationId: current.id,
+        timeZone: restaurant.timezone,
+        partySize: nextPartySize,
+        serviceStart: params.startsAtUtc,
+        serviceEnd: candidateEnd,
+        destinationZoneId: params.destinationZoneId,
+        targetTableId: params.targetTableId,
+      });
+      chosenWindow = win;
+      break;
+    } catch (err) {
+      if (err instanceof ReservationEngineError && err.code === "OCCUPANCY_CONFLICT") {
+        lastAllocError = err;
+        continue;
+      }
+      throw err;
+    }
+  }
+
+  if (!chosenWindow) {
+    throw (
+      lastAllocError ??
+      new ReservationEngineError(
+        409,
+        "OCCUPANCY_CONFLICT",
+        "Aucune table disponible pour ce nouvel horaire ; la réservation initiale a été conservée.",
+      )
+    );
+  }
+
+  const nextStart = params.startsAtUtc;
+  const nextDuration = chosenWindow.durationMinutes;
+  const nextEnd = new Date(nextStart.getTime() + nextDuration * 60 * 1000);
+
+  // Maintien invariant SQL `reservations_pending_expiry_check` (expires_at <= service_start)
+  let nextExpiresAt = current.expires_at ? new Date(current.expires_at) : null;
+  if (current.state === "pending" && nextExpiresAt && nextExpiresAt.getTime() > nextStart.getTime()) {
+    nextExpiresAt = nextStart;
+  }
+
+  // 7. Mise à jour en place (conserve ID, public_reference, historique et imputation quota cycle de création)
+  await client.query(
+    `UPDATE reservations
+     SET party_size = $3,
+         service_id = $4,
+         service_name = $5,
+         service_start = $6::timestamptz,
+         service_end = $7::timestamptz,
+         duration_minutes = $8,
+         expires_at = $9::timestamptz,
+         version = version + 1,
+         updated_at = now()
+     WHERE id = $1 AND restaurant_id = $2`,
+    [
+      current.id,
+      params.restaurantId,
+      nextPartySize,
+      chosenWindow.serviceId,
+      chosenWindow.serviceName,
+      nextStart.toISOString(),
+      nextEnd.toISOString(),
+      nextDuration,
+      nextExpiresAt ? nextExpiresAt.toISOString() : null,
+    ],
+  );
+
+  // 8. Conservation et actualisation de l'expiration du lien privé actif (DEC-069 : newStartsAt + 24h)
+  await client.query(
+    `UPDATE reservation_access_tokens
+     SET expires_at = $3::timestamptz
+     WHERE restaurant_id = $1 AND reservation_id = $2 AND revoked_at IS NULL`,
+    [params.restaurantId, current.id, computePrivateTokenExpiresAt(nextStart).toISOString()],
+  );
+
+  const updatedSummary = (await loadReservationSummaryInTx(client, params.restaurantId, current.id))!;
+
+  // 9. Historique append-only `reservation_events`
+  await client.query(
+    `INSERT INTO reservation_events (
+       restaurant_id, reservation_id, actor_user_id, actor_kind, from_state, to_state, event_type, metadata_redacted
+     )
+     VALUES ($1, $2, $3, 'staff', $4, $4, 'reservation_rescheduled', $5::jsonb)`,
+    [
+      params.restaurantId,
+      current.id,
+      params.actorUserId,
+      current.state,
+      JSON.stringify({
+        previousStartsAt: previousStartsAt.toISOString(),
+        newStartsAt: updatedSummary.startsAt,
+        previousEndsAt: previousEndsAt.toISOString(),
+        newEndsAt: updatedSummary.endsAt,
+        previousServiceName,
+        newServiceName: updatedSummary.serviceName,
+        previousTableLabels,
+        newTableLabels: updatedSummary.tableLabels,
+        previousPartySize: Number(current.party_size),
+        newPartySize: updatedSummary.partySize,
+        reason: params.reason?.trim() || null,
+      }),
+    ],
+  );
+
+  // 10. Synchronisation atomique des rappels & notification locale `reservation_modified`
+  await rescheduleReservationNotificationsNonBlockingInTx(client, {
+    restaurantId: params.restaurantId,
+    restaurantName: restaurant.name,
+    timezone: restaurant.timezone,
+    reservationId: updatedSummary.id,
+    publicReference: updatedSummary.publicReference,
+    reservationState: updatedSummary.state,
+    source: updatedSummary.source,
+    previousServiceStartUtc: previousStartsAt,
+    newServiceStartUtc: nextStart,
+    previousServiceName,
+    newServiceName: updatedSummary.serviceName,
+    partySize: updatedSummary.partySize,
+    newVersion: updatedSummary.version,
+    customerEmail: updatedSummary.customer.email,
+    nowUtc,
+  });
+
+  // 11. Événement d'audit Premium détaillé (`audit_events` APPEND-ONLY)
+  await recordAuditEventNonBlockingInTx(client, {
+    restaurantId: params.restaurantId,
+    actorUserId: params.actorUserId,
+    actorKind: "staff",
+    eventFamily: "reservation",
+    action: "reservation_rescheduled",
+    objectKind: "reservation",
+    objectId: updatedSummary.id,
+    diff: {
+      publicReference: updatedSummary.publicReference,
+      before: {
+        startsAt: previousStartsAt.toISOString(),
+        endsAt: previousEndsAt.toISOString(),
+        serviceName: previousServiceName,
+        partySize: Number(current.party_size),
+        tableLabels: previousTableLabels,
+      },
+      after: {
+        startsAt: updatedSummary.startsAt,
+        endsAt: updatedSummary.endsAt,
+        serviceName: updatedSummary.serviceName,
+        partySize: updatedSummary.partySize,
+        tableLabels: updatedSummary.tableLabels,
+      },
+      reason: params.reason?.trim() || null,
+    },
+  });
+
+  const payload: RescheduleReservationResult["data"] = {
+    reservation: updatedSummary,
+    previousStartsAt: previousStartsAt.toISOString(),
+    previousEndsAt: previousEndsAt.toISOString(),
+    previousServiceName,
+    previousTableLabels,
+  };
+
+  if (params.idempotencyKey && params.requestHash) {
+    await client.query(
+      `INSERT INTO idempotency_keys (
+         restaurant_id, actor_scope, operation, idempotency_key,
+         request_hash, response_status, response_body
+       )
+       VALUES ($1, $2, $3, $4, $5, 200, $6::jsonb)
+       ON CONFLICT (restaurant_id, actor_scope, operation, idempotency_key) DO NOTHING`,
+      [
+        params.restaurantId,
+        actorScope,
+        operation,
+        params.idempotencyKey,
+        params.requestHash,
+        JSON.stringify(payload),
+      ],
+    );
+  }
+
+  return {
+    idempotentReplay: false,
+    data: payload,
+  };
 }
 
 /**

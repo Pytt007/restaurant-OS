@@ -1,6 +1,12 @@
 "use client";
 
-import type { ReservationDetailPayload, ReservationTransitionAction } from "@/lib/api-client";
+import { ConfirmCancelDialog } from "@/components/ConfirmCancelDialog";
+import { RescheduleReservationModal } from "@/components/l06/RescheduleReservationModal";
+import type {
+  ReservationDetailPayload,
+  ReservationTransitionAction,
+  StaffAvailabilityPayload,
+} from "@/lib/api-client";
 import type { OperationalReservationItem } from "@ros/contracts";
 import {
   ActionButton,
@@ -11,7 +17,7 @@ import {
   NeutralBadge,
   StatusBadge,
 } from "@ros/ui";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import {
   eventTypeLabel,
   formatLocalDateTime,
@@ -50,6 +56,22 @@ export interface ReservationDetailPanelProps {
     reservation: OperationalReservationItem,
     patch: { partySize?: number | undefined; notes?: string | null | undefined },
   ) => Promise<boolean>;
+  onLoadAvailability?: (params: {
+    date: string;
+    partySize: number;
+    zoneId?: string | undefined;
+    excludeReservationId?: string | undefined;
+  }) => Promise<StaffAvailabilityPayload | null>;
+  onReschedule?: (
+    reservation: OperationalReservationItem,
+    payload: {
+      startsAt: string;
+      partySize?: number | undefined;
+      preferredZoneId?: string | undefined;
+      preferredTableId?: string | undefined;
+      reason?: string | undefined;
+    },
+  ) => Promise<boolean>;
 }
 
 /**
@@ -69,6 +91,8 @@ export function ReservationDetailPanel({
   onTransition,
   onReassign,
   onUpdate,
+  onLoadAvailability,
+  onReschedule,
 }: ReservationDetailPanelProps) {
   const [targetTableId, setTargetTableId] = useState("");
   const [targetZoneId, setTargetZoneId] = useState("");
@@ -76,6 +100,24 @@ export function ReservationDetailPanel({
   const [editPartySize, setEditPartySize] = useState("");
   const [editNotes, setEditNotes] = useState("");
   const [editing, setEditing] = useState(false);
+  const [editingReservationId, setEditingReservationId] = useState<string | null>(null);
+  const [confirmCancelOpen, setConfirmCancelOpen] = useState(false);
+  const [rescheduleOpen, setRescheduleOpen] = useState(false);
+
+  const currentReservationId = detail?.reservation.id ?? null;
+
+  // P1-1 : réinitialise intégralement les états locaux d'édition et de formulaire au changement de fiche
+  useEffect(() => {
+    setTargetTableId("");
+    setTargetZoneId("");
+    setCancelReason("");
+    setEditPartySize("");
+    setEditNotes("");
+    setEditing(false);
+    setEditingReservationId(null);
+    setConfirmCancelOpen(false);
+    setRescheduleOpen(false);
+  }, [currentReservationId]);
 
   if (loading) {
     return (
@@ -124,7 +166,8 @@ export function ReservationDetailPanel({
 
   async function handleUpdateSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!onUpdate) return;
+    // P1-1 : interdit toute écriture si la fiche active a changé depuis l'ouverture de l'édition
+    if (!onUpdate || editingReservationId !== r.id) return;
     const nextParty = Number(editPartySize);
     const ok = await onUpdate(r, {
       ...(Number.isFinite(nextParty) && nextParty >= 1 ? { partySize: nextParty } : {}),
@@ -132,6 +175,7 @@ export function ReservationDetailPanel({
     });
     if (ok) {
       setEditing(false);
+      setEditingReservationId(null);
     }
   }
 
@@ -282,9 +326,7 @@ export function ReservationDetailPanel({
               <ActionButton
                 variant="danger"
                 disabled={busy}
-                onClick={() =>
-                  void onTransition(r, "cancel", { reason: cancelReason.trim() || undefined })
-                }
+                onClick={() => setConfirmCancelOpen(true)}
               >
                 Annuler
               </ActionButton>
@@ -322,11 +364,15 @@ export function ReservationDetailPanel({
               onChange={(e) => setTargetTableId(e.target.value)}
             >
               <option value="">Automatique selon zone</option>
-              {activeTables.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.label} · {t.zoneName} ({t.minCapacity}–{t.maxCapacity} pl.)
-                </option>
-              ))}
+              {activeTables.map((t) => {
+                const isSoleCurrent = r.tableIds.length === 1 && r.tableIds[0] === t.id;
+                return (
+                  <option key={t.id} value={t.id} disabled={isSoleCurrent}>
+                    {t.label} · {t.zoneName} ({t.minCapacity}–{t.maxCapacity} pl.)
+                    {isSoleCurrent ? " — table actuelle" : ""}
+                  </option>
+                );
+              })}
             </FieldSelect>
             <FieldSelect
               id={`reassign-zone-${r.id}`}
@@ -355,22 +401,36 @@ export function ReservationDetailPanel({
         </form>
       ) : null}
 
-      {/* Modification couverts / notes (PATCH /reservations/{id}) */}
-      {isActiveState && onUpdate && hasPerm("reservation:update") ? (
+      {/* Replanification (date/heure) & modification couverts / notes */}
+      {isActiveState && hasPerm("reservation:update") && (onUpdate || onReschedule) ? (
         <div className="flex flex-col gap-2">
-          {!editing ? (
-            <div>
-              <ActionButton
-                variant="secondary"
-                disabled={busy}
-                onClick={() => {
-                  setEditPartySize(String(r.partySize));
-                  setEditNotes(r.notes ?? "");
-                  setEditing(true);
-                }}
-              >
-                Modifier couverts / notes
-              </ActionButton>
+          {!editing || editingReservationId !== r.id ? (
+            <div className="flex flex-wrap gap-2">
+              {(r.state === "pending" || r.state === "confirmed") &&
+              onReschedule &&
+              onLoadAvailability ? (
+                <ActionButton
+                  variant="primary"
+                  disabled={busy}
+                  onClick={() => setRescheduleOpen(true)}
+                >
+                  Modifier la date et l&apos;heure
+                </ActionButton>
+              ) : null}
+              {onUpdate ? (
+                <ActionButton
+                  variant="secondary"
+                  disabled={busy}
+                  onClick={() => {
+                    setEditPartySize(String(r.partySize));
+                    setEditNotes(r.notes ?? "");
+                    setEditingReservationId(r.id);
+                    setEditing(true);
+                  }}
+                >
+                  Modifier couverts / notes
+                </ActionButton>
+              ) : null}
             </div>
           ) : (
             <form
@@ -406,7 +466,10 @@ export function ReservationDetailPanel({
                 <ActionButton
                   variant="secondary"
                   disabled={busy}
-                  onClick={() => setEditing(false)}
+                  onClick={() => {
+                    setEditing(false);
+                    setEditingReservationId(null);
+                  }}
                 >
                   Annuler
                 </ActionButton>
@@ -447,6 +510,35 @@ export function ReservationDetailPanel({
           </ol>
         )}
       </div>
+      <ConfirmCancelDialog
+        open={confirmCancelOpen}
+        reservationReference={r.publicReference}
+        customerName={r.customer.name}
+        slotLabel={`${r.serviceName} · ${formatLocalSlotSpan(r.startsAt, r.endsAt, timeZone)}`}
+        initialReason={cancelReason}
+        busy={busy}
+        onCancel={() => setConfirmCancelOpen(false)}
+        onConfirm={async (reason) => {
+          const ok = await onTransition(r, "cancel", { reason });
+          if (ok) {
+            setConfirmCancelOpen(false);
+            setCancelReason("");
+          }
+        }}
+      />
+      {onReschedule && onLoadAvailability ? (
+        <RescheduleReservationModal
+          open={rescheduleOpen}
+          reservation={r}
+          timeZone={timeZone}
+          busy={busy}
+          zones={zones}
+          tables={tables}
+          onLoadAvailability={onLoadAvailability}
+          onCancel={() => setRescheduleOpen(false)}
+          onConfirm={(payload) => onReschedule(r, payload)}
+        />
+      ) : null}
     </Card>
   );
 }

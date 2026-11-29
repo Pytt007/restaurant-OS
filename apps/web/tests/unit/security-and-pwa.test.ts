@@ -26,6 +26,12 @@ describe("apps/web — sécurité HTTP, PWA et Spike B (Better Auth + TOTP)", ()
     expect(manageHeaders["X-Frame-Options"]).toBe("DENY");
     expect(manageHeaders["Content-Security-Policy"]).toBe("frame-ancestors 'none'");
 
+    const inviteHeaders = buildSecurityHeaders("/invitations/rejoindre", "req-3b");
+    expect(inviteHeaders["Referrer-Policy"]).toBe("no-referrer");
+    expect(inviteHeaders["Cache-Control"]).toBe("no-store");
+    expect(inviteHeaders["X-Frame-Options"]).toBe("DENY");
+    expect(inviteHeaders["Content-Security-Policy"]).toBe("frame-ancestors 'none'");
+
     const widgetAllowedHeaders = buildSecurityHeaders("/widget/le-maquis", "req-4", {
       widgetFrameAncestors: "frame-ancestors 'self' https://lemaquis.ci",
     });
@@ -46,6 +52,7 @@ describe("apps/web — sécurité HTTP, PWA et Spike B (Better Auth + TOTP)", ()
     expect(isPathCacheableByPwa("/api/v1/health")).toBe(false);
     expect(isPathCacheableByPwa("/r/mon-resto")).toBe(false);
     expect(isPathCacheableByPwa("/reservations/ROS-ABC123")).toBe(false);
+    expect(isPathCacheableByPwa("/invitations/rejoindre")).toBe(false);
     expect(isPathCacheableByPwa("/widget/mon-resto")).toBe(false);
     expect(isPathCacheableByPwa("/app/reservations")).toBe(false);
     expect(isPathCacheableByPwa("/admin/paiements")).toBe(false);

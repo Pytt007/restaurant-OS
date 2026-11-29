@@ -42,9 +42,10 @@ export async function GET(
         async (client) => {
           const actor = await resolveTenantActor(client, restaurantId, authCtx.user.id);
           if (!actor) return { kind: "not_found" as const };
+          // P2-7 : lecture abonnement réservée aux rôles d'administration (Propriétaire billing:change ou Manager member:read)
           if (
-            !actorHasPermission(actor, "dashboard:read") &&
-            !actorHasPermission(actor, "billing:change")
+            !actorHasPermission(actor, "billing:change") &&
+            !actorHasPermission(actor, "member:read")
           ) {
             return { kind: "forbidden" as const };
           }
@@ -159,7 +160,12 @@ export async function GET(
         return apiError(404, "NOT_FOUND", "Ressource inaccessible ou introuvable.", requestId);
       }
       if (outcome.kind === "forbidden") {
-        return apiError(403, "FORBIDDEN", "Permission dashboard:read requise.", requestId);
+        return apiError(
+          403,
+          "FORBIDDEN",
+          "Accès réservé au propriétaire ou aux rôles habilités à la gestion de l'établissement.",
+          requestId,
+        );
       }
       return apiSuccess(outcome.data, requestId);
     });

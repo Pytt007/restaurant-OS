@@ -1,6 +1,7 @@
 "use client";
 
 import { AppShellL02 } from "@/components/AppShellL02";
+import { FloatingFeedbackToast } from "@/components/FloatingFeedbackToast";
 import { SubscriptionOverview } from "@/components/l07/SubscriptionOverview";
 import { BillingOrdersSection } from "@/components/l08/BillingOrdersSection";
 import { PlanChangeSection } from "@/components/l09/PlanChangeSection";
@@ -123,6 +124,19 @@ export default function AbonnementPage() {
           />
         </>
       )}
+
+      <FloatingFeedbackToast
+        variant={error || billing.error || planChanges.error || meError ? "danger" : "success"}
+        message={
+          error ??
+          billing.error ??
+          planChanges.error ??
+          meError ??
+          feedback ??
+          billing.feedback ??
+          planChanges.feedback
+        }
+      />
     </AppShellL02>
   );
 }

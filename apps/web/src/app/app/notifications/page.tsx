@@ -5,7 +5,14 @@ import { FloatingFeedbackToast } from "@/components/FloatingFeedbackToast";
 import { NotificationsConsole } from "@/components/l10/NotificationsConsole";
 import { useMeSession } from "@/hooks/useMeSession";
 import { useNotifications } from "@/hooks/useNotifications";
-import { AlertBanner, Card, EmptyState, getActionButtonClassName } from "@ros/ui";
+import {
+  AlertBanner,
+  Card,
+  EmptyState,
+  getActionButtonClassName,
+  LoadingSkeleton,
+  PageHeader,
+} from "@ros/ui";
 import Link from "next/link";
 
 /**
@@ -30,11 +37,12 @@ export default function NotificationsPage() {
 
   if (meLoading || !me) {
     return (
-      <main className="mx-auto max-w-5xl px-4 py-8">
-        <p className="text-sm text-[var(--ros-text-muted)]">
-          Chargement des notifications et rappels...
-        </p>
-      </main>
+      <div className="flex flex-col gap-4" aria-label="Chargement des notifications">
+        <Card className="flex flex-col gap-3">
+          <LoadingSkeleton className="h-6 w-52" />
+          <LoadingSkeleton className="h-4 w-72 max-w-full" />
+        </Card>
+      </div>
     );
   }
 
@@ -60,13 +68,26 @@ export default function NotificationsPage() {
             "Vous ne disposez pas de la permission dashboard:read requise pour consulter les notifications."}
         </AlertBanner>
       ) : !data ? (
-        <Card>
-          <p className="text-sm text-[var(--ros-text-muted)]">
-            {loading
-              ? "Chargement des notifications et rappels..."
-              : error ?? "Données indisponibles."}
-          </p>
-        </Card>
+        loading ? (
+          <div className="flex flex-col gap-4" aria-label="Chargement des notifications et rappels">
+            <PageHeader
+              eyebrow="Restaurant OS / Exploitation"
+              title="Notifications & rappels"
+              description="Consultez la file locale d'expédition et l'état des rappels automatiques."
+            />
+            <Card className="flex flex-col gap-3">
+              <LoadingSkeleton className="h-5 w-48" />
+              <LoadingSkeleton className="h-12 w-full" />
+              <LoadingSkeleton className="h-12 w-full" />
+            </Card>
+          </div>
+        ) : (
+          <Card>
+            <p className="text-sm text-[var(--ros-text-muted)]">
+              {error ?? "Données indisponibles."}
+            </p>
+          </Card>
+        )
       ) : (
         <NotificationsConsole
           data={data}

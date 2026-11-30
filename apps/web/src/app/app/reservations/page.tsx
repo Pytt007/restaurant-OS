@@ -23,6 +23,7 @@ import {
   EmptyState,
   FieldInput,
   FieldSelect,
+  LoadingSkeleton,
   NeutralBadge,
   PageHeader,
   StatusBadge,
@@ -181,9 +182,12 @@ export default function ReservationsPage() {
 
   if (meLoading || !me) {
     return (
-      <main className="mx-auto max-w-5xl px-4 py-8">
-        <p className="text-sm text-[var(--ros-text-muted)]">Chargement des réservations...</p>
-      </main>
+      <div className="flex flex-col gap-4" aria-label="Chargement des réservations">
+        <Card className="flex flex-col gap-3">
+          <LoadingSkeleton className="h-6 w-48" />
+          <LoadingSkeleton className="h-4 w-80 max-w-full" />
+        </Card>
+      </div>
     );
   }
 
@@ -328,6 +332,24 @@ export default function ReservationsPage() {
             </div>
           </form>
         </Card>
+      ) : null}
+
+      {loading && !data ? (
+        <div className="flex flex-col gap-4" aria-label="Chargement de la liste des réservations">
+          <Card className="flex flex-col gap-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
+              {[0, 1, 2, 3, 4].map((idx) => (
+                <LoadingSkeleton key={idx} className="h-10 w-full" />
+              ))}
+            </div>
+          </Card>
+          <Card className="flex flex-col gap-3">
+            <LoadingSkeleton className="h-5 w-52" />
+            <LoadingSkeleton className="h-12 w-full" />
+            <LoadingSkeleton className="h-12 w-full" />
+            <LoadingSkeleton className="h-12 w-full" />
+          </Card>
+        </div>
       ) : null}
 
       {/* Barre de recherche et filtres opérationnels L06 */}

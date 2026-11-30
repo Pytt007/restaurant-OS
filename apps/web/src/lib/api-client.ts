@@ -40,6 +40,7 @@ export class ApiClientError extends Error {
     details: readonly ApiValidationDetail[] = [],
   ) {
     super(message);
+    Object.setPrototypeOf(this, new.target.prototype);
     this.name = "ApiClientError";
     this.status = status;
     this.code = code;
@@ -393,6 +394,30 @@ export interface FloorOccupancyReservationSummary {
   expiresAt: string | null;
 }
 
+export type FloorElementKind =
+  | "wall"
+  | "partition"
+  | "door"
+  | "window"
+  | "counter"
+  | "bench"
+  | "plant"
+  | "lighting";
+
+export interface FloorElementItem {
+  id: string;
+  zoneId: string;
+  kind: FloorElementKind;
+  label: string;
+  posX: number;
+  posY: number;
+  width: number;
+  height: number;
+  rotation: number;
+  isLocked: boolean;
+  zIndex: number;
+}
+
 export interface FloorPayload {
   restaurant: {
     id: string;
@@ -417,6 +442,9 @@ export interface FloorPayload {
     name: string;
     isActive: boolean;
     sortOrder: number;
+    layoutVersion?: number;
+    planWidth?: number;
+    planHeight?: number;
   }>;
   tables: Array<{
     id: string;
@@ -428,13 +456,16 @@ export interface FloorPayload {
     maxCapacity: number;
     isActive: boolean;
     layout2d: {
+      shape?: "square" | "rectangle" | "round";
       posX: number | null;
       posY: number | null;
       width: number | null;
       height: number | null;
       rotation: number | null;
+      isLocked?: boolean;
     } | null;
   }>;
+  floorElements?: FloorElementItem[];
   combinations: Array<{
     id: string;
     name: string;
@@ -538,6 +569,75 @@ export async function updateDiningTable(
     method: "PATCH",
     body,
   });
+}
+
+export async function deleteDiningTable(
+  restaurantId: string,
+  tableId: string,
+): Promise<{ id: string; label: string; mode: "deleted" | "deactivated" }> {
+  return apiRequest<{ id: string; label: string; mode: "deleted" | "deactivated" }>(
+    `/api/v1/restaurants/${restaurantId}/tables/${tableId}`,
+    {
+      method: "DELETE",
+    },
+  );
+}
+
+export interface SaveZoneFloorLayoutPayload {
+  expectedLayoutVersion?: number | undefined;
+  planWidth?: number | undefined;
+  planHeight?: number | undefined;
+  tables: Array<{
+    id?: string | undefined;
+    label: string;
+    minCapacity: number;
+    maxCapacity: number;
+    isActive: boolean;
+    shape: "square" | "rectangle" | "round";
+    posX: number;
+    posY: number;
+    width: number;
+    height: number;
+    rotation: number;
+    isLocked: boolean;
+  }>;
+  elements: Array<{
+    id?: string | undefined;
+    kind: FloorElementKind;
+    label: string;
+    posX: number;
+    posY: number;
+    width: number;
+    height: number;
+    rotation: number;
+    isLocked: boolean;
+    zIndex?: number | undefined;
+  }>;
+  deletedTableIds?: string[] | undefined;
+}
+
+export async function saveZoneFloorLayout(
+  restaurantId: string,
+  zoneId: string,
+  body: SaveZoneFloorLayoutPayload,
+): Promise<{
+  zoneId: string;
+  zoneName: string;
+  layoutVersion?: number;
+  planWidth?: number;
+  planHeight?: number;
+  savedTableIds: string[];
+  savedElementIds: string[];
+  deactivatedTableIds: string[];
+  deletedTableIds: string[];
+}> {
+  return apiRequest(
+    `/api/v1/restaurants/${restaurantId}/zones/${zoneId}/floor-layout`,
+    {
+      method: "PUT",
+      body,
+    },
+  );
 }
 
 export async function createTableCombination(

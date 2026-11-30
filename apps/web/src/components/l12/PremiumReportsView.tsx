@@ -9,6 +9,7 @@ import type {
 import {
   ActionButton,
   AlertBanner,
+  AnimatedCounter,
   Card,
   EmptyState,
   FieldInput,
@@ -52,19 +53,19 @@ function AnalyticsChart({ analytics }: { analytics: ReportAnalyticsSnapshotDto }
         <div className="rounded-[var(--ros-radius-control)] border border-[var(--ros-border)] bg-[var(--ros-bg)] p-4">
           <p className="text-xs text-[var(--ros-text-muted)]">Réservations</p>
           <p className="mt-1 text-2xl font-semibold text-[var(--ros-ink)]">
-            {analytics.totalReservations}
+            <AnimatedCounter value={analytics.totalReservations} />
           </p>
         </div>
         <div className="rounded-[var(--ros-radius-control)] border border-[var(--ros-border)] bg-[var(--ros-bg)] p-4">
           <p className="text-xs text-[var(--ros-text-muted)]">Couverts</p>
           <p className="mt-1 text-2xl font-semibold text-[var(--ros-ink)]">
-            {analytics.totalCovers}
+            <AnimatedCounter value={analytics.totalCovers} />
           </p>
         </div>
         <div className="rounded-[var(--ros-radius-control)] border border-[var(--ros-border)] bg-[var(--ros-bg)] p-4">
           <p className="text-xs text-[var(--ros-text-muted)]">Annulations</p>
           <p className="mt-1 text-2xl font-semibold text-[var(--ros-ink)]">
-            {analytics.cancellations}
+            <AnimatedCounter value={analytics.cancellations} />
           </p>
         </div>
       </div>
@@ -87,7 +88,7 @@ function AnalyticsChart({ analytics }: { analytics: ReportAnalyticsSnapshotDto }
         ) : (
           <div className="mt-3 overflow-x-auto pb-1">
             <div className="flex min-w-[280px] items-end gap-2 rounded-[var(--ros-radius-control)] border border-[var(--ros-border)] bg-[var(--ros-bg)] px-3 pt-4 pb-2">
-              {analytics.buckets.slice(-14).map((bucket) => {
+              {analytics.buckets.slice(-14).map((bucket, idx) => {
                 const hasValue = bucket.reservations > 0;
                 const heightPct = hasValue
                   ? Math.max(12, Math.round((bucket.reservations / maxVal) * 100))
@@ -106,12 +107,15 @@ function AnalyticsChart({ analytics }: { analytics: ReportAnalyticsSnapshotDto }
                       <div
                         role="img"
                         aria-label={`${bucket.label} : ${bucket.reservations} réservation(s), ${bucket.covers} couvert(s)`}
-                        className={`w-full max-w-[36px] rounded-t-md transition-all duration-150 ${
+                        className={`ros-anim-bar-grow w-full max-w-[36px] rounded-t-md transition-[height,background-color] duration-200 ${
                           hasValue
                             ? "bg-[var(--ros-brand-primary)]"
                             : "bg-[var(--ros-border)]"
                         }`}
-                        style={{ height: hasValue ? `${heightPct}%` : "2px" }}
+                        style={{
+                          height: hasValue ? `${heightPct}%` : "2px",
+                          animationDelay: `${Math.min(idx * 18, 160)}ms`,
+                        }}
                       />
                     </div>
                     <span className="max-w-full truncate text-[10px] tabular-nums text-[var(--ros-text-muted)]">

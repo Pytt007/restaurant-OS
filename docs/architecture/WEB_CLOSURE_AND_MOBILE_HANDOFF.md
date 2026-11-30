@@ -1,20 +1,20 @@
 # Restaurant OS — Clôture Web Local & Référentiel de Transition Mobile
 
-> **Statut au 29 novembre 2026 :** Développement web local **clôturé** (`TECHNICAL_LOCAL_READY` sur `main`, lots `L00`–`L14` + lot correctif UAT final + replanification atomique).  
+> **Statut au 30 novembre 2026 :** Développement web local **gelé pour audits indépendants** (`TECHNICAL_LOCAL_READY` sur `main`, tag `web-audit-freeze-v1` : lots `L00`–`L14`, lot correctif UAT final, replanification atomique et finalisations `UX-01` à `UX-04`).  
 > **Commercialisation / Déploiement :** **`NO-GO COMMERCIALISATION`** tant que les 7 gates externes `L14` (`EXT-01`..`EXT-07`) restent en statut `BLOCKED_EXTERNAL_PROOF_REQUIRED`.  
-> **Objet :** Document de référence technique faisant foi pour la conception de **Restaurant OS Mobile** sans dupliquer ni dériver de la logique métier serveur (`DEC-001` à `DEC-090`).
+> **Objet :** Document de référence technique faisant foi pour la conception de **Restaurant OS Mobile** sans dupliquer ni dériver de la logique métier serveur (`DEC-001` à `DEC-090`) et complété par [`UX01_UX04_DECISIONS_AND_RESIDUAL_ANOMALIES.md`](./UX01_UX04_DECISIONS_AND_RESIDUAL_ANOMALIES.md).
 
 ---
 
 ## 1. Architecture Web Finale
 
 ### 1.1 Monorepo & Couches
-- **`apps/web`** — Application Next.js 15.5 (App Router) + Tailwind CSS v4 + PWA minimal (`public/sw.js` strictement network-only sur `/api/*`, `/r/*`, `/app/*`, `/admin/*`, `/invitations/*`, `/reservations/*`) + routes REST `/api/v1/*` compatibles Node.js et Cloudflare Workers (`vinext` / `workerd`).
+- **`apps/web`** — Application Next.js 15.5 (App Router, `40` pages/routes applicatives) + Tailwind CSS v4 + PWA minimal (`public/sw.js` strictement network-only sur `/api/*`, `/r/*`, `/app/*`, `/admin/*`, `/invitations/*`, `/reservations/*`) + `98` routes REST `/api/v1/*` compatibles Node.js et Cloudflare Workers (`vinext` / `workerd`).
 - **`apps/worker`** — Exécuteur asynchrone de fond (outbox notifications, rapprochement incertain, expirations, rappels).
-- **`packages/contracts`** — Schémas Zod de requêtes/réponses `/api/v1`, codes d'erreurs normalisés, catalogue RBAC (`DEC-031`, `DEC-039`, `DEC-081`) et générateur OpenAPI 3.1 (`docs/openapi/openapi.v1.json`).
-- **`packages/domain`** — Logique métier pure sans I/O : disponibilités/chevauchements/minuit, machine à états réservations, abonnements/cycles/grâce/quotas, notifications/templates/redaction, portabilité, rapports et audit.
-- **`packages/db`** — PostgreSQL 16 + Drizzle ORM, `12` migrations SQL (`0001` à `0012`), `58` tables, **`48/48` tables multi-tenant sous `FORCE ROW LEVEL SECURITY`**, `11/11` tables append-only, contrainte d'exclusion concurrente `EXCLUDE USING gist` (`btree_gist`), séparation stricte `ros_migrator` (DDL) vs `ros_app` (runtime sans `BYPASSRLS`).
-- **`packages/ui`** — Design System **Obsidian & Ambre V0.4** (`18` tokens CSS `--ros-*`, police Plus Jakarta Sans locale, primitives accessibles + support complet `prefers-reduced-motion`).
+- **`packages/contracts`** — Schémas Zod de requêtes/réponses `/api/v1`, codes d'erreurs normalisés, catalogue RBAC (`DEC-031`, `DEC-039`, `DEC-081`) et générateur OpenAPI 3.1 (`docs/openapi/openapi.v1.json`, `1.14.0-web-audit-freeze`, `98/98` routes).
+- **`packages/domain`** — Logique métier pure sans I/O : disponibilités/chevauchements/minuit, machine à états réservations, abonnements/cycles/grâce/quotas, notifications/templates/redaction, portabilité, rapports et audit (`81` tests unitaires).
+- **`packages/db`** — PostgreSQL 16 + Drizzle ORM, **`14` migrations SQL (`0001` à `0014`)**, **`59` tables publiques**, **`49/49` tables multi-tenant sous `FORCE ROW LEVEL SECURITY`**, `11/11` tables append-only, contrainte d'exclusion concurrente `EXCLUDE USING gist` (`btree_gist`), séparation stricte `ros_migrator` (DDL) vs `ros_app` (runtime sans `BYPASSRLS`).
+- **`packages/ui`** — Design System **Obsidian & Ambre V0.4** (`18` tokens CSS `--ros-*`, police Plus Jakarta Sans locale, primitives accessibles, `AnimatedCounter` sans rejeu et animations UX-04 conformes `prefers-reduced-motion`).
 - **`packages/providers`** — Ports abstraits (`Clock`, `Email`, `Payment`, `ObjectStorage`) avec simulateurs locaux déterministes fail-closed (`local_email_simulator`, `local_jeko_simulator`) strictement confinés à `APP_ENV=local|test`.
 - **`packages/observability`** — Journalisation JSON structurée avec expurgation automatique des secrets, jetons, mots de passe et PII sensibles.
 - **`packages/config`** — Validation stricte d'environnement Zod (`PRICING_PUBLIC_ENABLED=false` par défaut).
@@ -34,7 +34,7 @@ Spécification machine complète et à jour : [`docs/openapi/openapi.v1.json`](.
 | **Organisations & Restaurants** | `GET/POST /organizations`, `POST /organizations/{orgId}/restaurants`, `GET/PATCH /restaurants/{id}`, `POST /restaurants/{id}/activate` | Création en `draft` ; activation par le propriétaire principal déclenche l'essai Pro 14j (1 par organisation, `DEC-016`). |
 | **RBAC, Équipe & Invitations** | `GET /restaurants/{id}/members`, `POST /restaurants/{id}/invitations`, `POST /restaurants/{id}/invitations/{iid}/revoke`, `POST /invitations/preview`, `POST /invitations/accept`, `POST /restaurants/{id}/members/{mid}/suspend\|reactivate`, `PATCH /restaurants/{id}/members/{mid}/role`, `GET/POST /restaurants/{id}/roles`, `PATCH /restaurants/{id}/roles/{rid}` | Utiliser exclusivement `X-Invitation-Token` (jamais le jeton dans l'URL) sur `/invitations/preview` et `/invitations/accept`. |
 | **Transfert de propriété** | `GET /restaurants/{id}/ownership-transfers/current`, `POST /restaurants/{id}/ownership-transfers`, `POST /ownership-transfers/{tid}/accept\|revoke` | Double sécurité propriétaire + expiration 48h. |
-| **Salle, Horaires & Disponibilités** | `GET/POST /restaurants/{id}/zones`, `PATCH /restaurants/{id}/zones/{zid}`, `GET/POST /restaurants/{id}/tables`, `PATCH /restaurants/{id}/tables/{tid}`, `GET/POST /restaurants/{id}/table-combinations`, `PATCH /restaurants/{id}/table-combinations/{cid}`, `GET/POST /restaurants/{id}/occupancy-blocks`, `DELETE /restaurants/{id}/occupancy-blocks/{bid}`, `GET/PUT /restaurants/{id}/schedules`, `GET /restaurants/{id}/availability` | `GET /availability` accepte `?date&partySize&zoneId&excludeReservationId` (staff uniquement pour replanification). |
+| **Salle, Horaires & Disponibilités** | `GET/POST /restaurants/{id}/zones`, `PATCH /restaurants/{id}/zones/{zid}`, `PUT /restaurants/{id}/zones/{zid}/floor-layout` (UX-02, Pro/Premium, `expectedLayoutVersion` / `409`), `GET/POST /restaurants/{id}/tables`, `PATCH/DELETE /restaurants/{id}/tables/{tid}`, `GET/POST /restaurants/{id}/table-combinations`, `PATCH /restaurants/{id}/table-combinations/{cid}`, `GET/POST /restaurants/{id}/occupancy-blocks`, `DELETE /restaurants/{id}/occupancy-blocks/{bid}`, `GET/PUT /restaurants/{id}/schedules`, `GET /restaurants/{id}/availability` | `GET /availability` accepte `?date&partySize&zoneId&excludeReservationId` (staff uniquement pour replanification). `PUT /floor-layout` exige `table:write` + Pro/Premium et rejette tout conflit de version en `409`. |
 | **Réservations & Replanification** | `GET/POST /restaurants/{id}/reservations`, `GET/PATCH /restaurants/{id}/reservations/{rid}`, `POST /restaurants/{id}/reservations/{rid}/reschedule`, `POST .../confirm\|reject\|cancel\|check-in\|seat\|complete\|no-show\|reassign\|reissue-link` | `PATCH` modifie uniquement `partySize` et `notes` (`startsAt` refusé `422`). Utiliser `POST /reschedule` pour tout changement de date/heure. |
 | **Exploitation (L06)** | `GET /restaurants/{id}/dashboard`, `GET /restaurants/{id}/floor` | KPI temps réel, occupation salle, vues Jour/Semaine calendrier. |
 | **Public & Widget (sans compte client)** | `GET /public/restaurants/{slug}`, `GET /public/restaurants/{slug}/availability`, `POST /public/restaurants/{slug}/reservations`, `GET /public/restaurants/{slug}/widget-policy`, `GET /public/reservations/{reference}`, `POST /public/reservations/{reference}/cancel`, `POST /public/reservations/recovery-requests`, `GET/PUT /restaurants/{id}/widget-settings` | Bloqué `404` si restaurant ≠ `active` (`draft`/`suspended`/`closed`). Jeton privé transmis par `X-Reservation-Token`. |
@@ -76,7 +76,7 @@ Spécification machine complète et à jour : [`docs/openapi/openapi.v1.json`](.
 | Capacité | Starter | Pro | Premium |
 | :--- | :---: | :---: | :---: |
 | **Réservations / cycle mensuel** | **100 max** (`quota_ledger`) | Sans plafond mensuel fixe | Sans plafond mensuel fixe |
-| **Sièges équipe (actifs + invitations pending)** | **2 max** | **8 max** | **Illimités** |
+| **Sièges équipe (actifs + invitations pending)** | **1 max** | **5 max** | **Illimités** |
 | **Zones actives de salle** | **1 max** | Multi-zones | Multi-zones |
 | **Plan de salle 2D interactif** | Liste uniquement | Inclus (vue liste par défaut sur smartphone) | Inclus (vue liste par défaut sur smartphone) |
 | **Page publique `/r/{slug}`** | Incluse (si `active`) | Incluse (si `active`) | Incluse (si `active`) |

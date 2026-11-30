@@ -10,6 +10,10 @@ export {
   type AppShellProps,
 } from "./app-shell";
 export {
+  AnimatedCounter,
+  type AnimatedCounterProps,
+} from "./animated-counter";
+export {
   ActionButton,
   ActionLink,
   AlertBanner,

@@ -207,7 +207,7 @@ export function AppShell({
             ) : null}
             {group.items.map((item) => {
               const isActive = activeHref === item.href;
-              const linkClass = `flex min-h-[40px] items-center gap-2.5 rounded-[10px] px-3 py-2 text-[13px] font-medium transition-colors duration-150 ${
+              const linkClass = `group flex min-h-[40px] items-center gap-2.5 rounded-[10px] px-3 py-2 text-[13px] font-medium transition-[background-color,color,box-shadow,transform] duration-150 ${
                 isActive
                   ? "bg-[var(--ros-shell-active)] text-[var(--ros-brand-gold)] shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]"
                   : "text-[var(--ros-shell-muted)] hover:bg-white/[0.05] hover:text-white"
@@ -225,13 +225,7 @@ export function AppShell({
   }
 
   return (
-    <div
-      className="min-h-screen px-2.5 py-3 sm:px-4 sm:py-5 lg:px-6 lg:py-7"
-      style={{
-        background:
-          "radial-gradient(ellipse at 55% 0%, #30302D 0%, #1A1A19 44%, #101011 100%)",
-      }}
-    >
+    <div className="min-h-screen w-full max-w-none bg-[var(--ros-shell-bg)]">
       <a
         href="#ros-main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-5 focus:z-[100] focus:rounded-[10px] focus:bg-[var(--ros-brand-gold)] focus:px-4 focus:py-2.5 focus:text-sm focus:font-bold focus:text-[var(--ros-ink)]"
@@ -239,7 +233,7 @@ export function AppShell({
         Aller au contenu principal
       </a>
 
-      <div className="relative mx-auto max-w-[1520px] rounded-[20px] border border-white/10 border-t-white/25 bg-[var(--ros-shell-frame)] shadow-[var(--ros-shadow-elevated)] lg:grid lg:min-h-[calc(100vh-3.5rem)] lg:grid-cols-[232px_minmax(0,1fr)] lg:rounded-[var(--ros-radius-shell)]">
+      <div className="relative flex min-h-screen w-full max-w-none flex-col bg-[var(--ros-shell-bg)] lg:grid lg:grid-cols-[232px_minmax(0,1fr)]">
         {/* Tiroir mobile/tablette accessible (< 1024px) avec ouverture/fermeture latérale 220ms + fondu backdrop 180ms */}
         {drawerRendered ? (
           <div className="fixed inset-0 z-50 lg:hidden">
@@ -257,7 +251,7 @@ export function AppShell({
               aria-modal="true"
               aria-label="Menu de navigation"
               data-state={drawerVisible ? "open" : "closed"}
-              className={`fixed inset-y-0 left-0 z-10 flex w-[min(300px,86vw)] flex-col border-r border-white/10 bg-gradient-to-b from-[#181819] to-[#0C0C0D] text-[var(--ros-shell-text)] shadow-2xl transition-[transform,translate] duration-[220ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
+              className={`fixed inset-y-0 left-0 z-10 flex w-[min(300px,86vw)] flex-col border-r border-white/10 bg-gradient-to-b from-[#141415] to-[#0B0B0C] text-[var(--ros-shell-text)] shadow-2xl transition-[transform,translate] duration-[220ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
                 drawerVisible ? "translate-x-0" : "-translate-x-full"
               }`}
             >
@@ -297,7 +291,7 @@ export function AppShell({
               </div>
 
               {sidebarFooter ? (
-                <div className="shrink-0 border-t border-white/10 bg-[#0C0C0D] p-3.5">
+                <div className="shrink-0 border-t border-white/10 bg-[#0B0B0C] p-3.5">
                   {sidebarFooter}
                 </div>
               ) : null}
@@ -305,10 +299,10 @@ export function AppShell({
           </div>
         ) : null}
 
-        {/* Barre latérale sombre fixe desktop (>= 1024px) */}
+        {/* Barre latérale noire positionnée contre le bord gauche de l'écran (>= 1024px) */}
         <aside
           aria-label="Menu principal"
-          className="hidden flex-col rounded-l-[24px] border-r border-white/[0.06] bg-gradient-to-b from-[#181819] to-[#0C0C0D] px-3.5 pt-6 pb-4 text-[var(--ros-shell-muted)] lg:flex"
+          className="hidden flex-col border-r border-white/[0.06] bg-gradient-to-b from-[#141415] to-[#0B0B0C] px-3.5 pt-5 pb-4 text-[var(--ros-shell-muted)] lg:flex"
         >
           <div className="flex flex-col gap-3 px-2">
             <div className="flex items-center gap-2.5">
@@ -336,9 +330,9 @@ export function AppShell({
           ) : null}
         </aside>
 
-        {/* Colonne de travail : Topbar sombre intégrée + surface blanche arrondie */}
-        <div className="flex min-w-0 flex-col p-2 sm:p-2.5 lg:py-0 lg:pr-3 lg:pb-3 lg:pl-0">
-          <header className="flex min-h-[60px] items-center justify-between gap-2 px-1.5 py-2 text-[var(--ros-shell-text)] sm:px-3 lg:min-h-[66px] lg:px-4">
+        {/* Colonne de travail : Topbar noire pleine largeur + zone blanche arrondie avec légère marge intérieure à droite/bas */}
+        <div className="flex w-full max-w-none min-w-0 flex-1 flex-col px-2 pb-2 sm:px-2.5 sm:pb-2.5 lg:pt-0 lg:pr-3 lg:pb-3 lg:pl-0">
+          <header className="flex min-h-[60px] w-full max-w-none items-center justify-between gap-2 px-1.5 py-2 text-[var(--ros-shell-text)] sm:px-3 lg:min-h-[64px] lg:px-4">
             <div className="flex min-w-0 flex-1 items-center gap-2.5">
               <button
                 ref={menuButtonRef}
@@ -384,14 +378,18 @@ export function AppShell({
           <main
             id="ros-main-content"
             tabIndex={-1}
-            className="flex min-h-[calc(100vh-7.5rem)] min-w-0 flex-1 flex-col gap-6 rounded-[15px] bg-[var(--ros-surface)] p-4 text-[var(--ros-ink)] sm:p-6 lg:rounded-[var(--ros-radius-main)]"
+            className="flex min-h-[calc(100vh-4.75rem)] w-full max-w-none min-w-0 flex-1 flex-col gap-6 rounded-[15px] bg-[var(--ros-surface)] p-4 text-[var(--ros-ink)] sm:p-6 lg:rounded-[var(--ros-radius-main)]"
           >
-            <div className="mx-auto flex w-full max-w-[1220px] min-w-0 flex-1 flex-col gap-6">
+            <div
+              key={activeHref}
+              data-ros-route-container={activeHref}
+              className="ros-anim-route flex w-full max-w-none min-w-0 flex-1 flex-col gap-6"
+            >
               {children}
             </div>
 
             {workspaceFooter ? (
-              <footer className="mx-auto mt-auto flex w-full max-w-[1220px] flex-wrap items-center justify-between gap-2 border-t border-[var(--ros-border-subtle)] pt-3.5 text-xs text-[var(--ros-text-muted)]">
+              <footer className="mt-auto flex w-full max-w-none flex-wrap items-center justify-between gap-2 border-t border-[var(--ros-border-subtle)] pt-3.5 text-xs text-[var(--ros-text-muted)]">
                 {workspaceFooter}
               </footer>
             ) : null}

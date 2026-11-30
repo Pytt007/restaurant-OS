@@ -435,7 +435,7 @@ export function CrmCustomersView({
       </Card>
 
       {selectedDetail ? (
-        <Card>
+        <Card key={selectedDetail.customer.id} className="ros-anim-slide-right">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <p className="text-xs font-semibold uppercase tracking-wider text-[var(--ros-brand-primary)]">

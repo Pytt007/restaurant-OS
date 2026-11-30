@@ -97,19 +97,88 @@ export const updateZoneBodySchema = z
     message: "Au moins un champ à mettre à jour est requis.",
   });
 
-// --- 3. Tables (GET/POST /tables, PATCH /tables/{tableId}) ---
+// --- 3. Tables & Éditeur Plan de Salle 2D UX-02 (GET/POST /tables, PATCH/DELETE /tables/{tableId}, PUT /zones/{zoneId}/floor-layout) ---
+
+const pgUuidSchema = z
+  .string()
+  .regex(
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
+    "Identifiant UUID invalide.",
+  );
+
+export const tableShapeSchema = z.enum(["square", "rectangle", "round"]);
+export type TableShape = z.infer<typeof tableShapeSchema>;
+
+export const floorElementKindSchema = z.enum([
+  "wall",
+  "partition",
+  "door",
+  "window",
+  "counter",
+  "bench",
+  "plant",
+  "lighting",
+]);
+export type FloorElementKind = z.infer<typeof floorElementKindSchema>;
 
 export const floorPlan2dCoordsSchema = z.object({
+  shape: tableShapeSchema.optional(),
   posX: z.number().min(0).max(5000).nullable().optional(),
   posY: z.number().min(0).max(5000).nullable().optional(),
   width: z.number().positive().max(2000).nullable().optional(),
   height: z.number().positive().max(2000).nullable().optional(),
   rotation: z.number().min(-360).max(360).nullable().optional(),
+  isLocked: z.boolean().optional(),
 });
+
+export const zoneFloorElementInputSchema = z.object({
+  id: pgUuidSchema.optional(),
+  kind: floorElementKindSchema,
+  label: z.string().trim().min(1, "Le libellé d'un élément de décor est requis.").max(80),
+  posX: z.number().min(0).max(5000),
+  posY: z.number().min(0).max(5000),
+  width: z.number().min(8).max(3000),
+  height: z.number().min(8).max(3000),
+  rotation: z.number().min(-360).max(360).default(0),
+  isLocked: z.boolean().default(false),
+  zIndex: z.number().int().min(-100).max(1000).default(0),
+});
+export type ZoneFloorElementInput = z.infer<typeof zoneFloorElementInputSchema>;
+
+export const zoneFloorTableLayoutInputSchema = z
+  .object({
+    id: pgUuidSchema.optional(),
+    label: z.string().trim().min(1, "Le nom de chaque table est obligatoire.").max(40),
+    minCapacity: z.number().int().min(1).max(100).default(1),
+    maxCapacity: z.number().int().min(1).max(100),
+    isActive: z.boolean().default(true),
+    shape: tableShapeSchema.default("rectangle"),
+    posX: z.number().min(0).max(5000),
+    posY: z.number().min(0).max(5000),
+    width: z.number().min(24).max(2000).default(96),
+    height: z.number().min(24).max(2000).default(96),
+    rotation: z.number().min(-360).max(360).default(0),
+    isLocked: z.boolean().default(false),
+  })
+  .refine((v) => v.maxCapacity >= v.minCapacity, {
+    message: "La capacité maximale doit être supérieure ou égale à la capacité minimale.",
+    path: ["maxCapacity"],
+  });
+export type ZoneFloorTableLayoutInput = z.infer<typeof zoneFloorTableLayoutInputSchema>;
+
+export const saveZoneFloorLayoutBodySchema = z.object({
+  expectedLayoutVersion: z.number().int().min(1).optional(),
+  planWidth: z.number().int().min(400).max(5000).optional(),
+  planHeight: z.number().int().min(300).max(5000).optional(),
+  tables: z.array(zoneFloorTableLayoutInputSchema).max(200),
+  elements: z.array(zoneFloorElementInputSchema).max(300).default([]),
+  deletedTableIds: z.array(pgUuidSchema).max(200).default([]),
+});
+export type SaveZoneFloorLayoutBody = z.infer<typeof saveZoneFloorLayoutBodySchema>;
 
 export const createTableBodySchema = floorPlan2dCoordsSchema
   .extend({
-    zoneId: z.string().uuid(),
+    zoneId: pgUuidSchema,
     label: z.string().trim().min(1).max(40),
     minCapacity: z.number().int().min(1).max(100).default(1),
     maxCapacity: z.number().int().min(1).max(100),
@@ -122,7 +191,7 @@ export const createTableBodySchema = floorPlan2dCoordsSchema
 
 export const updateTableBodySchema = floorPlan2dCoordsSchema
   .extend({
-    zoneId: z.string().uuid().optional(),
+    zoneId: pgUuidSchema.optional(),
     label: z.string().trim().min(1).max(40).optional(),
     minCapacity: z.number().int().min(1).max(100).optional(),
     maxCapacity: z.number().int().min(1).max(100).optional(),

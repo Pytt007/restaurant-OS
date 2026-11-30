@@ -4,7 +4,7 @@ import { AppShellL02 } from "@/components/AppShellL02";
 import { AdminFinanceConsole } from "@/components/l09/AdminFinanceConsole";
 import { useAdminFinance } from "@/hooks/useAdminFinance";
 import { useMeSession } from "@/hooks/useMeSession";
-import { AlertBanner, Card } from "@ros/ui";
+import { AlertBanner, Card, LoadingSkeleton, PageHeader } from "@ros/ui";
 
 /**
  * Écran Lot 9 (L09) — `/app/admin/finance` (Super Administration Financière SaaS).
@@ -18,11 +18,12 @@ export default function AdminFinancePage() {
 
   if (meLoading || !me) {
     return (
-      <main className="mx-auto max-w-5xl px-4 py-8">
-        <p className="text-sm text-[var(--ros-text-muted)]">
-          Vérification des droits Super Administration Financière...
-        </p>
-      </main>
+      <div className="flex flex-col gap-4" aria-label="Chargement de la Super Administration">
+        <Card className="flex flex-col gap-3">
+          <LoadingSkeleton className="h-6 w-60" />
+          <LoadingSkeleton className="h-4 w-80 max-w-full" />
+        </Card>
+      </div>
     );
   }
 
@@ -35,13 +36,26 @@ export default function AdminFinancePage() {
             "Cet espace est réservé aux administrateurs actifs de la Super Administration Financière SaaS."}
         </AlertBanner>
       ) : !finance.data ? (
-        <Card>
-          <p className="text-sm text-[var(--ros-text-muted)]">
-            {finance.loading
-              ? "Chargement des dossiers financiers SaaS..."
-              : finance.error ?? "Données indisponibles."}
-          </p>
-        </Card>
+        finance.loading ? (
+          <div className="flex flex-col gap-4" aria-label="Chargement des dossiers financiers SaaS">
+            <PageHeader
+              eyebrow="Super Admin SaaS"
+              title="Administration financière SaaS"
+              description="Traitement supervisé des dossiers de résolution financière."
+            />
+            <Card className="flex flex-col gap-3">
+              <LoadingSkeleton className="h-5 w-52" />
+              <LoadingSkeleton className="h-16 w-full" />
+              <LoadingSkeleton className="h-16 w-full" />
+            </Card>
+          </div>
+        ) : (
+          <Card>
+            <p className="text-sm text-[var(--ros-text-muted)]">
+              {finance.error ?? "Données indisponibles."}
+            </p>
+          </Card>
+        )
       ) : (
         <AdminFinanceConsole
           data={finance.data}

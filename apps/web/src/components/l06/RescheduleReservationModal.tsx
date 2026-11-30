@@ -193,7 +193,7 @@ export function RescheduleReservationModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--ros-shell-bg)]/75 p-3 backdrop-blur-[2px] sm:p-4"
+      className="ros-anim-backdrop fixed inset-0 z-50 flex items-center justify-center bg-[var(--ros-shell-bg)]/75 p-3 backdrop-blur-[2px] sm:p-4"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget && !busy) {
           onCancel();
@@ -205,7 +205,7 @@ export function RescheduleReservationModal({
         aria-modal="true"
         aria-labelledby="ros-reschedule-title"
         data-ros-reschedule-dialog="true"
-        className="ros-anim-popover max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-[var(--ros-radius-card)] border border-[var(--ros-border)] bg-[var(--ros-surface)] p-5 shadow-2xl sm:p-6"
+        className="ros-anim-modal max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-[var(--ros-radius-card)] border border-[var(--ros-border)] bg-[var(--ros-surface)] p-5 shadow-2xl sm:p-6"
       >
         <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[var(--ros-border)] pb-4">
           <div>

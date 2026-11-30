@@ -63,7 +63,7 @@ export function ConfirmCancelDialog({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--ros-shell-bg)]/70 p-4 backdrop-blur-[2px]"
+      className="ros-anim-backdrop fixed inset-0 z-50 flex items-center justify-center bg-[var(--ros-shell-bg)]/70 p-4 backdrop-blur-[2px]"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget && !busy) {
           onCancel();
@@ -76,7 +76,7 @@ export function ConfirmCancelDialog({
         aria-labelledby="ros-confirm-cancel-title"
         aria-describedby="ros-confirm-cancel-desc"
         data-ros-confirm-cancel-dialog="true"
-        className="ros-anim-popover w-full max-w-md rounded-[var(--ros-radius-card)] border border-[var(--ros-border)] bg-[var(--ros-surface)] p-5 shadow-2xl"
+        className="ros-anim-modal w-full max-w-md rounded-[var(--ros-radius-card)] border border-[var(--ros-border)] bg-[var(--ros-surface)] p-5 shadow-2xl"
       >
         <div className="flex items-start justify-between gap-3">
           <div>

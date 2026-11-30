@@ -3,7 +3,7 @@ import { Pool, type PoolClient } from "pg";
 import * as schema from "./schema";
 
 const UUID_REGEX =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export type RosDatabase = NodePgDatabase<typeof schema>;
 export type { Pool, PoolClient } from "pg";

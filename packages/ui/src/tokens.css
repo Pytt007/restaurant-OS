@@ -130,13 +130,16 @@
   --ros-space-6: 24px;
   --ros-space-8: 32px;
 
-  /* Courbes et durées d'animation (transform & opacity prioritaires) */
+  /* Courbes et durées d'animation (transform & opacity prioritaires, 150ms–340ms) */
   --ros-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --ros-ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
   --ros-dur-fast: 150ms;
   --ros-dur-popover: 170ms;
+  --ros-dur-route: 190ms;
+  --ros-dur-modal: 210ms;
   --ros-dur-drawer: 220ms;
-  --ros-dur-chart: 280ms;
+  --ros-dur-enter: 240ms;
+  --ros-dur-chart: 300ms;
 }
 
 html {
@@ -237,9 +240,155 @@ body.ros-hide-values .ros-sensitive {
   }
 }
 
+@keyframes ros-route-glide {
+  from {
+    opacity: 0.84;
+    transform: translateY(5px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes ros-header-in {
+  from {
+    opacity: 0.78;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes ros-card-in {
+  from {
+    opacity: 0.78;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes ros-table-row-in {
+  from {
+    opacity: 0.84;
+    transform: translateY(3px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes ros-backdrop-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes ros-modal-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes ros-slide-panel-y {
+  from {
+    opacity: 0.8;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes ros-slide-left-x {
+  from {
+    opacity: 0.8;
+    transform: translateX(-8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes ros-slide-right-x {
+  from {
+    opacity: 0.8;
+    transform: translateX(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes ros-line-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes ros-area-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes ros-donut-in {
+  from {
+    opacity: 0.74;
+    transform: scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes ros-progress-in {
+  from {
+    transform: scaleX(0.18);
+    opacity: 0.65;
+  }
+  to {
+    transform: scaleX(1);
+    opacity: 1;
+  }
+}
+
 .ros-anim-popover {
   transform-origin: top right;
   animation: ros-popover-in var(--ros-dur-popover) var(--ros-ease-out) both;
+}
+
+.ros-anim-backdrop {
+  animation: ros-backdrop-in 170ms var(--ros-ease-standard) both;
+}
+
+.ros-anim-modal {
+  transform-origin: center center;
+  animation: ros-modal-in var(--ros-dur-modal) var(--ros-ease-out) both;
 }
 
 .ros-anim-banner {
@@ -247,12 +396,148 @@ body.ros-hide-values .ros-sensitive {
 }
 
 .ros-anim-panel-swap {
-  animation: ros-panel-swap 180ms var(--ros-ease-out) both;
+  animation: ros-panel-swap 180ms var(--ros-ease-out) backwards;
 }
 
+.ros-anim-route {
+  animation: ros-route-glide var(--ros-dur-route) var(--ros-ease-out);
+}
+
+.ros-anim-header {
+  animation: ros-header-in 210ms var(--ros-ease-out) backwards;
+}
+
+.ros-anim-card {
+  animation: ros-card-in var(--ros-dur-enter) var(--ros-ease-out) backwards;
+  transition:
+    border-color 180ms var(--ros-ease-standard),
+    box-shadow 180ms var(--ros-ease-standard),
+    transform 180ms var(--ros-ease-out);
+}
+
+[data-ros-static-card="true"] {
+  animation: none;
+}
+
+/* Cascade successive naturelle des cartes et KPIs (35ms de décalage, total <= 340ms) */
+.ros-anim-card:nth-child(2) {
+  animation-delay: 35ms;
+}
+.ros-anim-card:nth-child(3) {
+  animation-delay: 70ms;
+}
+.ros-anim-card:nth-child(4) {
+  animation-delay: 105ms;
+}
+.ros-anim-card:nth-child(5) {
+  animation-delay: 140ms;
+}
+.ros-anim-card:nth-child(6) {
+  animation-delay: 170ms;
+}
+
+/* Apparition élégante des tableaux et micro-interaction de survol des lignes */
+.ros-anim-table {
+  animation: ros-card-in 220ms var(--ros-ease-out) backwards;
+}
+
+[data-ros-table="true"] tbody tr {
+  animation: ros-table-row-in 180ms var(--ros-ease-out) backwards;
+  transition: background-color 150ms var(--ros-ease-standard);
+}
+[data-ros-table="true"] tbody tr:nth-child(2) {
+  animation-delay: 18ms;
+}
+[data-ros-table="true"] tbody tr:nth-child(3) {
+  animation-delay: 36ms;
+}
+[data-ros-table="true"] tbody tr:nth-child(4) {
+  animation-delay: 54ms;
+}
+[data-ros-table="true"] tbody tr:nth-child(5) {
+  animation-delay: 72ms;
+}
+[data-ros-table="true"] tbody tr:nth-child(6) {
+  animation-delay: 90ms;
+}
+[data-ros-table="true"] tbody tr:nth-child(7) {
+  animation-delay: 108ms;
+}
+[data-ros-table="true"] tbody tr:nth-child(8) {
+  animation-delay: 124ms;
+}
+
+/* Glissement fluide des panneaux latéraux (vertical sur mobile/tablette, latéral sur desktop >= 1024px) */
+.ros-anim-slide-left,
+.ros-anim-slide-right {
+  animation: ros-slide-panel-y 200ms var(--ros-ease-out) backwards;
+}
+
+@media (min-width: 1024px) {
+  .ros-anim-slide-left {
+    animation: ros-slide-left-x 210ms var(--ros-ease-out) backwards;
+  }
+  .ros-anim-slide-right {
+    animation: ros-slide-right-x 210ms var(--ros-ease-out) backwards;
+  }
+}
+
+/* Animations progressives des graphiques SVG et barres */
 .ros-anim-bar-grow {
   transform-origin: bottom center;
   animation: ros-bar-grow var(--ros-dur-chart) var(--ros-ease-out) both;
+}
+
+.ros-anim-line-draw {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+  animation: ros-line-draw 320ms var(--ros-ease-out) both;
+}
+
+.ros-anim-area-fade {
+  animation: ros-area-fade 280ms var(--ros-ease-out) both;
+}
+
+.ros-anim-donut-ring {
+  transform-origin: 72px 72px;
+  animation: ros-donut-in 280ms var(--ros-ease-out) backwards;
+}
+
+.ros-anim-progress {
+  transform-origin: left center;
+  animation: ros-progress-in 280ms var(--ros-ease-out) backwards;
+}
+
+/* Micro-interactions fines sur appareils à pointeur précis */
+@media (hover: hover) {
+  [data-ros-stat="true"]:hover {
+    transform: translateY(-1.5px);
+    box-shadow: 0 8px 22px rgba(17, 17, 17, 0.07);
+  }
+
+  [data-ros-stat="true"][data-ros-tone="dark"]:hover {
+    box-shadow: 0 12px 26px rgba(0, 0, 0, 0.24);
+    border-color: rgba(245, 158, 11, 0.36);
+  }
+
+  [data-ros-card="true"]:not([data-ros-stat="true"]):not([data-ros-static-card="true"]):hover {
+    border-color: #dcdce2;
+    box-shadow: 0 6px 20px rgba(17, 17, 17, 0.055);
+  }
+
+  [data-ros-table="true"] tbody tr:hover {
+    background-color: #fffcf5;
+  }
+
+  .ros-booking-row {
+    transition:
+      background-color 150ms var(--ros-ease-standard),
+      transform 150ms var(--ros-ease-out);
+  }
+
+  .ros-booking-row:hover {
+    transform: translateX(2px);
+  }
 }
 
 .ros-skeleton {
@@ -319,7 +604,12 @@ body.ros-hide-values .ros-sensitive {
 
   /* Désactive aussi les translations/échelles résiduelles au survol ou au clic (y compris propriétés CSS translate/scale de Tailwind v4) */
   button:active,
+  button:hover,
   a:active,
+  a:hover,
+  [data-ros-stat="true"]:hover,
+  [data-ros-card="true"]:hover,
+  .ros-booking-row:hover,
   [data-table-id],
   [data-table-id]:hover,
   [data-table-id]:active,
@@ -330,5 +620,9 @@ body.ros-hide-values .ros-sensitive {
     transform: none !important;
     translate: none !important;
     scale: none !important;
+  }
+
+  .ros-anim-line-draw {
+    stroke-dashoffset: 0 !important;
   }
 }

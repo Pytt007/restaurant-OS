@@ -46,14 +46,16 @@ export function DashboardSparkline({ id, values, dark = false }: DashboardSparkl
           <stop offset="100%" stopColor="#F59E0B" stopOpacity={0} />
         </linearGradient>
       </defs>
-      <path d={areaPath} fill={`url(#${id})`} />
+      <path d={areaPath} fill={`url(#${id})`} className="ros-anim-area-fade" />
       <path
         d={linePath}
+        pathLength={1}
         fill="none"
         stroke={dark ? "#FBBF24" : "#E69B19"}
         strokeWidth={1.8}
         strokeLinecap="round"
         strokeLinejoin="round"
+        className="ros-anim-line-draw"
       />
     </svg>
   );

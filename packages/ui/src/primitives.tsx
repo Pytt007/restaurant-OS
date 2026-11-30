@@ -6,6 +6,7 @@ import type {
   ReactNode,
   SelectHTMLAttributes,
 } from "react";
+import { AnimatedCounter } from "./animated-counter";
 import type { ActionVariant, BusinessStatusVariant } from "./tokens";
 
 export interface CardProps extends HTMLAttributes<HTMLDivElement> {
@@ -16,7 +17,7 @@ export function Card({ children, className = "", ...props }: CardProps) {
   return (
     <div
       data-ros-card="true"
-      className={`min-w-0 rounded-[var(--ros-radius-card)] border border-[var(--ros-border)] bg-[var(--ros-surface)] p-4 shadow-[var(--ros-shadow-card)] sm:p-5 ${className}`.trim()}
+      className={`ros-anim-card min-w-0 rounded-[var(--ros-radius-card)] border border-[var(--ros-border)] bg-[var(--ros-surface)] p-4 shadow-[var(--ros-shadow-card)] sm:p-5 ${className}`.trim()}
       {...props}
     >
       {children}
@@ -70,20 +71,20 @@ export function NeutralBadge({ children, className = "" }: NeutralBadgeProps) {
 
 const ACTION_VARIANTS: Record<ActionVariant, string> = {
   primary:
-    "bg-[var(--ros-action-primary-bg)] text-[var(--ros-action-primary-text)] hover:bg-[var(--ros-action-primary-hover)] border border-[#252525]",
+    "bg-[var(--ros-action-primary-bg)] text-[var(--ros-action-primary-text)] hover:bg-[var(--ros-action-primary-hover)] hover:shadow-[0_6px_16px_rgba(17,17,17,0.14)] border border-[#252525]",
   accent:
-    "bg-[var(--ros-brand-accent)] text-[var(--ros-ink)] hover:bg-[var(--ros-brand-gold)] border border-transparent",
+    "bg-[var(--ros-brand-accent)] text-[var(--ros-ink)] hover:bg-[var(--ros-brand-gold)] hover:shadow-[0_6px_18px_rgba(245,158,11,0.24)] border border-transparent",
   secondary:
-    "bg-[var(--ros-surface)] text-[var(--ros-ink)] border border-[var(--ros-border)] hover:bg-[var(--ros-bg)]",
+    "bg-[var(--ros-surface)] text-[var(--ros-ink)] border border-[var(--ros-border)] hover:bg-[var(--ros-bg)] hover:border-[#D4D4D8]",
   danger:
-    "bg-[var(--ros-danger)] text-[var(--ros-on-danger)] hover:opacity-90 border border-transparent",
+    "bg-[var(--ros-danger)] text-[var(--ros-on-danger)] hover:opacity-92 hover:shadow-[0_6px_16px_rgba(169,53,76,0.2)] border border-transparent",
 };
 
 export function getActionButtonClassName(
   variant: ActionVariant = "primary",
   className = "",
 ): string {
-  return `inline-flex min-h-[40px] items-center justify-center gap-2 rounded-[var(--ros-radius-control)] px-4 py-2 text-sm font-semibold transition-[background-color,border-color,color,box-shadow,transform,opacity] duration-150 motion-safe:active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100 ${ACTION_VARIANTS[variant]} ${className}`.trim();
+  return `inline-flex min-h-[40px] items-center justify-center gap-2 rounded-[var(--ros-radius-control)] px-4 py-2 text-sm font-semibold transition-[background-color,border-color,color,box-shadow,transform,opacity] duration-150 motion-safe:hover:-translate-y-[1px] motion-safe:active:translate-y-0 motion-safe:active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:translate-y-0 disabled:active:scale-100 ${ACTION_VARIANTS[variant]} ${className}`.trim();
 }
 
 export interface ActionButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
@@ -131,7 +132,7 @@ export function FieldInput({ id, label, hint, error, className = "", ...props }:
         id={id}
         aria-invalid={error ? true : undefined}
         aria-describedby={error ? `${id}-error` : hint ? `${id}-hint` : undefined}
-        className={`min-h-[42px] w-full rounded-[var(--ros-radius-control)] border bg-[var(--ros-surface)] px-3.5 py-2 text-sm text-[var(--ros-ink)] placeholder:text-[var(--ros-text-muted)] ${
+        className={`min-h-[42px] w-full rounded-[var(--ros-radius-control)] border bg-[var(--ros-surface)] px-3.5 py-2 text-sm text-[var(--ros-ink)] transition-[border-color,box-shadow,background-color] duration-150 placeholder:text-[var(--ros-text-muted)] hover:border-[#D4D4D8] ${
           error ? "border-[var(--ros-danger)]" : "border-[var(--ros-border)]"
         } ${className}`.trim()}
         {...props}
@@ -183,7 +184,7 @@ export function FieldSelect({
         id={id}
         aria-invalid={error ? true : undefined}
         aria-describedby={error ? `${id}-error` : hint ? `${id}-hint` : undefined}
-        className={`min-h-[42px] w-full max-w-full rounded-[var(--ros-radius-control)] border bg-[var(--ros-surface)] px-3 py-2 text-sm text-[var(--ros-ink)] ${
+        className={`min-h-[42px] w-full max-w-full rounded-[var(--ros-radius-control)] border bg-[var(--ros-surface)] px-3 py-2 text-sm text-[var(--ros-ink)] transition-[border-color,box-shadow,background-color] duration-150 hover:border-[#D4D4D8] ${
           error ? "border-[var(--ros-danger)]" : "border-[var(--ros-border)]"
         } ${className}`.trim()}
         {...props}
@@ -246,7 +247,7 @@ export interface PageHeaderProps {
 /** En-tête de page standardisé sur tous les écrans `/app/*`. */
 export function PageHeader({ eyebrow, title, description, actions }: PageHeaderProps) {
   return (
-    <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+    <header className="ros-anim-header flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
       <div className="min-w-0">
         {eyebrow ? (
           <p className="text-[11px] font-bold tracking-[0.12em] text-[var(--ros-brand-primary)] uppercase">
@@ -279,7 +280,7 @@ export interface StatCardProps {
 
 /**
  * Carte indicateur (KPI) tokenisée — supporte la variante sombre contrastée (1re carte du dashboard),
- * icône d'en-tête et courbe sparkline SVG calculée sur données réelles.
+ * icône d'en-tête, compteur statistique fluide et courbe sparkline SVG calculée sur données réelles.
  */
 export function StatCard({
   label,
@@ -293,10 +294,19 @@ export function StatCard({
   className = "",
 }: StatCardProps) {
   const isDark = tone === "dark";
+  const renderedValue =
+    typeof value === "number" && Number.isFinite(value) ? (
+      <AnimatedCounter value={value} />
+    ) : (
+      value
+    );
+
   return (
     <div
       data-ros-card="true"
-      className={`relative min-w-0 rounded-[var(--ros-radius-card)] border p-3.5 shadow-[var(--ros-shadow-card)] sm:p-5 ${
+      data-ros-stat="true"
+      data-ros-tone={tone}
+      className={`ros-anim-card relative min-w-0 rounded-[var(--ros-radius-card)] border p-3.5 shadow-[var(--ros-shadow-card)] sm:p-5 ${
         isDark
           ? "border-[#31312E] bg-gradient-to-br from-[#1C1C1B] to-[#242321] text-white"
           : "border-[var(--ros-border)] bg-gradient-to-br from-[#FAFAFB] to-[#FFFFFF] text-[var(--ros-ink)]"
@@ -340,7 +350,7 @@ export function StatCard({
           isDark ? "text-white" : "text-[var(--ros-ink)]"
         } ${sensitive ? "ros-sensitive" : ""}`.trim()}
       >
-        {value}
+        {renderedValue}
       </div>
 
       {detail ? (
@@ -384,7 +394,8 @@ export function DataTable({
       role="region"
       tabIndex={0}
       aria-label={ariaLabel}
-      className={`mt-4 max-w-full overflow-x-auto rounded-[var(--ros-radius-panel)] border border-[var(--ros-border)] ${className}`.trim()}
+      data-ros-table="true"
+      className={`ros-anim-table mt-4 max-w-full overflow-x-auto rounded-[var(--ros-radius-panel)] border border-[var(--ros-border)] ${className}`.trim()}
     >
       <table className={`w-full ${minWidthClass} border-collapse text-left text-sm`}>
         {children}
@@ -429,7 +440,7 @@ export function SegmentedTabs<T extends string = string>({
             role="tab"
             aria-selected={active}
             onClick={() => onChange(option.value)}
-            className={`min-h-[34px] whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors duration-150 ${
+            className={`min-h-[34px] whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-semibold transition-[background-color,color,box-shadow,transform] duration-150 motion-safe:active:scale-[0.98] ${
               active
                 ? "bg-[var(--ros-action-primary-bg)] text-white shadow-xs"
                 : "text-[var(--ros-text-muted)] hover:text-[var(--ros-ink)]"
@@ -495,7 +506,7 @@ export function ProgressBar({
       className={`h-2.5 w-full overflow-hidden rounded-[var(--ros-radius-pill)] bg-[var(--ros-bg)] ${className}`.trim()}
     >
       <div
-        className={`h-full rounded-[var(--ros-radius-pill)] transition-all duration-150 ${PROGRESS_FILL[variant]}`}
+        className={`ros-anim-progress h-full rounded-[var(--ros-radius-pill)] transition-[width,background-color] duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${PROGRESS_FILL[variant]}`}
         style={{ width: `${clamped}%` }}
       />
     </div>

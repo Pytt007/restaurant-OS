@@ -5,6 +5,7 @@ import {
   ActionButton,
   ActionLink,
   AlertBanner,
+  AnimatedCounter,
   AppShell,
   Card,
   DataTable,
@@ -86,8 +87,24 @@ describe("ROS_TOKENS & @ros/ui — Design System Obsidian & Ambre", () => {
       SegmentedTabs,
       EmptyState,
       ProgressBar,
+      AnimatedCounter,
     ]) {
       expect(typeof fn).toBe("function");
+    }
+    for (const animClass of [
+      ".ros-anim-route",
+      ".ros-anim-header",
+      ".ros-anim-card",
+      ".ros-anim-table",
+      ".ros-anim-modal",
+      ".ros-anim-backdrop",
+      ".ros-anim-line-draw",
+      ".ros-anim-donut-ring",
+      ".ros-anim-slide-left",
+      ".ros-anim-slide-right",
+      ".ros-anim-bar-grow",
+    ]) {
+      expect(css).toContain(animClass);
     }
     expect(getActionButtonClassName("primary")).toContain("rounded-[var(--ros-radius-control)]");
     expect(getActionButtonClassName("accent")).toContain("bg-[var(--ros-brand-accent)]");

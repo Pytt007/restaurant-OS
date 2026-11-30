@@ -1,5 +1,6 @@
 "use client";
 
+import { clearCachedMeSession } from "@/hooks/useMeSession";
 import { formatAuthErrorFr, type AuthErrorPayload } from "@/lib/auth-errors";
 import { sanitizeRelativeNextPath } from "@/lib/invitation-client";
 import { ActionButton, AlertBanner, Card, FieldInput } from "@ros/ui";
@@ -53,6 +54,7 @@ export default function ConnexionPage() {
         return;
       }
 
+      clearCachedMeSession();
       router.push(nextPath);
     } catch {
       setError("Erreur réseau lors de la connexion.");
@@ -87,6 +89,7 @@ export default function ConnexionPage() {
         return;
       }
 
+      clearCachedMeSession();
       router.push(nextPath);
     } catch {
       setError("Erreur réseau lors de la vérification du second facteur.");
@@ -97,7 +100,7 @@ export default function ConnexionPage() {
 
   return (
     <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center px-4 py-10">
-      <div className="mb-5 flex items-center justify-between gap-3">
+      <div className="ros-anim-header mb-5 flex items-center justify-between gap-3">
         <Link
           href="/"
           className="inline-flex items-center gap-2.5 text-lg font-extrabold tracking-tight text-[var(--ros-ink)]"
@@ -178,7 +181,7 @@ export default function ConnexionPage() {
             </form>
           </>
         ) : (
-          <>
+          <div key={step} className="ros-anim-panel-swap">
             <h1 className="text-xl font-semibold text-[var(--ros-ink)]">
               Vérification en deux étapes (2FA)
             </h1>
@@ -233,7 +236,7 @@ export default function ConnexionPage() {
                   : "Revenir au code TOTP (6 chiffres)"}
               </ActionButton>
             </form>
-          </>
+          </div>
         )}
       </Card>
     </main>

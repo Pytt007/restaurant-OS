@@ -19,6 +19,7 @@ import {
   DataTable,
   FieldInput,
   FieldSelect,
+  LoadingSkeleton,
   NeutralBadge,
   PageHeader,
   StatusBadge,
@@ -54,6 +55,7 @@ export default function SallePage() {
     addTable,
     editTable,
     toggleTable,
+    saveZoneLayout,
     addCombination,
     addBlock,
     removeBlock,
@@ -63,6 +65,7 @@ export default function SallePage() {
 
   const [selectedZoneId, setSelectedZoneId] = useState<string>("all");
   const [selectedTableId, setSelectedTableId] = useState<string | null>(null);
+  const [workspaceMode, setWorkspaceMode] = useState<"exploitation" | "edition">("exploitation");
   const [showAdvancedSettings, setShowAdvancedSettings] = useState(false);
 
   // Formulaires de configuration L03
@@ -225,9 +228,12 @@ export default function SallePage() {
 
   if (meLoading || !me) {
     return (
-      <main className="mx-auto max-w-5xl px-4 py-8">
-        <p className="text-sm text-[var(--ros-text-muted)]">Chargement de la salle...</p>
-      </main>
+      <div className="flex flex-col gap-4" aria-label="Chargement de la salle">
+        <Card className="flex flex-col gap-3">
+          <LoadingSkeleton className="h-6 w-48" />
+          <LoadingSkeleton className="h-4 w-80 max-w-full" />
+        </Card>
+      </div>
     );
   }
 
@@ -237,9 +243,17 @@ export default function SallePage() {
   return (
     <AppShellL02 me={me}>
       <PageHeader
-        eyebrow="Restaurant OS / Opérations"
-        title="Salle & tables"
-        description="Suivez l'occupation de votre salle en direct et placez vos clients sans risque de doublon."
+        eyebrow="Restaurant OS / Salle & tables"
+        title={
+          workspaceMode === "edition" && data?.entitlements.floorPlan2D
+            ? "Salle & tables — Éditeur du plan de salle"
+            : "Salle & tables"
+        }
+        description={
+          workspaceMode === "edition" && data?.entitlements.floorPlan2D
+            ? "Aménagez votre salle en glisser-déposer, ajustez les tables et zones, et enregistrez votre disposition."
+            : "Suivez l'occupation de votre salle en direct et placez vos clients sans risque de doublon."
+        }
         actions={
           data ? (
             <>
@@ -258,6 +272,13 @@ export default function SallePage() {
 
       {meError ? <AlertBanner variant="danger">{meError}</AlertBanner> : null}
       {feedback ? <AlertBanner variant={feedback.type}>{feedback.message}</AlertBanner> : null}
+      {feedback ? (
+        <FloatingFeedbackToast
+          variant={feedback.type}
+          message={feedback.message}
+          onDismiss={() => setFeedback(null)}
+        />
+      ) : null}
 
       {data && !data.entitlements.floorPlan2D ? (
         <AlertBanner variant="pending" title="Limites de la formule Starter">
@@ -267,43 +288,59 @@ export default function SallePage() {
         </AlertBanner>
       ) : null}
 
+      {loading && !data ? (
+        <div className="flex flex-col gap-4" aria-label="Chargement du plan de salle">
+          <Card className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <LoadingSkeleton className="h-10 w-full" />
+            <LoadingSkeleton className="h-10 w-full" />
+            <LoadingSkeleton className="h-10 w-full" />
+          </Card>
+          <Card className="flex flex-col gap-3">
+            <LoadingSkeleton className="h-6 w-48" />
+            <LoadingSkeleton className="h-[320px] w-full" />
+          </Card>
+        </div>
+      ) : null}
+
       {data ? (
         <>
-          {/* Sélecteur de fenêtre opérationnelle L06 (date, service, horaire optionnel) */}
-          <Card>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 lg:items-end">
-              <FieldInput
-                id="floor-date"
-                label="Date de service"
-                type="date"
-                value={date}
-                onChange={(e) => setDate(e.target.value)}
-              />
-              <FieldSelect
-                id="floor-service"
-                label="Service"
-                value={serviceId}
-                onChange={(e) => setServiceId(e.target.value)}
-              >
-                <option value="">Toute la journée opérationnelle</option>
-                {(data.occupancy?.services ?? []).map((svc) => (
-                  <option key={svc.id} value={svc.id}>
-                    {svc.serviceName} ({svc.localStart} → {svc.localEnd}
-                    {svc.crossesMidnight ? " +1j" : ""})
-                  </option>
-                ))}
-              </FieldSelect>
-              <FieldInput
-                id="floor-time"
-                label="Heure précise (facultatif)"
-                type="time"
-                value={timeSlot}
-                onChange={(e) => setTimeSlot(e.target.value)}
-              />
-            </div>
-          </Card>
+          {/* Sélecteur de fenêtre opérationnelle L06 (visible en Mode Exploitation) */}
+          {workspaceMode !== "edition" ? (
+            <Card>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 lg:items-end">
+                <FieldInput
+                  id="floor-date"
+                  label="Date de service"
+                  type="date"
+                  value={date}
+                  onChange={(e) => setDate(e.target.value)}
+                />
+                <FieldSelect
+                  id="floor-service"
+                  label="Service"
+                  value={serviceId}
+                  onChange={(e) => setServiceId(e.target.value)}
+                >
+                  <option value="">Toute la journée opérationnelle</option>
+                  {(data.occupancy?.services ?? []).map((svc) => (
+                    <option key={svc.id} value={svc.id}>
+                      {svc.serviceName} ({svc.localStart} → {svc.localEnd}
+                      {svc.crossesMidnight ? " +1j" : ""})
+                    </option>
+                  ))}
+                </FieldSelect>
+                <FieldInput
+                  id="floor-time"
+                  label="Heure précise (facultatif)"
+                  type="time"
+                  value={timeSlot}
+                  onChange={(e) => setTimeSlot(e.target.value)}
+                />
+              </div>
+            </Card>
+          ) : null}
 
-          {/* Plan de salle 2D opérationnel (Pro/Premium) ou vue liste opérationnelle (Starter) */}
+          {/* Plan de salle 2D opérationnel & Éditeur (Pro/Premium) ou vue liste opérationnelle (Starter) */}
           <FloorPlan2DBoard
             data={data}
             selectedZoneId={selectedZoneId}
@@ -311,6 +348,10 @@ export default function SallePage() {
             selectedTableId={selectedTableId}
             onSelectTable={setSelectedTableId}
             busy={busy}
+            workspaceMode={workspaceMode}
+            onWorkspaceModeChange={setWorkspaceMode}
+            onSaveZoneLayout={saveZoneLayout}
+            onAddZone={addZone}
             onTransition={runReservationTransition}
             onAssignToTable={assignReservationToTable}
           />

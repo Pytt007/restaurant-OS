@@ -1,5 +1,10 @@
 "use client";
 
+import {
+  clearCachedMeSession,
+  getCachedMeSession,
+  setCachedMeSession,
+} from "@/hooks/useMeSession";
 import type { MeResponseData } from "@ros/contracts";
 import {
   ActionButton,
@@ -25,9 +30,12 @@ const COMMON_TIMEZONES = [
 
 export default function OnboardingPage() {
   const router = useRouter();
-  const [me, setMe] = useState<MeResponseData | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [selectedOrgId, setSelectedOrgId] = useState<string>("");
+  const [me, setMe] = useState<MeResponseData | null>(() => getCachedMeSession());
+  const [loading, setLoading] = useState<boolean>(() => getCachedMeSession() === null);
+  const [selectedOrgId, setSelectedOrgId] = useState<string>(() => {
+    const cached = getCachedMeSession();
+    return cached?.organizations[0]?.id ?? "";
+  });
   const [orgName, setOrgName] = useState("");
   const [restaurantName, setRestaurantName] = useState("");
   const [slug, setSlug] = useState("");
@@ -39,10 +47,12 @@ export default function OnboardingPage() {
   async function refreshMe() {
     const res = await fetch("/api/v1/me", { cache: "no-store" });
     if (res.status === 401) {
+      clearCachedMeSession();
       router.push("/connexion");
       return;
     }
     const json = (await res.json()) as { data: MeResponseData };
+    setCachedMeSession(json.data);
     setMe(json.data);
     if (json.data.organizations.length > 0 && !selectedOrgId) {
       setSelectedOrgId(json.data.organizations[0]!.id);
@@ -110,6 +120,7 @@ export default function OnboardingPage() {
         setError(payload.error?.message ?? "Erreur lors de la création du restaurant.");
         return;
       }
+      clearCachedMeSession();
       router.push("/app");
     } finally {
       setSubmitting(false);
@@ -118,14 +129,14 @@ export default function OnboardingPage() {
 
   if (loading) {
     return (
-      <main className="mx-auto max-w-3xl px-4 py-8">
+      <div className="flex w-full flex-col gap-4 py-4">
         <p className="text-sm text-[var(--ros-text-muted)]">Chargement de votre espace...</p>
-      </main>
+      </div>
     );
   }
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-3xl flex-col gap-6 px-4 py-6 sm:px-6 sm:py-8">
+    <div className="flex w-full flex-col gap-6">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <div className="mb-2 flex flex-wrap items-center gap-2">
@@ -252,6 +263,6 @@ export default function OnboardingPage() {
           </form>
         </Card>
       </div>
-    </main>
+    </div>
   );
 }

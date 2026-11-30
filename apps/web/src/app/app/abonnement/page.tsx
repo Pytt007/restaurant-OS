@@ -9,7 +9,14 @@ import { useBillingOrders } from "@/hooks/useBillingOrders";
 import { useMeSession } from "@/hooks/useMeSession";
 import { usePlanChanges } from "@/hooks/usePlanChanges";
 import { useSubscription } from "@/hooks/useSubscription";
-import { AlertBanner, Card, EmptyState, getActionButtonClassName } from "@ros/ui";
+import {
+  AlertBanner,
+  Card,
+  EmptyState,
+  getActionButtonClassName,
+  LoadingSkeleton,
+  PageHeader,
+} from "@ros/ui";
 import Link from "next/link";
 
 /**
@@ -49,11 +56,12 @@ export default function AbonnementPage() {
 
   if (meLoading || !me) {
     return (
-      <main className="mx-auto max-w-5xl px-4 py-8">
-        <p className="text-sm text-[var(--ros-text-muted)]">
-          Chargement de l&apos;abonnement...
-        </p>
-      </main>
+      <div className="flex flex-col gap-4" aria-label="Chargement de l'abonnement">
+        <Card className="flex flex-col gap-3">
+          <LoadingSkeleton className="h-6 w-52" />
+          <LoadingSkeleton className="h-4 w-72 max-w-full" />
+        </Card>
+      </div>
     );
   }
 
@@ -78,11 +86,33 @@ export default function AbonnementPage() {
           {error ?? "Vous ne disposez pas des permissions requises pour consulter l'abonnement."}
         </AlertBanner>
       ) : !overview ? (
-        <Card>
-          <p className="text-sm text-[var(--ros-text-muted)]">
-            {loading ? "Chargement des données d'abonnement..." : error ?? "Données indisponibles."}
-          </p>
-        </Card>
+        loading ? (
+          <div className="flex flex-col gap-4" aria-label="Chargement des données d'abonnement">
+            <PageHeader
+              eyebrow="Restaurant OS / Administration"
+              title="Abonnement & facturation"
+              description="Consultez votre formule active, vos quotas et vos cycles d'abonnement."
+            />
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+              {[0, 1, 2].map((idx) => (
+                <Card key={idx} className="flex flex-col gap-3">
+                  <LoadingSkeleton className="h-3.5 w-28" />
+                  <LoadingSkeleton className="h-8 w-20" />
+                </Card>
+              ))}
+            </div>
+            <Card className="flex flex-col gap-3">
+              <LoadingSkeleton className="h-5 w-48" />
+              <LoadingSkeleton className="h-24 w-full" />
+            </Card>
+          </div>
+        ) : (
+          <Card>
+            <p className="text-sm text-[var(--ros-text-muted)]">
+              {error ?? "Données indisponibles."}
+            </p>
+          </Card>
+        )
       ) : (
         <>
           <SubscriptionOverview

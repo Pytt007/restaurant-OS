@@ -1,5 +1,6 @@
 "use client";
 
+import { clearCachedMeSession } from "@/hooks/useMeSession";
 import {
   clearPendingInvitationToken,
   consumePendingInvitationToken,
@@ -175,6 +176,7 @@ export default function RejoindreInvitationPage() {
       if (token) {
         storePendingInvitationToken(token);
       }
+      clearCachedMeSession();
       await fetch("/api/auth/sign-out", {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -237,6 +239,7 @@ export default function RejoindreInvitationPage() {
 
       tokenRef.current = null;
       clearPendingInvitationToken();
+      clearCachedMeSession();
       const targetPath = json.data.landingPath || "/app/vue-ensemble";
       setAcceptedInfo({
         restaurantName: json.data.restaurantName,

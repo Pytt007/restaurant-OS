@@ -4,7 +4,7 @@ import { AppShellL02 } from "@/components/AppShellL02";
 import { ImportWizard } from "@/components/l11/ImportWizard";
 import { useDataImport } from "@/hooks/useDataImport";
 import { useMeSession } from "@/hooks/useMeSession";
-import { AlertBanner, Card, EmptyState, getActionButtonClassName } from "@ros/ui";
+import { AlertBanner, Card, EmptyState, getActionButtonClassName, LoadingSkeleton } from "@ros/ui";
 import Link from "next/link";
 
 /**
@@ -21,11 +21,12 @@ export default function DataImportPage() {
 
   if (meLoading || !me) {
     return (
-      <main className="mx-auto max-w-5xl px-4 py-8">
-        <p className="text-sm text-[var(--ros-text-muted)]">
-          Chargement de l&apos;assistant d&apos;import...
-        </p>
-      </main>
+      <div className="flex flex-col gap-4" aria-label="Chargement de l'assistant d'import">
+        <Card className="flex flex-col gap-3">
+          <LoadingSkeleton className="h-6 w-52" />
+          <LoadingSkeleton className="h-4 w-72 max-w-full" />
+        </Card>
+      </div>
     );
   }
 

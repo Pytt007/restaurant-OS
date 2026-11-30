@@ -117,13 +117,30 @@ export function extractDetailedApiErrorMessage(
   fallback: string,
 ): string {
   if (!error) return fallback;
+  const baseMessage = error.message?.trim() ?? "";
   if (Array.isArray(error.details) && error.details.length > 0) {
-    const reasons = error.details
-      .map((d) => d.reason?.trim())
+    const formattedDetails = error.details
+      .map((d) => {
+        const reason = d.reason?.trim();
+        if (!reason) return null;
+        const field = d.field?.trim();
+        if (field && field !== "body" && !reason.toLowerCase().includes(field.toLowerCase())) {
+          return `${reason} (${field})`;
+        }
+        return reason;
+      })
       .filter((r): r is string => Boolean(r));
-    if (reasons.length > 0) {
-      return reasons[0]!;
+    if (formattedDetails.length > 0) {
+      const firstDetail = formattedDetails[0]!;
+      if (
+        baseMessage &&
+        baseMessage !== "Les données soumises sont invalides." &&
+        !firstDetail.includes(baseMessage)
+      ) {
+        return `${baseMessage} (${firstDetail})`;
+      }
+      return firstDetail;
     }
   }
-  return error.message?.trim() || fallback;
+  return baseMessage || fallback;
 }

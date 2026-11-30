@@ -2,6 +2,11 @@
 
 import { AppShellL02 } from "@/components/AppShellL02";
 import { FloatingFeedbackToast } from "@/components/FloatingFeedbackToast";
+import {
+  clearCachedMeSession,
+  getCachedMeSession,
+  setCachedMeSession,
+} from "@/hooks/useMeSession";
 import { extractInvitationToken } from "@/lib/invitation-client";
 import type { MeResponseData } from "@ros/contracts";
 import {
@@ -12,6 +17,7 @@ import {
   FieldInput,
   FieldSelect,
   getActionButtonClassName,
+  LoadingSkeleton,
   NeutralBadge,
   PageHeader,
   StatusBadge,
@@ -70,7 +76,7 @@ interface RoleItem {
  */
 export default function EquipePage() {
   const router = useRouter();
-  const [me, setMe] = useState<MeResponseData | null>(null);
+  const [me, setMe] = useState<MeResponseData | null>(() => getCachedMeSession());
   const [data, setData] = useState<MembersPayload | null>(null);
   const [roles, setRoles] = useState<RoleItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -87,18 +93,30 @@ export default function EquipePage() {
   const [acceptTokenInput, setAcceptTokenInput] = useState("");
 
   async function loadAll() {
-    const meRes = await fetch("/api/v1/me", { cache: "no-store" });
+    const cached = getCachedMeSession();
+    const mePromise = fetch("/api/v1/me", { cache: "no-store" });
+    const initialRid = cached?.activeRestaurantId ?? null;
+    const initialMembersPromise = initialRid
+      ? fetch(`/api/v1/restaurants/${initialRid}/members`, { cache: "no-store" })
+      : null;
+
+    const meRes = await mePromise;
     if (meRes.status === 401) {
+      clearCachedMeSession();
       router.push("/connexion");
       return;
     }
     const meJson = (await meRes.json()) as { data: MeResponseData };
+    setCachedMeSession(meJson.data);
     setMe(meJson.data);
 
     const rid = meJson.data.activeRestaurantId;
     if (!rid) return;
 
-    const membersRes = await fetch(`/api/v1/restaurants/${rid}/members`, { cache: "no-store" });
+    const membersRes =
+      initialMembersPromise && rid === initialRid
+        ? await initialMembersPromise
+        : await fetch(`/api/v1/restaurants/${rid}/members`, { cache: "no-store" });
 
     if (membersRes.ok) {
       const mJson = (await membersRes.json()) as { data: MembersPayload };
@@ -269,11 +287,39 @@ export default function EquipePage() {
     }
   }
 
-  if (loading || !me) {
+  if (!me) {
     return (
-      <main className="mx-auto max-w-5xl px-4 py-8">
-        <p className="text-sm text-[var(--ros-text-muted)]">Chargement de l&apos;équipe...</p>
-      </main>
+      <div className="flex flex-col gap-4" aria-label="Chargement de l'équipe">
+        <Card className="flex flex-col gap-3">
+          <LoadingSkeleton className="h-6 w-48" />
+          <LoadingSkeleton className="h-4 w-72 max-w-full" />
+        </Card>
+      </div>
+    );
+  }
+
+  if (loading && !data) {
+    return (
+      <AppShellL02 me={me}>
+        <PageHeader
+          title="Équipe & invitations"
+          description="Gardez le contrôle de l'accès au restaurant et de vos sièges."
+        />
+        <section className="grid grid-cols-1 gap-4 sm:grid-cols-3" aria-label="Chargement des sièges">
+          {[0, 1, 2].map((idx) => (
+            <Card key={idx} className="flex flex-col gap-3">
+              <LoadingSkeleton className="h-3.5 w-32" />
+              <LoadingSkeleton className="h-8 w-20" />
+              <LoadingSkeleton className="h-5 w-28" />
+            </Card>
+          ))}
+        </section>
+        <Card className="flex flex-col gap-3">
+          <LoadingSkeleton className="h-5 w-40" />
+          <LoadingSkeleton className="h-12 w-full" />
+          <LoadingSkeleton className="h-12 w-full" />
+        </Card>
+      </AppShellL02>
     );
   }
 

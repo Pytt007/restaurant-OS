@@ -2,6 +2,11 @@
 
 import { AppShellL02 } from "@/components/AppShellL02";
 import { FloatingFeedbackToast } from "@/components/FloatingFeedbackToast";
+import {
+  clearCachedMeSession,
+  getCachedMeSession,
+  setCachedMeSession,
+} from "@/hooks/useMeSession";
 import type { MeResponseData } from "@ros/contracts";
 import {
   ActionButton,
@@ -10,6 +15,7 @@ import {
   FieldInput,
   FieldSelect,
   getActionButtonClassName,
+  LoadingSkeleton,
   NeutralBadge,
   StatusBadge,
 } from "@ros/ui";
@@ -61,15 +67,23 @@ function restaurantStatusLabelFr(status: string): string {
 
 export default function AppWorkspacePage() {
   const router = useRouter();
-  const [me, setMe] = useState<MeResponseData | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [me, setMe] = useState<MeResponseData | null>(() => getCachedMeSession());
+  const [, setLoading] = useState<boolean>(() => getCachedMeSession() === null);
   const [feedback, setFeedback] = useState<{ type: "success" | "danger"; message: string } | null>(
     null,
   );
 
   // État édition basique restaurant actif
-  const [editName, setEditName] = useState("");
-  const [editTimezone, setEditTimezone] = useState("Africa/Abidjan");
+  const [editName, setEditName] = useState(() => {
+    const cached = getCachedMeSession();
+    const active = cached?.restaurants.find((r) => r.id === cached.activeRestaurantId);
+    return active?.name ?? "";
+  });
+  const [editTimezone, setEditTimezone] = useState(() => {
+    const cached = getCachedMeSession();
+    const active = cached?.restaurants.find((r) => r.id === cached.activeRestaurantId);
+    return active?.timezone ?? "Africa/Abidjan";
+  });
 
   // État page publique & widget intégrable (P1-5)
   const [widgetSettings, setWidgetSettings] = useState<WidgetSettingsPayload | null>(null);
@@ -108,10 +122,12 @@ export default function AppWorkspacePage() {
   async function loadMe() {
     const res = await fetch("/api/v1/me", { cache: "no-store" });
     if (res.status === 401) {
+      clearCachedMeSession();
       router.push("/connexion");
       return;
     }
     const json = (await res.json()) as { data: MeResponseData };
+    setCachedMeSession(json.data);
     setMe(json.data);
     const active = json.data.restaurants.find((r) => r.id === json.data.activeRestaurantId);
     if (active) {
@@ -296,11 +312,24 @@ export default function AppWorkspacePage() {
     }
   }
 
-  if (loading || !me) {
+  if (!me) {
     return (
-      <main className="mx-auto max-w-6xl px-4 py-8">
-        <p className="text-sm text-[var(--ros-text-muted)]">Chargement de l&apos;espace...</p>
-      </main>
+      <div className="flex flex-col gap-4" aria-label="Chargement de l'espace">
+        <Card className="flex flex-col gap-3">
+          <LoadingSkeleton className="h-6 w-64" />
+          <LoadingSkeleton className="h-4 w-80 max-w-full" />
+        </Card>
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          <Card className="flex flex-col gap-3">
+            <LoadingSkeleton className="h-5 w-44" />
+            <LoadingSkeleton className="h-24 w-full" />
+          </Card>
+          <Card className="flex flex-col gap-3">
+            <LoadingSkeleton className="h-5 w-44" />
+            <LoadingSkeleton className="h-24 w-full" />
+          </Card>
+        </div>
+      </div>
     );
   }
 

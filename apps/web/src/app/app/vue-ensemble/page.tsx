@@ -14,6 +14,7 @@ import { useMeSession } from "@/hooks/useMeSession";
 import {
   ActionButton,
   AlertBanner,
+  AnimatedCounter,
   Card,
   EmptyState,
   FieldInput,
@@ -65,11 +66,12 @@ export default function VueEnsemblePage() {
 
   if (meLoading || !me) {
     return (
-      <main className="mx-auto max-w-5xl px-4 py-8">
-        <p className="text-sm text-[var(--ros-text-muted)]">
-          Chargement de la vue d&apos;ensemble...
-        </p>
-      </main>
+      <div className="flex flex-col gap-4" aria-label="Chargement de la vue d'ensemble">
+        <Card className="flex flex-col gap-3">
+          <LoadingSkeleton className="h-6 w-52" />
+          <LoadingSkeleton className="h-4 w-80 max-w-full" />
+        </Card>
+      </div>
     );
   }
 
@@ -516,7 +518,7 @@ export default function VueEnsemblePage() {
                         <li key={item.id}>
                           <Link
                             href={`/app/reservations?reservationId=${item.id}`}
-                            className="flex items-start gap-3 rounded-[10px] px-1.5 py-2.5 transition-colors hover:bg-[var(--ros-bg)]"
+                            className="ros-booking-row flex items-start gap-3 rounded-[10px] px-1.5 py-2.5 transition-colors hover:bg-[var(--ros-bg)]"
                           >
                             <span
                               aria-hidden="true"
@@ -584,7 +586,7 @@ export default function VueEnsemblePage() {
                           Taux d&apos;occupation réel
                         </span>
                         <strong className="ros-sensitive text-2xl font-extrabold tabular-nums text-[var(--ros-ink)]">
-                          {data.occupancy.ratioPercent}%
+                          <AnimatedCounter value={data.occupancy.ratioPercent} suffix="%" />
                         </strong>
                       </div>
                       <div className="mt-3">

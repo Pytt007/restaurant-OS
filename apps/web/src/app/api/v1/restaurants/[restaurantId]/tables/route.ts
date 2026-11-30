@@ -35,7 +35,9 @@ import {
 } from "@ros/domain";
 import { z } from "zod";
 
-const uuidSchema = z.string().uuid();
+const uuidSchema = z
+  .string()
+  .regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i);
 
 function formatPgTime(raw: string): string {
   return raw.slice(0, 5);
@@ -50,18 +52,22 @@ function formatPgDate(raw: Date | string): string {
 }
 
 function hasFloorPlan2DCoords(input: {
+  shape?: string | undefined;
   posX?: number | null | undefined;
   posY?: number | null | undefined;
   width?: number | null | undefined;
   height?: number | null | undefined;
   rotation?: number | null | undefined;
+  isLocked?: boolean | undefined;
 }): boolean {
   return (
+    input.shape !== undefined ||
     (input.posX !== undefined && input.posX !== null) ||
     (input.posY !== undefined && input.posY !== null) ||
     (input.width !== undefined && input.width !== null) ||
     (input.height !== undefined && input.height !== null) ||
-    (input.rotation !== undefined && input.rotation !== null)
+    (input.rotation !== undefined && input.rotation !== null) ||
+    input.isLocked !== undefined
   );
 }
 
@@ -127,8 +133,11 @@ export async function GET(
             name: string;
             is_active: boolean;
             sort_order: number;
+            layout_version: number;
+            plan_width: number;
+            plan_height: number;
           }>(
-            `SELECT id, name, is_active, sort_order
+            `SELECT id, name, is_active, sort_order, layout_version, plan_width, plan_height
              FROM zones
              WHERE restaurant_id = $1
              ORDER BY sort_order ASC, name ASC`,
@@ -143,6 +152,8 @@ export async function GET(
             min_capacity: number;
             max_capacity: number;
             is_active: boolean;
+            shape: "square" | "rectangle" | "round";
+            is_locked: boolean;
             pos_x: string | null;
             pos_y: string | null;
             width: string | null;
@@ -151,11 +162,33 @@ export async function GET(
           }>(
             `SELECT t.id, t.zone_id, z.name AS zone_name, z.is_active AS zone_is_active,
                     t.label, t.min_capacity, t.max_capacity, t.is_active,
+                    t.shape, t.is_locked,
                     t.pos_x::text, t.pos_y::text, t.width::text, t.height::text, t.rotation::text
              FROM dining_tables t
              INNER JOIN zones z ON z.id = t.zone_id AND z.restaurant_id = t.restaurant_id
              WHERE t.restaurant_id = $1
              ORDER BY z.sort_order ASC, t.label ASC`,
+            [restaurantId],
+          );
+          const floorElementsRes = await client.query<{
+            id: string;
+            zone_id: string;
+            kind: "wall" | "partition" | "door" | "window" | "counter" | "bench" | "plant" | "lighting";
+            label: string;
+            pos_x: string;
+            pos_y: string;
+            width: string;
+            height: string;
+            rotation: string;
+            is_locked: boolean;
+            z_index: number;
+          }>(
+            `SELECT id, zone_id, kind, label,
+                    pos_x::text, pos_y::text, width::text, height::text, rotation::text,
+                    is_locked, z_index
+             FROM zone_floor_elements
+             WHERE restaurant_id = $1
+             ORDER BY z_index ASC, created_at ASC`,
             [restaurantId],
           );
           const combosRes = await client.query<{
@@ -580,6 +613,9 @@ export async function GET(
                 name: zRow.name,
                 isActive: zRow.is_active,
                 sortOrder: Number(zRow.sort_order),
+                layoutVersion: Number(zRow.layout_version ?? 1),
+                planWidth: Number(zRow.plan_width ?? 1000),
+                planHeight: Number(zRow.plan_height ?? 620),
               })),
               tables: tablesRes.rows.map((tRow) => ({
                 id: tRow.id,
@@ -593,14 +629,31 @@ export async function GET(
                 // Plan 2D exposé uniquement sur Pro/Premium (Starter = gestion en liste)
                 layout2d: ent.floorPlan2D
                   ? {
+                      shape: tRow.shape ?? "rectangle",
                       posX: tRow.pos_x !== null ? Number(tRow.pos_x) : null,
                       posY: tRow.pos_y !== null ? Number(tRow.pos_y) : null,
                       width: tRow.width !== null ? Number(tRow.width) : null,
                       height: tRow.height !== null ? Number(tRow.height) : null,
                       rotation: tRow.rotation !== null ? Number(tRow.rotation) : null,
+                      isLocked: Boolean(tRow.is_locked),
                     }
                   : null,
               })),
+              floorElements: ent.floorPlan2D
+                ? floorElementsRes.rows.map((eRow) => ({
+                    id: eRow.id,
+                    zoneId: eRow.zone_id,
+                    kind: eRow.kind,
+                    label: eRow.label,
+                    posX: Number(eRow.pos_x),
+                    posY: Number(eRow.pos_y),
+                    width: Number(eRow.width),
+                    height: Number(eRow.height),
+                    rotation: Number(eRow.rotation),
+                    isLocked: Boolean(eRow.is_locked),
+                    zIndex: Number(eRow.z_index),
+                  }))
+                : [],
               combinations: combosRes.rows.map((cRow) => {
                 const members = membersByCombo.get(cRow.id) ?? [];
                 return {
@@ -714,6 +767,8 @@ export async function POST(
               min_capacity: number;
               max_capacity: number;
               is_active: boolean;
+              shape: "square" | "rectangle" | "round";
+              is_locked: boolean;
               pos_x: string | null;
               pos_y: string | null;
               width: string | null;
@@ -722,10 +777,11 @@ export async function POST(
             }>(
               `INSERT INTO dining_tables (
                  restaurant_id, zone_id, label, label_normalized, min_capacity, max_capacity,
-                 is_active, pos_x, pos_y, width, height, rotation
+                 is_active, shape, is_locked, pos_x, pos_y, width, height, rotation
                )
-               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
                RETURNING id, zone_id, label, min_capacity, max_capacity, is_active,
+                         shape, is_locked,
                          pos_x::text, pos_y::text, width::text, height::text, rotation::text`,
               [
                 restaurantId,
@@ -735,6 +791,8 @@ export async function POST(
                 parsed.data.minCapacity,
                 parsed.data.maxCapacity,
                 parsed.data.isActive,
+                allow2D ? (parsed.data.shape ?? "rectangle") : "rectangle",
+                allow2D ? (parsed.data.isLocked ?? false) : false,
                 allow2D ? (parsed.data.posX ?? null) : null,
                 allow2D ? (parsed.data.posY ?? null) : null,
                 allow2D ? (parsed.data.width ?? null) : null,
@@ -755,11 +813,13 @@ export async function POST(
                 isActive: t.is_active,
                 layout2d: allow2D
                   ? {
+                      shape: t.shape ?? "rectangle",
                       posX: t.pos_x !== null ? Number(t.pos_x) : null,
                       posY: t.pos_y !== null ? Number(t.pos_y) : null,
                       width: t.width !== null ? Number(t.width) : null,
                       height: t.height !== null ? Number(t.height) : null,
                       rotation: t.rotation !== null ? Number(t.rotation) : null,
+                      isLocked: Boolean(t.is_locked),
                     }
                   : null,
               },

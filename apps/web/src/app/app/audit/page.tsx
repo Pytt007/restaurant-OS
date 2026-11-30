@@ -4,7 +4,7 @@ import { AppShellL02 } from "@/components/AppShellL02";
 import { PremiumAuditView } from "@/components/l12/PremiumAuditView";
 import { useMeSession } from "@/hooks/useMeSession";
 import { usePremiumAudit } from "@/hooks/usePremiumAudit";
-import { AlertBanner } from "@ros/ui";
+import { AlertBanner, Card, LoadingSkeleton } from "@ros/ui";
 
 /**
  * Écran Lot 12 (L12) — `/app/audit` (Supervision & Journal d'Audit Premium — maquette `14_supervision_premium.html`).
@@ -31,11 +31,12 @@ export default function AuditPage() {
 
   if (meLoading || !me) {
     return (
-      <main className="mx-auto max-w-5xl px-4 py-8">
-        <p className="text-sm text-[var(--ros-text-muted)]">
-          Chargement de la supervision et du journal d’audit...
-        </p>
-      </main>
+      <div className="flex flex-col gap-4" aria-label="Chargement de la supervision et de l'audit">
+        <Card className="flex flex-col gap-3">
+          <LoadingSkeleton className="h-6 w-56" />
+          <LoadingSkeleton className="h-4 w-72 max-w-full" />
+        </Card>
+      </div>
     );
   }
 

@@ -7,18 +7,44 @@ import {
   createOccupancyBlock,
   createTableCombination,
   createZone,
+  deleteDiningTable,
   fetchTablesFloor,
   reassignReservation,
   releaseOccupancyBlock,
+  saveZoneFloorLayout,
   toggleZoneActive,
   transitionReservation,
   updateDiningTable,
   type FloorOccupancyReservationSummary,
   type FloorPayload,
   type ReservationTransitionAction,
+  type SaveZoneFloorLayoutPayload,
 } from "@/lib/api-client";
 import { utcToLocalDateString } from "@ros/domain";
 import { useCallback, useEffect, useState } from "react";
+
+function resolveExplicitMutationErrorMessage(err: unknown): string {
+  if (err instanceof ApiClientError && err.message.trim().length > 0) {
+    return err.message.trim();
+  }
+  if (err instanceof Error && err.message.trim().length > 0) {
+    const msg = err.message.trim();
+    if (msg === "Failed to fetch" || msg.includes("NetworkError")) {
+      return "Impossible de contacter le serveur lors de l'enregistrement. Vérifiez que le serveur est actif et réessayez.";
+    }
+    return msg;
+  }
+  if (
+    typeof err === "object" &&
+    err !== null &&
+    "message" in err &&
+    typeof (err as { message?: unknown }).message === "string" &&
+    (err as { message: string }).message.trim().length > 0
+  ) {
+    return (err as { message: string }).message.trim();
+  }
+  return "L'enregistrement de la disposition n'a pas pu aboutir. Vérifiez les propriétés des tables de la zone et réessayez.";
+}
 
 export function useFloorPlan(restaurantId: string | null, defaultTimeZone = "Africa/Abidjan") {
   const [date, setDate] = useState<string>(() => utcToLocalDateString(new Date(), defaultTimeZone));
@@ -71,7 +97,7 @@ export function useFloorPlan(restaurantId: string | null, defaultTimeZone = "Afr
       } catch (err) {
         setFeedback({
           type: "danger",
-          message: err instanceof ApiClientError ? err.message : "Opération refusée par le serveur.",
+          message: resolveExplicitMutationErrorMessage(err),
         });
         return false;
       } finally {
@@ -136,6 +162,28 @@ export function useFloorPlan(restaurantId: string | null, defaultTimeZone = "Afr
         ? runMutation(
             () => updateDiningTable(restaurantId, tableId, { posX, posY }),
             "Coordonnées 2D de la table enregistrées côté serveur.",
+          )
+        : Promise.resolve(false),
+    [restaurantId, runMutation],
+  );
+
+  const removeTable = useCallback(
+    (tableId: string) =>
+      restaurantId
+        ? runMutation(
+            () => deleteDiningTable(restaurantId, tableId),
+            "Table retirée ou désactivée (historique préservé).",
+          )
+        : Promise.resolve(false),
+    [restaurantId, runMutation],
+  );
+
+  const saveZoneLayout = useCallback(
+    (zoneId: string, payload: SaveZoneFloorLayoutPayload) =>
+      restaurantId
+        ? runMutation(
+            () => saveZoneFloorLayout(restaurantId, zoneId, payload),
+            "Disposition du plan de salle enregistrée avec succès.",
           )
         : Promise.resolve(false),
     [restaurantId, runMutation],
@@ -242,6 +290,8 @@ export function useFloorPlan(restaurantId: string | null, defaultTimeZone = "Afr
     toggleTable,
     editTable,
     updateTablePosition,
+    removeTable,
+    saveZoneLayout,
     addCombination,
     addBlock,
     removeBlock,

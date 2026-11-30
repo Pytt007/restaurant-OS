@@ -1,6 +1,60 @@
+"use client";
+
 import type { DashboardResponseData } from "@ros/contracts";
 import { Card } from "@ros/ui";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+
+function useAnimatedSvgCount(target: number): number {
+  const safeTarget = Number.isFinite(target) ? Math.round(target) : 0;
+  const [display, setDisplay] = useState<number>(safeTarget);
+  const mountedRef = useRef(false);
+  const prevTargetRef = useRef<number>(safeTarget);
+  const curDisplayRef = useRef<number>(safeTarget);
+
+  useEffect(() => {
+    curDisplayRef.current = display;
+  }, [display]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return undefined;
+    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+    const initial = !mountedRef.current;
+    mountedRef.current = true;
+
+    if (reduced) {
+      prevTargetRef.current = safeTarget;
+      curDisplayRef.current = safeTarget;
+      setDisplay(safeTarget);
+      return undefined;
+    }
+    if (!initial && safeTarget === prevTargetRef.current) {
+      return undefined;
+    }
+    const from = initial ? 0 : curDisplayRef.current;
+    prevTargetRef.current = safeTarget;
+    if (from === safeTarget) {
+      setDisplay(safeTarget);
+      return undefined;
+    }
+    let raf = 0;
+    const dur = initial ? 280 : 200;
+    const start = performance.now();
+    const tick = (now: number) => {
+      const p = Math.min(1, Math.max(0, (now - start) / dur));
+      const eased = 1 - Math.pow(1 - p, 3);
+      const val = p >= 1 ? safeTarget : Math.round(from + (safeTarget - from) * eased);
+      curDisplayRef.current = val;
+      setDisplay(val);
+      if (p < 1) raf = window.requestAnimationFrame(tick);
+    };
+    raf = window.requestAnimationFrame(tick);
+    return () => {
+      if (raf) window.cancelAnimationFrame(raf);
+    };
+  }, [safeTarget]);
+
+  return display;
+}
 
 export interface DashboardSourceDonutProps {
   sourceBreakdown?: DashboardResponseData["sourceBreakdown"] | undefined;
@@ -61,6 +115,7 @@ export function DashboardSourceDonut({
       ];
 
   const total = segments.reduce((sum, s) => sum + s.count, 0);
+  const animatedTotal = useAnimatedSvgCount(total);
 
   let cumulativePct = 0;
   const arcs = segments.map((seg) => {
@@ -112,31 +167,33 @@ export function DashboardSourceDonut({
             .join(", ")}`}
           className="h-[132px] w-[132px] shrink-0"
         >
-          <circle cx="72" cy="72" r="50" fill="none" stroke="#F4F4F5" strokeWidth="16" />
-          {arcs.map((arc, idx) =>
-            arc.pct > 0 ? (
-              <circle
-                key={arc.label}
-                cx="72"
-                cy="72"
-                r="50"
-                fill="none"
-                stroke={arc.color}
-                strokeWidth={activeIdx === idx ? 19 : 16}
-                strokeOpacity={activeIdx === null || activeIdx === idx ? 1 : 0.4}
-                pathLength={100}
-                strokeDasharray={`${arc.pct} ${100 - arc.pct}`}
-                strokeDashoffset={arc.offset}
-                transform="rotate(-90 72 72)"
-                onMouseEnter={() => setActiveIdx(idx)}
-                style={{
-                  transition:
-                    "stroke-dasharray 280ms cubic-bezier(0.22, 1, 0.36, 1), stroke-dashoffset 280ms cubic-bezier(0.22, 1, 0.36, 1), stroke-width 150ms ease, stroke-opacity 150ms ease",
-                }}
-                className="cursor-pointer"
-              />
-            ) : null,
-          )}
+          <g className="ros-anim-donut-ring">
+            <circle cx="72" cy="72" r="50" fill="none" stroke="#F4F4F5" strokeWidth="16" />
+            {arcs.map((arc, idx) =>
+              arc.pct > 0 ? (
+                <circle
+                  key={arc.label}
+                  cx="72"
+                  cy="72"
+                  r="50"
+                  fill="none"
+                  stroke={arc.color}
+                  strokeWidth={activeIdx === idx ? 19 : 16}
+                  strokeOpacity={activeIdx === null || activeIdx === idx ? 1 : 0.4}
+                  pathLength={100}
+                  strokeDasharray={`${arc.pct} ${100 - arc.pct}`}
+                  strokeDashoffset={arc.offset}
+                  transform="rotate(-90 72 72)"
+                  onMouseEnter={() => setActiveIdx(idx)}
+                  style={{
+                    transition:
+                      "stroke-dasharray 280ms cubic-bezier(0.22, 1, 0.36, 1), stroke-dashoffset 280ms cubic-bezier(0.22, 1, 0.36, 1), stroke-width 150ms ease, stroke-opacity 150ms ease",
+                  }}
+                  className="cursor-pointer"
+                />
+              ) : null,
+            )}
+          </g>
           <text
             x="72"
             y="73"
@@ -146,7 +203,7 @@ export function DashboardSourceDonut({
             fill="#111111"
             className="ros-sensitive tabular-nums"
           >
-            {activeIdx !== null && arcs[activeIdx] ? arcs[activeIdx]!.count : total}
+            {activeIdx !== null && arcs[activeIdx] ? arcs[activeIdx]!.count : animatedTotal}
           </text>
           <text x="72" y="90" textAnchor="middle" fontSize="10" fill="#6B6B70">
             {activeIdx !== null && arcs[activeIdx] ? arcs[activeIdx]!.label : "Réservations"}

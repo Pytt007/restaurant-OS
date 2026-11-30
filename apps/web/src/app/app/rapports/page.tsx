@@ -5,7 +5,7 @@ import { FloatingFeedbackToast } from "@/components/FloatingFeedbackToast";
 import { PremiumReportsView } from "@/components/l12/PremiumReportsView";
 import { useMeSession } from "@/hooks/useMeSession";
 import { usePremiumReports } from "@/hooks/usePremiumReports";
-import { AlertBanner, Card } from "@ros/ui";
+import { AlertBanner, Card, LoadingSkeleton, PageHeader } from "@ros/ui";
 import Link from "next/link";
 
 /**
@@ -24,11 +24,12 @@ export default function RapportsPage() {
 
   if (meLoading || !me) {
     return (
-      <main className="mx-auto max-w-5xl px-4 py-8">
-        <p className="text-sm text-[var(--ros-text-muted)]">
-          Chargement des rapports analytiques...
-        </p>
-      </main>
+      <div className="flex flex-col gap-4" aria-label="Chargement des rapports">
+        <Card className="flex flex-col gap-3">
+          <LoadingSkeleton className="h-6 w-52" />
+          <LoadingSkeleton className="h-4 w-72 max-w-full" />
+        </Card>
+      </div>
     );
   }
 
@@ -54,13 +55,33 @@ export default function RapportsPage() {
           ) : null}
         </AlertBanner>
       ) : !reports.data ? (
-        <Card>
-          <p className="text-sm text-[var(--ros-text-muted)]">
-            {reports.loading
-              ? "Chargement des configurations de rapports..."
-              : reports.error ?? "Données indisponibles."}
-          </p>
-        </Card>
+        reports.loading ? (
+          <div className="flex flex-col gap-4" aria-label="Chargement des rapports analytiques">
+            <PageHeader
+              eyebrow="Restaurant OS / Analyses & conformité"
+              title="Rapports & statistiques"
+              description="Analysez vos performances de service et indicateurs d'occupation."
+            />
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
+              {[0, 1, 2, 3].map((idx) => (
+                <Card key={idx} className="flex flex-col gap-3">
+                  <LoadingSkeleton className="h-3.5 w-24" />
+                  <LoadingSkeleton className="h-8 w-16" />
+                </Card>
+              ))}
+            </div>
+            <Card className="flex flex-col gap-3">
+              <LoadingSkeleton className="h-5 w-48" />
+              <LoadingSkeleton className="h-36 w-full" />
+            </Card>
+          </div>
+        ) : (
+          <Card>
+            <p className="text-sm text-[var(--ros-text-muted)]">
+              {reports.error ?? "Données indisponibles."}
+            </p>
+          </Card>
+        )
       ) : (
         <PremiumReportsView
           data={reports.data}

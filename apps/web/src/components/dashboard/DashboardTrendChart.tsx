@@ -126,7 +126,7 @@ export function DashboardTrendChart({
           />
         </div>
       ) : (
-        <div key={metric} className="ros-anim-panel-swap mt-3 overflow-x-auto">
+        <div key={`${range}-${metric}`} className="ros-anim-panel-swap mt-3 overflow-x-auto">
           <svg
             viewBox={`0 0 ${svgWidth} ${svgHeight}`}
             role="img"
@@ -171,22 +171,23 @@ export function DashboardTrendChart({
               );
             })}
 
-            {/* Aire et courbe avec transition douce <= 280ms */}
+            {/* Aire et courbe avec tracé progressif (<= 320ms, sans rejeu au rafraîchissement) */}
             {points.length > 1 ? (
               <>
                 <path
                   d={areaPath}
                   fill="url(#ros-trend-area)"
-                  className="transition-[opacity] duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)]"
+                  className="ros-anim-area-fade transition-[opacity] duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)]"
                 />
                 <path
                   d={linePath}
+                  pathLength={1}
                   fill="none"
                   stroke="#F1AD33"
                   strokeWidth="2.4"
                   strokeLinecap="round"
                   strokeLinejoin="round"
-                  className="transition-[stroke-opacity] duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)]"
+                  className="ros-anim-line-draw transition-[stroke-opacity] duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)]"
                 />
               </>
             ) : null}

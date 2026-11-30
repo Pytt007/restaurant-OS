@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Restaurant OS API",
-    "version": "1.12.0-l12",
-    "description": "Contrat REST versionné /api/v1 (Lots 0 à 12 : auth/2FA, tenants RLS, RBAC/invitations/transfert, services/horaires/zones/tables/disponibilités, moteur de réservation transactionnel, site public & widget Pro/Premium CORS/CSP, dashboard opérationnel, calendrier, gestion des réservations, plan de salle 2D, abonnements/cycles/grâce/quotas, commandes, simulateur local Jèko, webhooks HMAC signés, registre de facturation FNE, parcours commerciaux upgrade/downgrade, Super Administration Financière SaaS, outbox transactionnelle notifications, rappels uniques et simulateur e-mail local, portabilité import CSV/XLSX & export ZIP, CRM clients, rapports Premium privés/partagés/readonly & export CSV sécurisé, journal d'audit Premium append-only et Super Administration Opérationnelle lecture seule). Conforme à Restaurant OS V4.2 (DEC-001 à DEC-090)."
+    "version": "1.14.0-web-audit-freeze",
+    "description": "Contrat REST versionné /api/v1 (Lots 0 à 14 + UAT + UX-01 à UX-04 : auth/2FA, tenants RLS, RBAC/invitations/transfert, services/horaires/zones/tables/disponibilités, éditeur interactif de plan de salle 2D versionné /floor-layout, moteur de réservation transactionnel & replanification atomique /reschedule, site public & widget Pro/Premium CORS/CSP, dashboard opérationnel, calendrier, abonnements/cycles/grâce/quotas, commandes, simulateur local Jèko, webhooks HMAC signés, registre de facturation FNE, parcours commerciaux upgrade/downgrade, Super Administration Financière SaaS, outbox transactionnelle notifications, rappels uniques et simulateur e-mail local, portabilité import CSV/XLSX & export ZIP, CRM clients, rapports Premium privés/partagés/readonly & export CSV sécurisé, journal d'audit Premium append-only et Super Administration Opérationnelle lecture seule). Conforme à Restaurant OS V4.2 (DEC-001 à DEC-090) et aux décisions complémentaires UX-01 à UX-04."
   },
   "servers": [
     {
@@ -584,6 +584,261 @@
           },
           "403": {
             "description": "zone:write requis ou limite Starter"
+          }
+        }
+      }
+    },
+    "/restaurants/{restaurantId}/zones/{zoneId}/floor-layout": {
+      "put": {
+        "operationId": "saveZoneFloorLayout",
+        "summary": "Enregistrer atomiquement la disposition graphique 2D d'une zone (tables, géométrie, éléments décoratifs) avec contrôle optimiste de version (UX-02)",
+        "description": "Transaction PostgreSQL sous FORCE RLS avec verrouillage SELECT ... FOR UPDATE sur la zone et contrôle optimiste `expectedLayoutVersion` contre `zones.layout_version` (incrémenté à chaque sauvegarde). Strictement réservé aux formules Pro et Premium (`canUseFloorPlan2D`, DEC-009) et à la permission `table:write`. Préserve les UUID des tables existantes, désactive sans supprimer les tables liées à des réservations actives, et synchronise atomiquement `zone_floor_elements`.",
+        "x-required-permissions": [
+          "table:write"
+        ],
+        "x-required-plans": [
+          "pro",
+          "premium"
+        ],
+        "parameters": [
+          {
+            "name": "restaurantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "zoneId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "tables"
+                ],
+                "properties": {
+                  "expectedLayoutVersion": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Version attendue du plan de salle (`zones.layout_version`). Si différente de la version courante en base, retourne HTTP 409 CONFLICT sans écrasement silencieux."
+                  },
+                  "planWidth": {
+                    "type": "integer",
+                    "minimum": 400,
+                    "maximum": 5000
+                  },
+                  "planHeight": {
+                    "type": "integer",
+                    "minimum": 300,
+                    "maximum": 5000
+                  },
+                  "tables": {
+                    "type": "array",
+                    "maxItems": 200,
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "label",
+                        "maxCapacity",
+                        "posX",
+                        "posY"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "label": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 40
+                        },
+                        "minCapacity": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 100,
+                          "default": 1
+                        },
+                        "maxCapacity": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 100
+                        },
+                        "isActive": {
+                          "type": "boolean",
+                          "default": true
+                        },
+                        "shape": {
+                          "type": "string",
+                          "enum": [
+                            "rectangle",
+                            "square",
+                            "round",
+                            "oval",
+                            "banquet",
+                            "bar_counter"
+                          ],
+                          "default": "rectangle"
+                        },
+                        "posX": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 5000
+                        },
+                        "posY": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 5000
+                        },
+                        "width": {
+                          "type": "number",
+                          "minimum": 24,
+                          "maximum": 2000,
+                          "default": 96
+                        },
+                        "height": {
+                          "type": "number",
+                          "minimum": 24,
+                          "maximum": 2000,
+                          "default": 96
+                        },
+                        "rotation": {
+                          "type": "number",
+                          "minimum": -360,
+                          "maximum": 360,
+                          "default": 0
+                        },
+                        "isLocked": {
+                          "type": "boolean",
+                          "default": false
+                        }
+                      }
+                    }
+                  },
+                  "elements": {
+                    "type": "array",
+                    "maxItems": 300,
+                    "default": [],
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "kind",
+                        "posX",
+                        "posY",
+                        "width",
+                        "height"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "wall",
+                            "partition",
+                            "entrance",
+                            "bar",
+                            "kitchen",
+                            "pillar",
+                            "window",
+                            "plant",
+                            "terrace_zone",
+                            "vip_zone",
+                            "stage",
+                            "label"
+                          ]
+                        },
+                        "label": {
+                          "type": "string",
+                          "maxLength": 80,
+                          "nullable": true
+                        },
+                        "posX": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 5000
+                        },
+                        "posY": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 5000
+                        },
+                        "width": {
+                          "type": "number",
+                          "minimum": 8,
+                          "maximum": 3000
+                        },
+                        "height": {
+                          "type": "number",
+                          "minimum": 8,
+                          "maximum": 3000
+                        },
+                        "rotation": {
+                          "type": "number",
+                          "minimum": -360,
+                          "maximum": 360,
+                          "default": 0
+                        },
+                        "isLocked": {
+                          "type": "boolean",
+                          "default": false
+                        },
+                        "zIndex": {
+                          "type": "integer",
+                          "minimum": -100,
+                          "maximum": 1000,
+                          "default": 0
+                        }
+                      }
+                    }
+                  },
+                  "deletedTableIds": {
+                    "type": "array",
+                    "maxItems": 200,
+                    "default": [],
+                    "items": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Disposition 2D enregistrée atomiquement avec nouvelle `layoutVersion`, listes de tables/éléments persistés et tables archivées/supprimées"
+          },
+          "400": {
+            "description": "Identifiants ou payload JSON invalides (INVALID_INPUT / VALIDATION_ERROR)"
+          },
+          "401": {
+            "description": "Session absente ou expirée (AUTH_REQUIRED)"
+          },
+          "403": {
+            "description": "Permission `table:write` manquante ou formule Starter ne donnant pas accès au plan 2D (FORBIDDEN, DEC-009)"
+          },
+          "404": {
+            "description": "Établissement ou zone introuvable ou hors périmètre tenant (NOT_FOUND)"
+          },
+          "409": {
+            "description": "Conflit de version optimiste (`expectedLayoutVersion` obsolète par rapport à `zones.layout_version`) ou doublon de nom de table dans la zone (CONFLICT)"
           }
         }
       }
@@ -1447,6 +1702,9 @@
         "responses": {
           "200": {
             "description": "Réservation replanifiée atomiquement (idempotentReplay possible)"
+          },
+          "400": {
+            "description": "Identifiants ou payload JSON invalides (INVALID_INPUT / VALIDATION_ERROR)"
           },
           "401": {
             "description": "Authentification requise (AUTH_REQUIRED)"

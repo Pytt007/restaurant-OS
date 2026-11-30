@@ -2,6 +2,11 @@
 
 import { AppShellL02 } from "@/components/AppShellL02";
 import { FloatingFeedbackToast } from "@/components/FloatingFeedbackToast";
+import {
+  clearCachedMeSession,
+  getCachedMeSession,
+  setCachedMeSession,
+} from "@/hooks/useMeSession";
 import type { MeResponseData, PermissionDefinition } from "@ros/contracts";
 import {
   ActionButton,
@@ -9,6 +14,7 @@ import {
   Card,
   DataTable,
   FieldInput,
+  LoadingSkeleton,
   NeutralBadge,
   StatusBadge,
 } from "@ros/ui";
@@ -37,7 +43,7 @@ interface RolesPayload {
  */
 export default function RolesPage() {
   const router = useRouter();
-  const [me, setMe] = useState<MeResponseData | null>(null);
+  const [me, setMe] = useState<MeResponseData | null>(() => getCachedMeSession());
   const [data, setData] = useState<RolesPayload | null>(null);
   const [selectedRoleId, setSelectedRoleId] = useState<string>("");
   const [editedPermissions, setEditedPermissions] = useState<Set<string>>(new Set());
@@ -50,18 +56,30 @@ export default function RolesPage() {
   );
 
   async function loadAll(keepRoleId?: string) {
-    const meRes = await fetch("/api/v1/me", { cache: "no-store" });
+    const cached = getCachedMeSession();
+    const mePromise = fetch("/api/v1/me", { cache: "no-store" });
+    const initialRid = cached?.activeRestaurantId ?? null;
+    const initialRolesPromise = initialRid
+      ? fetch(`/api/v1/restaurants/${initialRid}/roles`, { cache: "no-store" })
+      : null;
+
+    const meRes = await mePromise;
     if (meRes.status === 401) {
+      clearCachedMeSession();
       router.push("/connexion");
       return;
     }
     const meJson = (await meRes.json()) as { data: MeResponseData };
+    setCachedMeSession(meJson.data);
     setMe(meJson.data);
 
     const rid = meJson.data.activeRestaurantId;
     if (!rid) return;
 
-    const rolesRes = await fetch(`/api/v1/restaurants/${rid}/roles`, { cache: "no-store" });
+    const rolesRes =
+      initialRolesPromise && rid === initialRid
+        ? await initialRolesPromise
+        : await fetch(`/api/v1/restaurants/${rid}/roles`, { cache: "no-store" });
     if (!rolesRes.ok) {
       const errJson = (await rolesRes.json().catch(() => ({}))) as { error?: { message: string } };
       setFeedback({
@@ -181,11 +199,48 @@ export default function RolesPage() {
     return () => window.removeEventListener("beforeunload", onBeforeUnload);
   }, [hasUnsavedRoleChanges]);
 
-  if (loading || !me) {
+  if (!me) {
     return (
-      <main className="mx-auto max-w-5xl px-4 py-8">
-        <p className="text-sm text-[var(--ros-text-muted)]">Chargement des rôles...</p>
-      </main>
+      <div className="flex flex-col gap-4" aria-label="Chargement des rôles">
+        <Card className="flex flex-col gap-3">
+          <LoadingSkeleton className="h-6 w-52" />
+          <LoadingSkeleton className="h-4 w-72 max-w-full" />
+        </Card>
+      </div>
+    );
+  }
+
+  if (loading && !data) {
+    return (
+      <AppShellL02 me={me}>
+        <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h1 className="text-2xl font-semibold text-[var(--ros-ink)]">
+              Rôles &amp; permissions
+            </h1>
+            <p className="mt-1 text-sm text-[var(--ros-text-muted)]">
+              Attribuez les capacités opérationnelles tout en protégeant les actions sensibles.
+            </p>
+          </div>
+        </header>
+        <div
+          className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]"
+          aria-label="Chargement de la matrice des rôles"
+        >
+          <Card className="flex flex-col gap-3">
+            <LoadingSkeleton className="h-5 w-40" />
+            <LoadingSkeleton className="h-11 w-full" />
+            <LoadingSkeleton className="h-11 w-full" />
+            <LoadingSkeleton className="h-11 w-full" />
+          </Card>
+          <Card className="flex flex-col gap-3">
+            <LoadingSkeleton className="h-5 w-52" />
+            <LoadingSkeleton className="h-10 w-full" />
+            <LoadingSkeleton className="h-10 w-full" />
+            <LoadingSkeleton className="h-10 w-full" />
+          </Card>
+        </div>
+      </AppShellL02>
     );
   }
 

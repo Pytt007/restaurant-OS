@@ -2,6 +2,11 @@
 
 import { AppShellL02 } from "@/components/AppShellL02";
 import { FloatingFeedbackToast } from "@/components/FloatingFeedbackToast";
+import {
+  clearCachedMeSession,
+  getCachedMeSession,
+  setCachedMeSession,
+} from "@/hooks/useMeSession";
 import type { MeResponseData } from "@ros/contracts";
 import {
   ActionButton,
@@ -10,6 +15,7 @@ import {
   DataTable,
   FieldInput,
   FieldSelect,
+  LoadingSkeleton,
   NeutralBadge,
   StatusBadge,
 } from "@ros/ui";
@@ -81,7 +87,7 @@ function getDefaultLocalDate(): string {
  */
 export default function HorairesPage() {
   const router = useRouter();
-  const [me, setMe] = useState<MeResponseData | null>(null);
+  const [me, setMe] = useState<MeResponseData | null>(() => getCachedMeSession());
   const [timezone, setTimezone] = useState("Africa/Abidjan");
   const [confirmationMode, setConfirmationMode] = useState<"auto" | "manual">("auto");
   const [pendingTtlMinutes, setPendingTtlMinutes] = useState<15 | 30 | 60 | 120>(30);
@@ -117,18 +123,30 @@ export default function HorairesPage() {
   const [simReason, setSimReason] = useState<string | null>(null);
 
   async function loadAll() {
-    const meRes = await fetch("/api/v1/me", { cache: "no-store" });
+    const cached = getCachedMeSession();
+    const mePromise = fetch("/api/v1/me", { cache: "no-store" });
+    const initialRid = cached?.activeRestaurantId ?? null;
+    const initialSchedulesPromise = initialRid
+      ? fetch(`/api/v1/restaurants/${initialRid}/schedules`, { cache: "no-store" })
+      : null;
+
+    const meRes = await mePromise;
     if (meRes.status === 401) {
+      clearCachedMeSession();
       router.push("/connexion");
       return;
     }
     const meJson = (await meRes.json()) as { data: MeResponseData };
+    setCachedMeSession(meJson.data);
     setMe(meJson.data);
 
     const rid = meJson.data.activeRestaurantId;
     if (!rid) return;
 
-    const res = await fetch(`/api/v1/restaurants/${rid}/schedules`, { cache: "no-store" });
+    const res =
+      initialSchedulesPromise && rid === initialRid
+        ? await initialSchedulesPromise
+        : await fetch(`/api/v1/restaurants/${rid}/schedules`, { cache: "no-store" });
     if (!res.ok) {
       const errJson = (await res.json().catch(() => ({}))) as { error?: { message: string } };
       setFeedback({
@@ -338,11 +356,41 @@ export default function HorairesPage() {
     }
   }
 
-  if (loading || !me) {
+  if (!me) {
     return (
-      <main className="mx-auto max-w-5xl px-4 py-8">
-        <p className="text-sm text-[var(--ros-text-muted)]">Chargement des horaires...</p>
-      </main>
+      <div className="flex flex-col gap-4" aria-label="Chargement des horaires">
+        <Card className="flex flex-col gap-3">
+          <LoadingSkeleton className="h-6 w-52" />
+          <LoadingSkeleton className="h-4 w-80 max-w-full" />
+        </Card>
+      </div>
+    );
+  }
+
+  if (loading && !savedSnapshot) {
+    return (
+      <AppShellL02 me={me}>
+        <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h1 className="text-2xl font-semibold text-[var(--ros-ink)]">Horaires &amp; services</h1>
+            <p className="mt-1 text-sm text-[var(--ros-text-muted)]">
+              Configurez vos services journaliers, passages à minuit, exceptions calendaires et fuseau
+              IANA.
+            </p>
+          </div>
+        </header>
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2" aria-label="Chargement des services">
+          <Card className="flex flex-col gap-3">
+            <LoadingSkeleton className="h-5 w-48" />
+            <LoadingSkeleton className="h-10 w-full" />
+            <LoadingSkeleton className="h-10 w-full" />
+          </Card>
+          <Card className="flex flex-col gap-3">
+            <LoadingSkeleton className="h-5 w-56" />
+            <LoadingSkeleton className="h-28 w-full" />
+          </Card>
+        </div>
+      </AppShellL02>
     );
   }
 

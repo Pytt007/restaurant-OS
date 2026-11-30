@@ -1,9 +1,16 @@
 import { describe, expect, it } from "vitest";
+import { saveZoneFloorLayoutBodySchema } from "@ros/contracts";
 import {
   computeFloorPlanLayout,
   detectFloorPlanCoordinateMode,
   formatSavedTableCoordinates,
 } from "../../src/components/l06/floorplan-layout";
+import {
+  FLOOR_EDITOR_LIBRARY,
+  buildInitialZoneTableDrafts,
+  computeChairsAroundTable,
+  computeZoneAutoFitTransform,
+} from "../../src/components/l06/floorplan-svg-geometry";
 
 describe("Plan de salle 2D — projection responsive des coordonnées (FIX-01)", () => {
   it("sépare distinctement les tables enregistrées en coordonnées API 0..5000 (x=100, 250, 450)", () => {
@@ -90,5 +97,192 @@ describe("Plan de salle 2D — projection responsive des coordonnées (FIX-01)",
   it("formate les coordonnées enregistrées sans unité % trompeuse", () => {
     expect(formatSavedTableCoordinates(250, 100)).toBe("X : 250 · Y : 100");
     expect(formatSavedTableCoordinates(null, null)).toBe("Placement auto");
+  });
+
+  it("UX-02 : calcule exactement le nombre de chaises selon maxCapacity, indépendamment des dimensions graphiques", () => {
+    const chairsRound4 = computeChairsAroundTable({
+      shape: "round",
+      width: 96,
+      height: 96,
+      maxCapacity: 4,
+    });
+    const chairsRound8 = computeChairsAroundTable({
+      shape: "round",
+      width: 96,
+      height: 96,
+      maxCapacity: 8,
+    });
+    expect(chairsRound4).toHaveLength(4);
+    expect(chairsRound8).toHaveLength(8);
+
+    const chairsRect6 = computeChairsAroundTable({
+      shape: "rectangle",
+      width: 240,
+      height: 110,
+      maxCapacity: 6,
+    });
+    expect(chairsRect6).toHaveLength(6);
+
+    const chairsSquare2 = computeChairsAroundTable({
+      shape: "square",
+      width: 140,
+      height: 140,
+      maxCapacity: 2,
+    });
+    expect(chairsSquare2).toHaveLength(2);
+  });
+
+  it("UX-02 : valide la bibliothèque d'éléments (12 éléments : tables, architecture, mobilier) et le contrat Zod saveZoneFloorLayoutBodySchema", () => {
+    expect(FLOOR_EDITOR_LIBRARY).toHaveLength(12);
+    const drafts = buildInitialZoneTableDrafts([
+      {
+        id: "00000000-0000-4000-8000-000000000011",
+        zoneId: "00000000-0000-4000-8000-000000000099",
+        label: "T01",
+        minCapacity: 2,
+        maxCapacity: 4,
+        isActive: true,
+        layout2d: {
+          shape: "round",
+          posX: 220,
+          posY: 180,
+          width: 100,
+          height: 100,
+          rotation: 15,
+          isLocked: false,
+        },
+      },
+    ]);
+    expect(drafts[0]?.shape).toBe("round");
+    expect(drafts[0]?.rotation).toBe(15);
+
+    const parsed = saveZoneFloorLayoutBodySchema.safeParse({
+      tables: [
+        {
+          id: "00000000-0000-4000-8000-000000000011",
+          label: "T01",
+          minCapacity: 2,
+          maxCapacity: 4,
+          isActive: true,
+          shape: "round",
+          posX: 220,
+          posY: 180,
+          width: 100,
+          height: 100,
+          rotation: 15,
+          isLocked: false,
+        },
+      ],
+      elements: [
+        {
+          kind: "counter",
+          label: "Comptoir & Accueil",
+          posX: 780,
+          posY: 120,
+          width: 190,
+          height: 52,
+          rotation: 0,
+          isLocked: false,
+        },
+      ],
+      deletedTableIds: [],
+      expectedLayoutVersion: 3,
+      planWidth: 1000,
+      planHeight: 580,
+    });
+    expect(parsed.success).toBe(true);
+  });
+
+  it("UX-02 : isole le mode de coordonnées et l'index de grille par zone dans buildInitialZoneTableDrafts", () => {
+    const drafts = buildInitialZoneTableDrafts([
+      {
+        id: "00000000-0000-0000-0000-000000000001",
+        zoneId: "zone-1",
+        label: "GS-1",
+        minCapacity: 2,
+        maxCapacity: 4,
+        isActive: true,
+        layout2d: { posX: 250, posY: 180 },
+      },
+      {
+        id: "00000000-0000-0000-0000-000000000002",
+        zoneId: "zone-1",
+        label: "GS-2",
+        minCapacity: 2,
+        maxCapacity: 4,
+        isActive: true,
+        layout2d: { posX: 450, posY: 180 },
+      },
+      {
+        id: "00000000-0000-0000-0000-000000000003",
+        zoneId: "zone-1",
+        label: "GS-3",
+        minCapacity: 2,
+        maxCapacity: 4,
+        isActive: true,
+        layout2d: { posX: 650, posY: 180 },
+      },
+      {
+        id: "00000000-0000-0000-0000-000000000004",
+        zoneId: "zone-2",
+        label: "VIP-1",
+        minCapacity: 4,
+        maxCapacity: 8,
+        isActive: true,
+        layout2d: null,
+      },
+      {
+        id: "00000000-0000-0000-0000-000000000005",
+        zoneId: "zone-2",
+        label: "VIP-2",
+        minCapacity: 6,
+        maxCapacity: 12,
+        isActive: true,
+        layout2d: null,
+      },
+    ]);
+
+    const vip1 = drafts.find((t) => t.label === "VIP-1")!;
+    const vip2 = drafts.find((t) => t.label === "VIP-2")!;
+    // La première table de la zone 2 redémarre à la première rangée (Y=175, X=210)
+    expect(vip1.posX).toBe(210);
+    expect(vip1.posY).toBe(175);
+    expect(vip2.posX).toBe(470);
+    expect(vip2.posY).toBe(175);
+  });
+
+  it("UX-02 : calcule un cadrage automatique centré (computeZoneAutoFitTransform)", () => {
+    const drafts = buildInitialZoneTableDrafts([
+      {
+        id: "00000000-0000-0000-0000-000000000010",
+        zoneId: "zone-vip",
+        label: "VIP-1",
+        minCapacity: 4,
+        maxCapacity: 8,
+        isActive: true,
+        layout2d: { posX: 150, posY: 140, width: 148, height: 90, shape: "rectangle" },
+      },
+      {
+        id: "00000000-0000-0000-0000-000000000020",
+        zoneId: "zone-vip",
+        label: "VIP-2",
+        minCapacity: 6,
+        maxCapacity: 10,
+        isActive: true,
+        layout2d: { posX: 350, posY: 140, width: 148, height: 90, shape: "rectangle" },
+      },
+    ]);
+
+    const fit = computeZoneAutoFitTransform({
+      tables: drafts,
+      decor: [],
+      canvasWidth: 1000,
+      canvasHeight: 580,
+    });
+    expect(fit.zoom).toBeGreaterThanOrEqual(0.58);
+    expect(fit.zoom).toBeLessThanOrEqual(1.28);
+    // Le groupe décalé en haut à gauche (cx=250, cy=140) est recentré vers (500, 290)
+    expect(fit.pan.x).toBeGreaterThan(150);
+    expect(fit.pan.y).toBeGreaterThan(80);
   });
 });

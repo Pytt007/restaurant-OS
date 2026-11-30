@@ -2,6 +2,11 @@
 
 import { AppShellL02 } from "@/components/AppShellL02";
 import { FloatingFeedbackToast } from "@/components/FloatingFeedbackToast";
+import {
+  clearCachedMeSession,
+  getCachedMeSession,
+  setCachedMeSession,
+} from "@/hooks/useMeSession";
 import type { MeResponseData } from "@ros/contracts";
 import {
   ActionButton,
@@ -9,6 +14,7 @@ import {
   Card,
   FieldInput,
   FieldSelect,
+  LoadingSkeleton,
   NeutralBadge,
   StatusBadge,
 } from "@ros/ui";
@@ -40,7 +46,7 @@ interface TransferPayload {
  */
 export default function TransfertProprietePage() {
   const router = useRouter();
-  const [me, setMe] = useState<MeResponseData | null>(null);
+  const [me, setMe] = useState<MeResponseData | null>(() => getCachedMeSession());
   const [data, setData] = useState<TransferPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -53,20 +59,34 @@ export default function TransfertProprietePage() {
   const [totpCode, setTotpCode] = useState("");
 
   async function loadAll() {
-    const meRes = await fetch("/api/v1/me", { cache: "no-store" });
+    const cached = getCachedMeSession();
+    const mePromise = fetch("/api/v1/me", { cache: "no-store" });
+    const initialRid = cached?.activeRestaurantId ?? null;
+    const initialTransferPromise = initialRid
+      ? fetch(`/api/v1/restaurants/${initialRid}/ownership-transfers/current`, {
+          cache: "no-store",
+        })
+      : null;
+
+    const meRes = await mePromise;
     if (meRes.status === 401) {
+      clearCachedMeSession();
       router.push("/connexion");
       return;
     }
     const meJson = (await meRes.json()) as { data: MeResponseData };
+    setCachedMeSession(meJson.data);
     setMe(meJson.data);
 
     const rid = meJson.data.activeRestaurantId;
     if (!rid) return;
 
-    const trRes = await fetch(`/api/v1/restaurants/${rid}/ownership-transfers/current`, {
-      cache: "no-store",
-    });
+    const trRes =
+      initialTransferPromise && rid === initialRid
+        ? await initialTransferPromise
+        : await fetch(`/api/v1/restaurants/${rid}/ownership-transfers/current`, {
+            cache: "no-store",
+          });
     if (trRes.ok) {
       const trJson = (await trRes.json()) as { data: TransferPayload };
       setData(trJson.data);
@@ -169,11 +189,45 @@ export default function TransfertProprietePage() {
     }
   }
 
-  if (loading || !me) {
+  if (!me) {
     return (
-      <main className="mx-auto max-w-5xl px-4 py-8">
-        <p className="text-sm text-[var(--ros-text-muted)]">Chargement...</p>
-      </main>
+      <div className="flex flex-col gap-4" aria-label="Chargement du transfert de propriété">
+        <Card className="flex flex-col gap-3">
+          <LoadingSkeleton className="h-6 w-52" />
+          <LoadingSkeleton className="h-4 w-72 max-w-full" />
+        </Card>
+      </div>
+    );
+  }
+
+  if (loading && !data) {
+    return (
+      <AppShellL02 me={me}>
+        <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h1 className="text-2xl font-semibold text-[var(--ros-ink)]">Transfert de propriété</h1>
+            <p className="mt-1 text-sm text-[var(--ros-text-muted)]">
+              Opération sensible — seuls les propriétaires vérifiés (réauthentification + TOTP) peuvent
+              l&apos;initier.
+            </p>
+          </div>
+          <StatusBadge variant="pending">Sécurité renforcée</StatusBadge>
+        </header>
+        <div
+          className="grid grid-cols-1 gap-4 lg:grid-cols-[1.7fr_1fr]"
+          aria-label="Chargement des données de transfert"
+        >
+          <Card className="flex flex-col gap-3">
+            <LoadingSkeleton className="h-5 w-48" />
+            <LoadingSkeleton className="h-12 w-full" />
+            <LoadingSkeleton className="h-24 w-full" />
+          </Card>
+          <Card className="flex flex-col gap-3">
+            <LoadingSkeleton className="h-5 w-36" />
+            <LoadingSkeleton className="h-28 w-full" />
+          </Card>
+        </div>
+      </AppShellL02>
     );
   }
 

@@ -180,7 +180,7 @@ export function ReservationDetailPanel({
   }
 
   return (
-    <Card className="flex flex-col gap-5">
+    <Card key={r.id} className="ros-anim-slide-right flex flex-col gap-5">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <div className="flex flex-wrap items-center gap-2">

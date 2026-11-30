@@ -20,6 +20,7 @@ import {
   EmptyState,
   FieldInput,
   FieldSelect,
+  LoadingSkeleton,
   NeutralBadge,
   PageHeader,
   SegmentedTabs,
@@ -95,9 +96,12 @@ export default function CalendrierPage() {
 
   if (meLoading || !me) {
     return (
-      <main className="mx-auto max-w-5xl px-4 py-8">
-        <p className="text-sm text-[var(--ros-text-muted)]">Chargement du calendrier...</p>
-      </main>
+      <div className="flex flex-col gap-4" aria-label="Chargement du calendrier">
+        <Card className="flex flex-col gap-3">
+          <LoadingSkeleton className="h-6 w-56" />
+          <LoadingSkeleton className="h-4 w-80 max-w-full" />
+        </Card>
+      </div>
     );
   }
 
@@ -396,7 +400,14 @@ export default function CalendrierPage() {
             {loading ? <NeutralBadge>Synchronisation...</NeutralBadge> : null}
           </div>
 
-          {reservations.length === 0 ? (
+          {loading && !listData ? (
+            <div className="mt-4 flex flex-col gap-3" aria-label="Chargement du planning">
+              <LoadingSkeleton className="h-10 w-full" />
+              <LoadingSkeleton className="h-14 w-full" />
+              <LoadingSkeleton className="h-14 w-full" />
+              <LoadingSkeleton className="h-14 w-full" />
+            </div>
+          ) : reservations.length === 0 ? (
             <div className="mt-4">
               <EmptyState
                 title="Aucune réservation sur cette fenêtre"

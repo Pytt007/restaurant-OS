@@ -1,12 +1,41 @@
 "use client";
 
 import { NavIcon } from "@/components/AppNavIcons";
+import {
+  clearCachedMeSession,
+  setCachedMeSession,
+  useMeSession,
+} from "@/hooks/useMeSession";
 import { clearPendingInvitationToken } from "@/lib/invitation-client";
 import type { MeResponseData } from "@ros/contracts";
 import { ActionButton, AppShell, type AppShellNavItem } from "@ros/ui";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from "react";
+
+const AppShellPersistenceContext = createContext<boolean>(false);
+
+const INITIAL_LOADING_ME: MeResponseData = {
+  user: {
+    id: "",
+    email: "",
+    name: "Restaurant OS",
+    twoFactorEnabled: false,
+  },
+  organizations: [],
+  restaurants: [],
+  activeRestaurantId: null,
+  isSaasAdmin: false,
+};
 
 interface AppNavDefinition extends AppShellNavItem {
   readonly iconName: string;
@@ -206,11 +235,45 @@ export interface AppShellL02Props {
 }
 
 /**
+ * Shell client persistant monté une seule fois dans `apps/web/src/app/app/layout.tsx`.
+ * Maintient la Sidebar et la Topbar parfaitement stables (zéro démontage DOM, zéro flash)
+ * lors de toutes les navigations entre onglets `/app/*` (hors `/app/onboarding`).
+ */
+export function AppSectionClientShell({ children }: { children: ReactNode }) {
+  const { me } = useMeSession();
+
+  return (
+    <AppShellPersistenceContext.Provider value={true}>
+      <AppShellL02Inner me={me ?? INITIAL_LOADING_ME}>
+        {children}
+      </AppShellL02Inner>
+    </AppShellPersistenceContext.Provider>
+  );
+}
+
+/**
  * Adaptateur Next.js mince autour du composant générique `@ros/ui` `AppShell`.
- * Préserve 100 % des 18 routes et règles de filtrage RBAC/plan tout en apportant
- * la topbar sombre (recherche `/`, date IANA réelle, popover notifications & profil réel).
+ * Lorsqu'il est déjà encapsulé dans `AppSectionClientShell` (`app/layout.tsx`),
+ * synchronise `me` avec le cache de session partagé et restitue directement `{children}`
+ * sans remonter la barre latérale ni la topbar.
  */
 export function AppShellL02({ me, children }: AppShellL02Props) {
+  const isPersistedInLayout = useContext(AppShellPersistenceContext);
+
+  useEffect(() => {
+    if (me && me.user.id) {
+      setCachedMeSession(me);
+    }
+  }, [me]);
+
+  if (isPersistedInLayout) {
+    return <>{children}</>;
+  }
+
+  return <AppShellL02Inner me={me}>{children}</AppShellL02Inner>;
+}
+
+function AppShellL02Inner({ me, children }: AppShellL02Props) {
   const pathname = usePathname();
   const router = useRouter();
   const [loggingOut, setLoggingOut] = useState(false);
@@ -383,6 +446,7 @@ export function AppShellL02({ me, children }: AppShellL02Props) {
     setLoggingOut(true);
     try {
       clearPendingInvitationToken();
+      clearCachedMeSession();
       await fetch("/api/auth/sign-out", {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -440,9 +504,9 @@ export function AppShellL02({ me, children }: AppShellL02Props) {
         >
           {item.icon ? (
             <span
-              className={
+              className={`transition-transform duration-150 motion-safe:group-hover:translate-x-[1.5px] ${
                 isActive ? "drop-shadow-[0_0_6px_rgba(245,158,11,0.45)]" : "opacity-80"
-              }
+              }`}
             >
               {item.icon}
             </span>

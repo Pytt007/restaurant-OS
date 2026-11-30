@@ -97,7 +97,7 @@ function futureSlotIso(daysAhead, hourUtc) {
 async function main() {
   const screenshotDir = process.env.L10_SCREENSHOT_DIR
     ? path.resolve(process.env.L10_SCREENSHOT_DIR)
-    : "C:\\Users\\SUPREME COM\\.gemini\\antigravity\\brain\\84f92308-a67b-4596-8481-b2f58a829ad0\\l10-visual";
+    : path.resolve(process.cwd(), "tmp", "l10-visual");
   mkdirSync(screenshotDir, { recursive: true });
 
   const executablePath = findBrowserExecutable();

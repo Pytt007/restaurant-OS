@@ -17,8 +17,7 @@ const APP_URL =
   process.env.DATABASE_URL_TEST_APP ??
   "postgresql://ros_app:local_app_dev_only@localhost:5433/restaurant_os_test_l12";
 
-const DEFAULT_SCREENSHOT_DIR =
-  "C:\\Users\\SUPREME COM\\.gemini\\antigravity\\brain\\84f92308-a67b-4596-8481-b2f58a829ad0\\l12-visual";
+const DEFAULT_SCREENSHOT_DIR = path.resolve(process.cwd(), "tmp", "l12-visual");
 
 const VIEWPORTS = [
   { name: "360px", width: 360, height: 800 },

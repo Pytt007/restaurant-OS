@@ -92,9 +92,7 @@ async function api(pathname, { method = "GET", cookie = "", headers: extra = {},
 async function main() {
   const screenshotDir = process.env.L11_SCREENSHOT_DIR
     ? path.resolve(process.env.L11_SCREENSHOT_DIR)
-    : path.resolve(
-        "C:\\Users\\SUPREME COM\\.gemini\\antigravity\\brain\\84f92308-a67b-4596-8481-b2f58a829ad0\\l11-visual",
-      );
+    : path.resolve(process.cwd(), "tmp", "l11-visual");
   mkdirSync(screenshotDir, { recursive: true });
 
   const executablePath = findBrowserExecutable();

@@ -42,7 +42,22 @@ describe("@ros/contracts — invariants RBAC et codes d'erreur V4.2", () => {
     };
 
     expect(spec.openapi).toBe("3.1.0");
-    expect(spec.info.version).toBe("1.12.0-l12");
+    expect(spec.info.version).toBe("1.14.0-web-audit-freeze");
+
+    // UX-02 : enregistrement versionné du plan de salle 2D (permission, formules, conflit 409)
+    const floorLayoutPut = spec.paths["/restaurants/{restaurantId}/zones/{zoneId}/floor-layout"]?.put;
+    expect(floorLayoutPut?.["x-required-permissions"]).toEqual(["table:write"]);
+    expect(Object.keys(floorLayoutPut?.responses ?? {})).toEqual(
+      expect.arrayContaining(["200", "401", "403", "404", "409"]),
+    );
+
+    // UAT : replanification atomique des réservations (permission, conflit 409, état non éligible 422)
+    const reschedulePost =
+      spec.paths["/restaurants/{restaurantId}/reservations/{reservationId}/reschedule"]?.post;
+    expect(reschedulePost?.["x-required-permissions"]).toEqual(["reservation:update"]);
+    expect(Object.keys(reschedulePost?.responses ?? {})).toEqual(
+      expect.arrayContaining(["200", "403", "409", "422"]),
+    );
 
     const dashGet = spec.paths["/restaurants/{restaurantId}/dashboard"]?.get;
     expect(dashGet).toBeDefined();

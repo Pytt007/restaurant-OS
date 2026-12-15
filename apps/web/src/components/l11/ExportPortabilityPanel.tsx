@@ -108,7 +108,7 @@ export function ExportPortabilityPanel({
               <ul className="mt-2.5 flex flex-col gap-1.5 text-xs text-[var(--ros-ink)]">
                 <li>✓ Fichier clients (identifiants stables)</li>
                 <li>✓ Réservations et statuts (historique + futur)</li>
-                <li>✓ Tables, zones et allocations</li>
+                <li>✓ Tables, zones, dispositions 2D et éléments décoratifs</li>
                 <li>✓ Horaires et services</li>
                 <li>✓ Documents de facturation SaaS disponibles</li>
               </ul>

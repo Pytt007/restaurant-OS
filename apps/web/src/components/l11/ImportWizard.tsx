@@ -29,8 +29,9 @@ const ENTITY_LABELS: Record<ImportEntityKindDto, string> = {
   customers: "Fiches clients",
   reservations_history: "Réservations historiques (0 unité Starter)",
   reservations_future: "Réservations futures (allocation + quota)",
-  zones_tables: "Zones & tables de salle",
+  zones_tables: "Zones & tables de salle (avec géométrie 2D)",
   schedules: "Horaires & services",
+  zone_floor_elements: "Éléments du plan de salle 2D (décor & architecture)",
 };
 
 const FIELD_LABELS: Record<string, string> = {
@@ -55,6 +56,18 @@ const FIELD_LABELS: Record<string, string> = {
   min_capacity: "Capacité min *",
   max_capacity: "Capacité max *",
   is_active: "Actif (oui/non)",
+  plan_width: "Largeur du plan 2D (400..5000)",
+  plan_height: "Hauteur du plan 2D (300..5000)",
+  shape: "Forme 2D (square / rectangle / round)",
+  pos_x: "Position X (0..5000)",
+  pos_y: "Position Y (0..5000)",
+  width: "Largeur 2D",
+  height: "Hauteur 2D",
+  rotation: "Rotation (-360..360°)",
+  is_locked: "Verrouillé sur le plan (oui/non)",
+  kind: "Type d'élément 2D (wall, counter, plant...)",
+  label: "Libellé de l'élément",
+  z_index: "Ordre d'affichage (z_index)",
   weekday: "Jour (0=Dim..6=Sam) *",
   local_start: "Heure début (HH:MM) *",
   local_end: "Heure fin (HH:MM) *",
@@ -154,6 +167,12 @@ function autoSuggestMapping(
       }
       if (field === "external_id") {
         return low.includes("ref") || low === "id" || low.includes("external");
+      }
+      if (field === "table_label" && entityKind === "zones_tables") {
+        return low === "label" || low.includes("table");
+      }
+      if (field === "zone_name") {
+        return low === "zone" || low.includes("zone_name");
       }
       return false;
     });

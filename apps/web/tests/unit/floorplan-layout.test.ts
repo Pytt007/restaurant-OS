@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { saveZoneFloorLayoutBodySchema } from "@ros/contracts";
 import {
+  FLOORPLAN_ZOOM_MAX,
+  FLOORPLAN_ZOOM_MIN,
   computeFloorPlanLayout,
+  computePinchDistanceAndCenter,
+  computePinchZoomTransform,
   detectFloorPlanCoordinateMode,
   formatSavedTableCoordinates,
 } from "../../src/components/l06/floorplan-layout";
@@ -284,5 +288,61 @@ describe("Plan de salle 2D — projection responsive des coordonnées (FIX-01)",
     // Le groupe décalé en haut à gauche (cx=250, cy=140) est recentré vers (500, 290)
     expect(fit.pan.x).toBeGreaterThan(150);
     expect(fit.pan.y).toBeGreaterThan(80);
+  });
+
+  it("RES-02 : calcule le zoom et le pan d'un pincement à deux doigts en conservant le point focal", () => {
+    const start = computePinchDistanceAndCenter({ x: 200, y: 200 }, { x: 400, y: 200 });
+    expect(start.distance).toBe(200);
+    expect(start.center).toEqual({ x: 300, y: 200 });
+
+    // Écartement ×1,5 + déplacement du centre de (300, 200) vers (330, 220)
+    const current = computePinchDistanceAndCenter({ x: 180, y: 220 }, { x: 480, y: 220 });
+    expect(current.distance).toBe(300);
+    expect(current.center).toEqual({ x: 330, y: 220 });
+
+    const zoomedIn = computePinchZoomTransform({
+      startZoom: 1,
+      startPan: { x: 0, y: 0 },
+      startDistance: start.distance,
+      startCenter: start.center,
+      currentDistance: current.distance,
+      currentCenter: current.center,
+    });
+    expect(zoomedIn.zoom).toBe(1.5);
+    // Le point monde (300, 200) doit rester projeté exactement sous le nouveau centre (330, 220)
+    expect(300 * zoomedIn.zoom + zoomedIn.pan.x).toBeCloseTo(330, 1);
+    expect(200 * zoomedIn.zoom + zoomedIn.pan.y).toBeCloseTo(220, 1);
+
+    // Respect des bornes FLOORPLAN_ZOOM_MIN et FLOORPLAN_ZOOM_MAX
+    const clampedMax = computePinchZoomTransform({
+      startZoom: 1.5,
+      startPan: { x: 10, y: 20 },
+      startDistance: 100,
+      startCenter: { x: 300, y: 200 },
+      currentDistance: 400,
+      currentCenter: { x: 300, y: 200 },
+    });
+    expect(clampedMax.zoom).toBe(FLOORPLAN_ZOOM_MAX);
+
+    const clampedMin = computePinchZoomTransform({
+      startZoom: 1,
+      startPan: { x: 0, y: 0 },
+      startDistance: 300,
+      startCenter: { x: 300, y: 200 },
+      currentDistance: 50,
+      currentCenter: { x: 300, y: 200 },
+    });
+    expect(clampedMin.zoom).toBe(FLOORPLAN_ZOOM_MIN);
+
+    // Garde sur distance nulle
+    const zeroGuard = computePinchZoomTransform({
+      startZoom: 1.2,
+      startPan: { x: 25, y: -15 },
+      startDistance: 0,
+      startCenter: { x: 100, y: 100 },
+      currentDistance: 100,
+      currentCenter: { x: 100, y: 100 },
+    });
+    expect(zeroGuard).toEqual({ zoom: 1.2, pan: { x: 25, y: -15 } });
   });
 });

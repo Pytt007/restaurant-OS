@@ -47,12 +47,16 @@ import {
   mapHistoricalReservationState,
   normalizeCustomerEmail,
   normalizeEntityName,
+  normalizeImportFloorElementKind,
   normalizeImportPhone,
+  normalizeImportTableShape,
   normalizeScheduleTimeStrict,
   parseAllowedDurationMinutes,
   parseBooleanFlag,
   parseImportDateTime,
   parseImportSourceBuffer,
+  parseNeutralizedNumber,
+  parseStrictBooleanFlag,
   resolveEffectiveServiceWindows,
   sanitizeImportNote,
   utcToLocalDateString,
@@ -847,6 +851,29 @@ export async function previewImportJobInTx(
     existingTablesRes.rows.map((t) => [t.label_normalized, t]),
   );
 
+  const existingFloorElementsRes = await client.query<{
+    zone_name_normalized: string;
+    kind: string;
+    label: string;
+    pos_x: string | number;
+    pos_y: string | number;
+    width: string | number;
+    height: string | number;
+  }>(
+    `SELECT z.name_normalized AS zone_name_normalized, e.kind, e.label,
+            e.pos_x, e.pos_y, e.width, e.height
+     FROM zone_floor_elements e
+     JOIN zones z ON z.restaurant_id = e.restaurant_id AND z.id = e.zone_id
+     WHERE e.restaurant_id = $1`,
+    [restaurantId],
+  );
+  const existingFloorElementKeys = new Set(
+    existingFloorElementsRes.rows.map(
+      (e) =>
+        `${e.zone_name_normalized}|${e.kind}|${normalizeEntityName(e.label)}|${Number(e.pos_x).toFixed(2)}|${Number(e.pos_y).toFixed(2)}|${Number(e.width).toFixed(2)}|${Number(e.height).toFixed(2)}`,
+    ),
+  );
+
   // Cache des snapshots de disponibilité par date locale (pour réservations futures)
   const snapshotCache = new Map<
     string,
@@ -1457,15 +1484,71 @@ export async function previewImportJobInTx(
       const maxCap = Number(readField(row.values, "max_capacity"));
       const isActive = parseBooleanFlag(readField(row.values, "is_active"), true);
 
+      const rawPlanWidth = readField(row.values, "plan_width");
+      const rawPlanHeight = readField(row.values, "plan_height");
+      const rawShape = readField(row.values, "shape");
+      const rawPosX = readField(row.values, "pos_x");
+      const rawPosY = readField(row.values, "pos_y");
+      const rawWidth = readField(row.values, "width");
+      const rawHeight = readField(row.values, "height");
+      const rawRotation = readField(row.values, "rotation");
+      const rawIsLocked = readField(row.values, "is_locked");
+
+      const planWidth = parseNeutralizedNumber(rawPlanWidth);
+      const planHeight = parseNeutralizedNumber(rawPlanHeight);
+      const parsedShape = rawShape ? normalizeImportTableShape(rawShape) : "rectangle";
+      const posX = parseNeutralizedNumber(rawPosX);
+      const posY = parseNeutralizedNumber(rawPosY);
+      const width = parseNeutralizedNumber(rawWidth);
+      const height = parseNeutralizedNumber(rawHeight);
+      const rotation = parseNeutralizedNumber(rawRotation);
+      const lockedParsed = parseStrictBooleanFlag(rawIsLocked, false);
+
+      let geometryError: string | null = null;
       if (
         zoneName.length < 2 ||
+        zoneName.length > 80 ||
         tableLabel.length < 1 ||
+        tableLabel.length > 40 ||
         !Number.isInteger(minCap) ||
         !Number.isInteger(maxCap) ||
         minCap < 1 ||
         maxCap < minCap ||
         maxCap > 100
       ) {
+        geometryError = "Zone, libellé de table ou capacités min/max invalides.";
+      } else if (
+        planWidth !== null &&
+        (!Number.isInteger(planWidth) || planWidth < 400 || planWidth > 5000)
+      ) {
+        geometryError = "Largeur de plan (plan_width) invalide : entier entre 400 et 5000 attendu.";
+      } else if (
+        planHeight !== null &&
+        (!Number.isInteger(planHeight) || planHeight < 300 || planHeight > 5000)
+      ) {
+        geometryError =
+          "Hauteur de plan (plan_height) invalide : entier entre 300 et 5000 attendu.";
+      } else if (!parsedShape) {
+        geometryError =
+          "Forme de table (shape) invalide : utilisez square, rectangle ou round.";
+      } else if (posX !== null && (!Number.isFinite(posX) || posX < 0 || posX > 5000)) {
+        geometryError = "Coordonnée pos_x invalide : nombre entre 0 et 5000 attendu.";
+      } else if (posY !== null && (!Number.isFinite(posY) || posY < 0 || posY > 5000)) {
+        geometryError = "Coordonnée pos_y invalide : nombre entre 0 et 5000 attendu.";
+      } else if (width !== null && (!Number.isFinite(width) || width <= 0 || width > 3000)) {
+        geometryError = "Largeur de table (width) invalide : nombre > 0 et <= 3000 attendu.";
+      } else if (height !== null && (!Number.isFinite(height) || height <= 0 || height > 3000)) {
+        geometryError = "Hauteur de table (height) invalide : nombre > 0 et <= 3000 attendu.";
+      } else if (
+        rotation !== null &&
+        (!Number.isFinite(rotation) || rotation < -360 || rotation > 360)
+      ) {
+        geometryError = "Rotation de table invalide : angle entre -360 et 360 attendu.";
+      } else if (!lockedParsed.ok) {
+        geometryError = "Indicateur is_locked invalide (oui/non ou true/false attendu).";
+      }
+
+      if (geometryError) {
         evaluated.push({
           rowNumber: row.rowNumber,
           entityType: entityKind,
@@ -1475,12 +1558,15 @@ export async function previewImportJobInTx(
           errorCode: "INVALID_ROW",
           normalizedPayload: {},
           redactedDetails: {
-            reason: "Zone, libellé de table ou capacités min/max invalides.",
+            reason: geometryError,
           },
           consumesQuota: false,
         });
         continue;
       }
+
+      const round2Opt = (v: number | null): number | null =>
+        v === null ? null : Math.round(v * 100) / 100;
 
       const zoneNorm = normalizeEntityName(zoneName);
       const tableNorm = normalizeEntityName(tableLabel);
@@ -1546,8 +1632,171 @@ export async function previewImportJobInTx(
           minCapacity: minCap,
           maxCapacity: maxCap,
           isActive,
+          planWidth,
+          planHeight,
+          shape: parsedShape,
+          posX: round2Opt(posX),
+          posY: round2Opt(posY),
+          width: round2Opt(width),
+          height: round2Opt(height),
+          rotation: round2Opt(rotation),
+          isLocked: lockedParsed.ok ? lockedParsed.value : false,
         },
-        redactedDetails: { zoneName, tableLabel, minCapacity: minCap, maxCapacity: maxCap },
+        redactedDetails: {
+          zoneName,
+          tableLabel,
+          minCapacity: minCap,
+          maxCapacity: maxCap,
+          shape: parsedShape,
+        },
+        consumesQuota: false,
+      });
+      continue;
+    }
+
+    if (entityKind === "zone_floor_elements") {
+      const zoneName = readField(row.values, "zone_name");
+      const kind = normalizeImportFloorElementKind(readField(row.values, "kind"));
+      const label = readField(row.values, "label");
+      const posX = parseNeutralizedNumber(readField(row.values, "pos_x"));
+      const posY = parseNeutralizedNumber(readField(row.values, "pos_y"));
+      const width = parseNeutralizedNumber(readField(row.values, "width"));
+      const height = parseNeutralizedNumber(readField(row.values, "height"));
+      const rotation = parseNeutralizedNumber(readField(row.values, "rotation"));
+      const lockedParsed = parseStrictBooleanFlag(readField(row.values, "is_locked"), false);
+      const zIndexRaw = parseNeutralizedNumber(readField(row.values, "z_index"));
+
+      let elError: string | null = null;
+      if (zoneName.length < 2 || zoneName.length > 80) {
+        elError = "Nom de zone invalide (2 à 80 caractères requis).";
+      } else if (!kind) {
+        elError =
+          "Type d'élément (kind) invalide : wall, partition, door, window, counter, bench, plant ou lighting attendu.";
+      } else if (label.length < 1 || label.length > 80) {
+        elError = "Libellé d'élément invalide (1 à 80 caractères requis).";
+      } else if (posX === null || !Number.isFinite(posX) || posX < 0 || posX > 5000) {
+        elError = "Coordonnée pos_x invalide : nombre entre 0 et 5000 attendu.";
+      } else if (posY === null || !Number.isFinite(posY) || posY < 0 || posY > 5000) {
+        elError = "Coordonnée pos_y invalide : nombre entre 0 et 5000 attendu.";
+      } else if (width === null || !Number.isFinite(width) || width < 8 || width > 3000) {
+        elError = "Largeur (width) invalide : nombre entre 8 et 3000 attendu.";
+      } else if (height === null || !Number.isFinite(height) || height < 8 || height > 3000) {
+        elError = "Hauteur (height) invalide : nombre entre 8 et 3000 attendu.";
+      } else if (
+        rotation !== null &&
+        (!Number.isFinite(rotation) || rotation < -360 || rotation > 360)
+      ) {
+        elError = "Rotation invalide : angle entre -360 et 360 attendu.";
+      } else if (!lockedParsed.ok) {
+        elError = "Indicateur is_locked invalide (oui/non ou true/false attendu).";
+      } else if (
+        zIndexRaw !== null &&
+        (!Number.isInteger(zIndexRaw) || zIndexRaw < -1000 || zIndexRaw > 10000)
+      ) {
+        elError = "Ordre z_index invalide : entier entre -1000 et 10000 attendu.";
+      }
+
+      if (elError) {
+        evaluated.push({
+          rowNumber: row.rowNumber,
+          entityType: entityKind,
+          sourceExternalId: externalId,
+          normalizedFingerprint: null,
+          previewStatus: "invalid",
+          errorCode: "INVALID_ROW",
+          normalizedPayload: {},
+          redactedDetails: { reason: elError },
+          consumesQuota: false,
+        });
+        continue;
+      }
+
+      const round2 = (v: number): number => Math.round(v * 100) / 100;
+      const cleanPosX = round2(posX!);
+      const cleanPosY = round2(posY!);
+      const cleanWidth = round2(width!);
+      const cleanHeight = round2(height!);
+      const cleanRotation = round2(rotation ?? 0);
+      const cleanIsLocked = lockedParsed.ok ? lockedParsed.value : false;
+      const cleanZIndex = zIndexRaw ?? 0;
+
+      const zoneNorm = normalizeEntityName(zoneName);
+      const elementKey = `${zoneNorm}|${kind!}|${normalizeEntityName(label)}|${cleanPosX.toFixed(2)}|${cleanPosY.toFixed(2)}|${cleanWidth.toFixed(2)}|${cleanHeight.toFixed(2)}`;
+      const fp = computeImportRowFingerprint({
+        restaurantId,
+        entityKind,
+        externalId,
+        labelKey: elementKey,
+      });
+
+      if (
+        (externalId &&
+          (existingLinks.has(`floor_element:${externalId}`) ||
+            seenBatchExternalIds.has(externalId))) ||
+        existingFloorElementKeys.has(elementKey) ||
+        seenBatchFingerprints.has(fp)
+      ) {
+        evaluated.push({
+          rowNumber: row.rowNumber,
+          entityType: entityKind,
+          sourceExternalId: externalId,
+          normalizedFingerprint: fp,
+          previewStatus: "duplicate_existing",
+          errorCode: "DUPLICATE_SOURCE_RECORD",
+          normalizedPayload: { externalId, zoneName, kind, label },
+          redactedDetails: { reason: "Élément décoratif 2D déjà présent dans cette zone." },
+          consumesQuota: false,
+        });
+        continue;
+      }
+
+      const isNewZone = !existingZonesByNorm.has(zoneNorm) && !seenBatchZones.has(zoneNorm);
+      if (isNewZone) {
+        if (!canAddActiveZone(effectivePlanCode, projectedActiveZones)) {
+          evaluated.push({
+            rowNumber: row.rowNumber,
+            entityType: entityKind,
+            sourceExternalId: externalId,
+            normalizedFingerprint: fp,
+            previewStatus: "conflict",
+            errorCode: "BUSINESS_RULE",
+            normalizedPayload: {},
+            redactedDetails: {
+              field: "zone_name",
+              reason: "La formule Starter est limitée à 1 zone active (DEC-009).",
+            },
+            consumesQuota: false,
+          });
+          continue;
+        }
+        projectedActiveZones += 1;
+        seenBatchZones.add(zoneNorm);
+      }
+
+      if (externalId) seenBatchExternalIds.add(externalId);
+      seenBatchFingerprints.add(fp);
+
+      evaluated.push({
+        rowNumber: row.rowNumber,
+        entityType: entityKind,
+        sourceExternalId: externalId,
+        normalizedFingerprint: fp,
+        previewStatus: "ready",
+        errorCode: null,
+        normalizedPayload: {
+          externalId,
+          zoneName,
+          kind: kind!,
+          label,
+          posX: cleanPosX,
+          posY: cleanPosY,
+          width: cleanWidth,
+          height: cleanHeight,
+          rotation: cleanRotation,
+          isLocked: cleanIsLocked,
+          zIndex: cleanZIndex,
+        },
+        redactedDetails: { zoneName, kind, label, posX: cleanPosX, posY: cleanPosY },
         consumesQuota: false,
       });
       continue;
@@ -2383,6 +2632,8 @@ export async function commitImportJobInTx(
       const zoneName = String(p.zoneName);
       const zoneNorm = normalizeEntityName(zoneName);
       const isActive = Boolean(p.isActive);
+      const planWidth = typeof p.planWidth === "number" ? p.planWidth : null;
+      const planHeight = typeof p.planHeight === "number" ? p.planHeight : null;
 
       let zoneId: string;
       const existingZone = await client.query<{ id: string }>(
@@ -2391,6 +2642,16 @@ export async function commitImportJobInTx(
       );
       if (existingZone.rows[0]) {
         zoneId = existingZone.rows[0].id;
+        if (planWidth !== null || planHeight !== null) {
+          await client.query(
+            `UPDATE zones
+             SET plan_width = COALESCE($3, plan_width),
+                 plan_height = COALESCE($4, plan_height),
+                 updated_at = now()
+             WHERE restaurant_id = $1 AND id = $2`,
+            [params.restaurantId, zoneId, planWidth, planHeight],
+          );
+        }
       } else {
         if (isActive) {
           const activeZonesRes = await client.query<{ cnt: number }>(
@@ -2406,19 +2667,28 @@ export async function commitImportJobInTx(
           }
         }
         const insZ = await client.query<{ id: string }>(
-          `INSERT INTO zones (restaurant_id, name, name_normalized, is_active, sort_order)
-           VALUES ($1, $2, $3, $4, 0) RETURNING id`,
-          [params.restaurantId, zoneName, zoneNorm, isActive],
+          `INSERT INTO zones (restaurant_id, name, name_normalized, is_active, sort_order, plan_width, plan_height)
+           VALUES ($1, $2, $3, $4, 0, $5, $6) RETURNING id`,
+          [params.restaurantId, zoneName, zoneNorm, isActive, planWidth ?? 1000, planHeight ?? 620],
         );
         zoneId = insZ.rows[0]!.id;
       }
 
       const tableLabel = String(p.tableLabel);
+      const tableShape = typeof p.shape === "string" ? p.shape : "rectangle";
+      const posX = typeof p.posX === "number" ? p.posX : null;
+      const posY = typeof p.posY === "number" ? p.posY : null;
+      const width = typeof p.width === "number" ? p.width : null;
+      const height = typeof p.height === "number" ? p.height : null;
+      const rotation = typeof p.rotation === "number" ? p.rotation : null;
+      const isLocked = Boolean(p.isLocked);
+
       const insT = await client.query<{ id: string }>(
         `INSERT INTO dining_tables (
-           restaurant_id, zone_id, label, label_normalized, min_capacity, max_capacity, is_active
+           restaurant_id, zone_id, label, label_normalized, min_capacity, max_capacity, is_active,
+           shape, pos_x, pos_y, width, height, rotation, is_locked
          )
-         VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) RETURNING id`,
         [
           params.restaurantId,
           zoneId,
@@ -2427,6 +2697,13 @@ export async function commitImportJobInTx(
           Number(p.minCapacity),
           Number(p.maxCapacity),
           isActive,
+          tableShape,
+          posX,
+          posY,
+          width,
+          height,
+          rotation,
+          isLocked,
         ],
       );
       const tableId = insT.rows[0]!.id;
@@ -2445,6 +2722,77 @@ export async function commitImportJobInTx(
         `UPDATE import_rows SET outcome = 'imported', target_record_id = $3, updated_at = now()
          WHERE restaurant_id = $1 AND id = $2`,
         [params.restaurantId, r.id, tableId],
+      );
+      importedCount += 1;
+      continue;
+    }
+
+    if (r.entity_type === "zone_floor_elements") {
+      const zoneName = String(p.zoneName);
+      const zoneNorm = normalizeEntityName(zoneName);
+
+      let zoneId: string;
+      const existingZone = await client.query<{ id: string }>(
+        `SELECT id FROM zones WHERE restaurant_id = $1 AND name_normalized = $2 LIMIT 1`,
+        [params.restaurantId, zoneNorm],
+      );
+      if (existingZone.rows[0]) {
+        zoneId = existingZone.rows[0].id;
+      } else {
+        const activeZonesRes = await client.query<{ cnt: number }>(
+          `SELECT count(*)::int AS cnt FROM zones WHERE restaurant_id = $1 AND is_active = true`,
+          [params.restaurantId],
+        );
+        if (!canAddActiveZone(effectivePlanCode, activeZonesRes.rows[0]?.cnt ?? 0)) {
+          throw new PortabilityEngineError(
+            422,
+            "BUSINESS_RULE",
+            "Limite Starter de 1 zone active atteinte lors du commit (DEC-009).",
+          );
+        }
+        const insZ = await client.query<{ id: string }>(
+          `INSERT INTO zones (restaurant_id, name, name_normalized, is_active, sort_order)
+           VALUES ($1, $2, $3, true, 0) RETURNING id`,
+          [params.restaurantId, zoneName, zoneNorm],
+        );
+        zoneId = insZ.rows[0]!.id;
+      }
+
+      const insEl = await client.query<{ id: string }>(
+        `INSERT INTO zone_floor_elements (
+           restaurant_id, zone_id, kind, label, pos_x, pos_y, width, height, rotation, is_locked, z_index
+         )
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING id`,
+        [
+          params.restaurantId,
+          zoneId,
+          String(p.kind),
+          String(p.label),
+          Number(p.posX),
+          Number(p.posY),
+          Number(p.width),
+          Number(p.height),
+          Number(p.rotation ?? 0),
+          Boolean(p.isLocked),
+          Number(p.zIndex ?? 0),
+        ],
+      );
+      const elementId = insEl.rows[0]!.id;
+
+      if (r.source_external_id) {
+        await client.query(
+          `INSERT INTO external_record_links (
+             restaurant_id, source_system, entity_type, source_external_id, target_id, import_job_id
+           )
+           VALUES ($1, $2, 'floor_element', $3, $4, $5)`,
+          [params.restaurantId, job.source_label, r.source_external_id, elementId, params.jobId],
+        );
+      }
+
+      await client.query(
+        `UPDATE import_rows SET outcome = 'imported', target_record_id = $3, updated_at = now()
+         WHERE restaurant_id = $1 AND id = $2`,
+        [params.restaurantId, r.id, elementId],
       );
       importedCount += 1;
       continue;
@@ -2667,11 +3015,11 @@ function mapExportJoinRowToDto(row: ExportJobJoinRow, nowUtc: Date): ExportJobDt
   };
 }
 
-async function purgeExpiredExportsInlineInTx(
+export async function purgeExpiredExportsInlineInTx(
   client: PoolClient,
   restaurantId: string,
   nowUtc: Date,
-): Promise<void> {
+): Promise<number> {
   const expired = await client.query<{ job_id: string }>(
     `UPDATE export_artifacts
      SET archive_bytes = NULL,
@@ -2692,6 +3040,7 @@ async function purgeExpiredExportsInlineInTx(
       [restaurantId, row.job_id],
     );
   }
+  return expired.rows.length;
 }
 
 export async function listExportJobsInTx(
@@ -2832,9 +3181,12 @@ export async function createExportJobInTx(
     name: string;
     is_active: boolean;
     sort_order: number;
+    plan_width: number;
+    plan_height: number;
+    layout_version: number;
     created_at: Date;
   }>(
-    `SELECT id, name, is_active, sort_order, created_at
+    `SELECT id, name, is_active, sort_order, plan_width, plan_height, layout_version, created_at
      FROM zones WHERE restaurant_id = $1 ORDER BY sort_order ASC, name ASC`,
     [restaurantId],
   );
@@ -2846,10 +3198,39 @@ export async function createExportJobInTx(
     min_capacity: number;
     max_capacity: number;
     is_active: boolean;
+    shape: string;
+    pos_x: string | number | null;
+    pos_y: string | number | null;
+    width: string | number | null;
+    height: string | number | null;
+    rotation: string | number | null;
+    is_locked: boolean;
     created_at: Date;
   }>(
-    `SELECT id, zone_id, label, min_capacity, max_capacity, is_active, created_at
+    `SELECT id, zone_id, label, min_capacity, max_capacity, is_active,
+            shape, pos_x, pos_y, width, height, rotation, is_locked, created_at
      FROM dining_tables WHERE restaurant_id = $1 ORDER BY label ASC`,
+    [restaurantId],
+  );
+
+  const floorElementsRes = await client.query<{
+    id: string;
+    zone_id: string;
+    kind: string;
+    label: string;
+    pos_x: string | number;
+    pos_y: string | number;
+    width: string | number;
+    height: string | number;
+    rotation: string | number;
+    is_locked: boolean;
+    z_index: number;
+    created_at: Date;
+  }>(
+    `SELECT id, zone_id, kind, label, pos_x, pos_y, width, height, rotation, is_locked, z_index, created_at
+     FROM zone_floor_elements
+     WHERE restaurant_id = $1
+     ORDER BY zone_id ASC, z_index ASC, id ASC`,
     [restaurantId],
   );
 
@@ -2956,6 +3337,9 @@ export async function createExportJobInTx(
       name: z.name,
       isActive: z.is_active,
       sortOrder: Number(z.sort_order),
+      planWidth: Number(z.plan_width ?? 1000),
+      planHeight: Number(z.plan_height ?? 620),
+      layoutVersion: Number(z.layout_version ?? 1),
       createdAt: formatPgDate(z.created_at),
     })),
     tables: tablesRes.rows.map((t) => ({
@@ -2965,7 +3349,28 @@ export async function createExportJobInTx(
       minCapacity: Number(t.min_capacity),
       maxCapacity: Number(t.max_capacity),
       isActive: t.is_active,
+      shape: t.shape ?? "rectangle",
+      posX: t.pos_x !== null && t.pos_x !== undefined ? Number(t.pos_x) : null,
+      posY: t.pos_y !== null && t.pos_y !== undefined ? Number(t.pos_y) : null,
+      width: t.width !== null && t.width !== undefined ? Number(t.width) : null,
+      height: t.height !== null && t.height !== undefined ? Number(t.height) : null,
+      rotation: t.rotation !== null && t.rotation !== undefined ? Number(t.rotation) : null,
+      isLocked: Boolean(t.is_locked),
       createdAt: formatPgDate(t.created_at),
+    })),
+    zoneFloorElements: floorElementsRes.rows.map((el) => ({
+      id: el.id,
+      zoneId: el.zone_id,
+      kind: el.kind,
+      label: el.label,
+      posX: Number(el.pos_x),
+      posY: Number(el.pos_y),
+      width: Number(el.width),
+      height: Number(el.height),
+      rotation: Number(el.rotation ?? 0),
+      isLocked: Boolean(el.is_locked),
+      zIndex: Number(el.z_index ?? 0),
+      createdAt: formatPgDate(el.created_at),
     })),
     allocations: allocsRes.rows.map((a) => ({
       id: a.id,

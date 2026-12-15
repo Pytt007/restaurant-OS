@@ -262,6 +262,7 @@ describe("L11 Portability Import/Export Full Integration (MIG-001..030, DEC-081.
         await c.query(`DELETE FROM reservation_table_allocations WHERE restaurant_id = $1`, [rid]);
         await c.query(`DELETE FROM reservations WHERE restaurant_id = $1`, [rid]);
         await c.query(`DELETE FROM customers WHERE restaurant_id = $1`, [rid]);
+        await c.query(`DELETE FROM zone_floor_elements WHERE restaurant_id = $1`, [rid]);
         await c.query(`DELETE FROM dining_tables WHERE restaurant_id = $1`, [rid]);
         await c.query(`DELETE FROM zones WHERE restaurant_id = $1`, [rid]);
         await c.query(`DELETE FROM service_schedules WHERE restaurant_id = $1`, [rid]);
@@ -1057,7 +1058,7 @@ describe("L11 Portability Import/Export Full Integration (MIG-001..030, DEC-081.
     const zipBytes = new Uint8Array(await okDl.arrayBuffer());
     const entries = extractZipArchive(zipBytes);
 
-    // MIG-021 : 9 fichiers (manifest.json + 8 CSV)
+    // MIG-021 / RES-01 : 10 fichiers (manifest.json + 9 CSV)
     expect(Array.from(entries.keys())).toEqual([
       "manifest.json",
       "restaurant.csv",
@@ -1065,6 +1066,7 @@ describe("L11 Portability Import/Export Full Integration (MIG-001..030, DEC-081.
       "reservations.csv",
       "zones.csv",
       "tables.csv",
+      "zone_floor_elements.csv",
       "allocations.csv",
       "services.csv",
       "billing_documents.csv",
@@ -1133,5 +1135,380 @@ describe("L11 Portability Import/Export Full Integration (MIG-001..030, DEC-081.
       expect(art.rows[0]?.has_bytes).toBe(false);
       expect(art.rows[0]?.purged_at).not.toBeNull();
     });
+  });
+
+  it("RES-01 : exporte et réimporte intégralement la géométrie 2D (zones, tables, rotation négative, is_locked) et zone_floor_elements", async () => {
+    // 1. Seed 2D sur restProId (zone avec dimensions 1400x820, table ronde pivotée -45° verrouillée, 2 éléments décoratifs)
+    const zProRes = await createZonePost(
+      req(`/api/v1/restaurants/${restProId}/zones`, {
+        method: "POST",
+        cookie: ownerA.cookie,
+        body: { name: "Terrasse 2D", isActive: true, sortOrder: 1 },
+      }),
+      { params: Promise.resolve({ restaurantId: restProId }) },
+    );
+    expect(zProRes.status).toBe(201);
+    const zProId = ((await zProRes.json()) as { data: { id: string } }).data.id;
+
+    await withTenantTransaction(migratorPool, restProId, async (client) => {
+      await client.query(
+        `UPDATE zones SET plan_width = 1400, plan_height = 820 WHERE restaurant_id = $1 AND id = $2`,
+        [restProId, zProId],
+      );
+      await client.query(
+        `INSERT INTO dining_tables (
+           restaurant_id, zone_id, label, label_normalized, min_capacity, max_capacity, is_active,
+           shape, pos_x, pos_y, width, height, rotation, is_locked
+         )
+         VALUES ($1, $2, 'R1', 'r1', 2, 6, true, 'round', 320, 240, 110, 110, -45, true)`,
+        [restProId, zProId],
+      );
+      await client.query(
+        `INSERT INTO zone_floor_elements (
+           restaurant_id, zone_id, kind, label, pos_x, pos_y, width, height, rotation, is_locked, z_index
+         )
+         VALUES
+           ($1, $2, 'counter', 'Bar Central', 820, 140, 220, 60, -15, true, 1),
+           ($1, $2, 'plant', 'Palmier Entrée', 90, 80, 44, 44, 0, false, 2)`,
+        [restProId, zProId],
+      );
+    });
+
+    // 2. Export complet de restProId
+    const expRes = await createExportPost(
+      req(`/api/v1/restaurants/${restProId}/data/exports`, {
+        method: "POST",
+        cookie: ownerA.cookie,
+        body: { label: "Export 2D RES-01" },
+      }),
+      { params: Promise.resolve({ restaurantId: restProId }) },
+    );
+    expect(expRes.status).toBe(201);
+    const expJobId = ((await expRes.json()) as { data: { job: { id: string } } }).data.job.id;
+
+    const dlLinkRes = await downloadLinkPost(
+      req(`/api/v1/restaurants/${restProId}/data/exports/${expJobId}/download-link`, {
+        method: "POST",
+        cookie: ownerA.cookie,
+        body: {},
+      }),
+      { params: Promise.resolve({ restaurantId: restProId, jobId: expJobId }) },
+    );
+    expect(dlLinkRes.status).toBe(200);
+    const dlUrl = ((await dlLinkRes.json()) as { data: { downloadUrl: string } }).data
+      .downloadUrl;
+
+    const dlRes = await downloadExportGet(req(dlUrl, { cookie: ownerA.cookie }), {
+      params: Promise.resolve({ restaurantId: restProId, jobId: expJobId }),
+    });
+    expect(dlRes.status).toBe(200);
+    const zipEntries = extractZipArchive(new Uint8Array(await dlRes.arrayBuffer()));
+
+    const zonesCsv = new TextDecoder().decode(zipEntries.get("zones.csv")!);
+    const tablesCsv = new TextDecoder().decode(zipEntries.get("tables.csv")!);
+    const floorElsCsv = new TextDecoder().decode(zipEntries.get("zone_floor_elements.csv")!);
+
+    expect(zonesCsv).toContain("1400,820");
+    expect(tablesCsv).toContain("Terrasse 2D,R1,2,6,true,round,320,240,110,110,'-45,true");
+    expect(floorElsCsv).toContain("counter,Bar Central,820,140,220,60,'-15,true,1");
+    expect(floorElsCsv).toContain("plant,Palmier Entrée,90,80,44,44,0,false,2");
+
+    // 3. Crée un restaurant cible vierge et réimporte tables.csv (enrichi de plan_width/plan_height) + zone_floor_elements.csv
+    const orgAId = createdOrgs[0]!.id;
+    const targetRestRes = await createRestaurantPost(
+      req(`/api/v1/organizations/${orgAId}/restaurants`, {
+        method: "POST",
+        cookie: ownerA.cookie,
+        body: { name: "Cible Portabilité 2D", slug: `target-2d-${runId}` },
+      }),
+      { params: Promise.resolve({ organizationId: orgAId }) },
+    );
+    expect(targetRestRes.status).toBe(201);
+    const targetRestId = ((await targetRestRes.json()) as { data: { id: string } }).data.id;
+    createdRestaurants.push(targetRestId);
+
+    const tablesImportCsv = [
+      "external_id,zone_name,table_label,min_capacity,max_capacity,is_active,plan_width,plan_height,shape,pos_x,pos_y,width,height,rotation,is_locked",
+      "TBL-2D-1,Terrasse 2D,R1,2,6,true,1400,820,round,320,240,110,110,'-45,true",
+      "TBL-2D-BAD,Terrasse 2D,R2,2,4,true,1400,820,round,9999,240,110,110,0,false",
+    ].join("\r\n");
+
+    const impTablesRes = await createImportPost(
+      req(`/api/v1/restaurants/${targetRestId}/data/imports`, {
+        method: "POST",
+        cookie: ownerA.cookie,
+        body: { sourceLabel: "Import 2D Tables", entityKind: "zones_tables" },
+      }),
+      { params: Promise.resolve({ restaurantId: targetRestId }) },
+    );
+    expect(impTablesRes.status).toBe(201);
+    const impTablesJobId = ((await impTablesRes.json()) as { data: { job: { id: string } } }).data
+      .job.id;
+
+    expect(
+      (
+        await uploadSourcePut(
+          req(`/api/v1/restaurants/${targetRestId}/data/imports/${impTablesJobId}/source`, {
+            method: "PUT",
+            cookie: ownerA.cookie,
+            body: { filename: "tables-2d.csv", encoding: "utf8", content: tablesImportCsv },
+          }),
+          { params: Promise.resolve({ restaurantId: targetRestId, jobId: impTablesJobId }) },
+        )
+      ).status,
+    ).toBe(200);
+
+    expect(
+      (
+        await putMappingPut(
+          req(`/api/v1/restaurants/${targetRestId}/data/imports/${impTablesJobId}/mapping`, {
+            method: "PUT",
+            cookie: ownerA.cookie,
+            body: {
+              entityKind: "zones_tables",
+              sourceTimezone: "Africa/Abidjan",
+              includeOrdinaryNotes: false,
+              mappings: [
+                { sourceColumn: "external_id", targetField: "external_id" },
+                { sourceColumn: "zone_name", targetField: "zone_name" },
+                { sourceColumn: "table_label", targetField: "table_label" },
+                { sourceColumn: "min_capacity", targetField: "min_capacity" },
+                { sourceColumn: "max_capacity", targetField: "max_capacity" },
+                { sourceColumn: "is_active", targetField: "is_active" },
+                { sourceColumn: "plan_width", targetField: "plan_width" },
+                { sourceColumn: "plan_height", targetField: "plan_height" },
+                { sourceColumn: "shape", targetField: "shape" },
+                { sourceColumn: "pos_x", targetField: "pos_x" },
+                { sourceColumn: "pos_y", targetField: "pos_y" },
+                { sourceColumn: "width", targetField: "width" },
+                { sourceColumn: "height", targetField: "height" },
+                { sourceColumn: "rotation", targetField: "rotation" },
+                { sourceColumn: "is_locked", targetField: "is_locked" },
+              ],
+            },
+          }),
+          { params: Promise.resolve({ restaurantId: targetRestId, jobId: impTablesJobId }) },
+        )
+      ).status,
+    ).toBe(200);
+
+    const previewTablesRes = await previewImportPost(
+      req(`/api/v1/restaurants/${targetRestId}/data/imports/${impTablesJobId}/preview`, {
+        method: "POST",
+        cookie: ownerA.cookie,
+        body: {},
+      }),
+      { params: Promise.resolve({ restaurantId: targetRestId, jobId: impTablesJobId }) },
+    );
+    expect(previewTablesRes.status).toBe(200);
+    const previewTablesJson = (await previewTablesRes.json()) as {
+      data: { job: { previewVersion: string; previewSummary: { readyCount: number; invalidCount: number } } };
+    };
+    expect(previewTablesJson.data.job.previewSummary.readyCount).toBe(1);
+    expect(previewTablesJson.data.job.previewSummary.invalidCount).toBe(1);
+
+    const commitTablesRes = await commitImportPost(
+      req(`/api/v1/restaurants/${targetRestId}/data/imports/${impTablesJobId}/commit`, {
+        method: "POST",
+        cookie: ownerA.cookie,
+        headers: { "Idempotency-Key": `res01-tables-${runId}` },
+        body: {
+          previewVersion: previewTablesJson.data.job.previewVersion,
+          selectedRowNumbers: [1],
+          confirmNoNotifications: true,
+          confirmOwnerResponsibility: true,
+        },
+      }),
+      { params: Promise.resolve({ restaurantId: targetRestId, jobId: impTablesJobId }) },
+    );
+    expect(commitTablesRes.status).toBe(200);
+
+    // 4. Réimport des éléments décoratifs directement depuis zone_floor_elements.csv exporté
+    const impElsRes = await createImportPost(
+      req(`/api/v1/restaurants/${targetRestId}/data/imports`, {
+        method: "POST",
+        cookie: ownerA.cookie,
+        body: { sourceLabel: "Import 2D Décor", entityKind: "zone_floor_elements" },
+      }),
+      { params: Promise.resolve({ restaurantId: targetRestId }) },
+    );
+    expect(impElsRes.status).toBe(201);
+    const impElsJobId = ((await impElsRes.json()) as { data: { job: { id: string } } }).data.job.id;
+
+    expect(
+      (
+        await uploadSourcePut(
+          req(`/api/v1/restaurants/${targetRestId}/data/imports/${impElsJobId}/source`, {
+            method: "PUT",
+            cookie: ownerA.cookie,
+            body: { filename: "zone_floor_elements.csv", encoding: "utf8", content: floorElsCsv },
+          }),
+          { params: Promise.resolve({ restaurantId: targetRestId, jobId: impElsJobId }) },
+        )
+      ).status,
+    ).toBe(200);
+
+    expect(
+      (
+        await putMappingPut(
+          req(`/api/v1/restaurants/${targetRestId}/data/imports/${impElsJobId}/mapping`, {
+            method: "PUT",
+            cookie: ownerA.cookie,
+            body: {
+              entityKind: "zone_floor_elements",
+              sourceTimezone: "Africa/Abidjan",
+              includeOrdinaryNotes: false,
+              mappings: [
+                { sourceColumn: "id", targetField: "external_id" },
+                { sourceColumn: "zone_name", targetField: "zone_name" },
+                { sourceColumn: "kind", targetField: "kind" },
+                { sourceColumn: "label", targetField: "label" },
+                { sourceColumn: "pos_x", targetField: "pos_x" },
+                { sourceColumn: "pos_y", targetField: "pos_y" },
+                { sourceColumn: "width", targetField: "width" },
+                { sourceColumn: "height", targetField: "height" },
+                { sourceColumn: "rotation", targetField: "rotation" },
+                { sourceColumn: "is_locked", targetField: "is_locked" },
+                { sourceColumn: "z_index", targetField: "z_index" },
+              ],
+            },
+          }),
+          { params: Promise.resolve({ restaurantId: targetRestId, jobId: impElsJobId }) },
+        )
+      ).status,
+    ).toBe(200);
+
+    const previewElsRes = await previewImportPost(
+      req(`/api/v1/restaurants/${targetRestId}/data/imports/${impElsJobId}/preview`, {
+        method: "POST",
+        cookie: ownerA.cookie,
+        body: {},
+      }),
+      { params: Promise.resolve({ restaurantId: targetRestId, jobId: impElsJobId }) },
+    );
+    expect(previewElsRes.status).toBe(200);
+    const previewElsJson = (await previewElsRes.json()) as {
+      data: { job: { previewVersion: string; previewSummary: { readyCount: number } } };
+    };
+    expect(previewElsJson.data.job.previewSummary.readyCount).toBe(2);
+
+    const commitElsRes = await commitImportPost(
+      req(`/api/v1/restaurants/${targetRestId}/data/imports/${impElsJobId}/commit`, {
+        method: "POST",
+        cookie: ownerA.cookie,
+        headers: { "Idempotency-Key": `res01-elements-${runId}` },
+        body: {
+          previewVersion: previewElsJson.data.job.previewVersion,
+          selectedRowNumbers: [1, 2],
+          confirmNoNotifications: true,
+          confirmOwnerResponsibility: true,
+        },
+      }),
+      { params: Promise.resolve({ restaurantId: targetRestId, jobId: impElsJobId }) },
+    );
+    expect(commitElsRes.status).toBe(200);
+
+    // 5. Vérification en base cible que toutes les coordonnées, rotation négative, plan_width/height et éléments 2D sont restaurés
+    await withTenantTransaction(migratorPool, targetRestId, async (client) => {
+      const zRow = await client.query<{ plan_width: number; plan_height: number }>(
+        `SELECT plan_width, plan_height FROM zones WHERE restaurant_id = $1 AND name_normalized = 'terrasse 2d'`,
+        [targetRestId],
+      );
+      expect(zRow.rows[0]?.plan_width).toBe(1400);
+      expect(zRow.rows[0]?.plan_height).toBe(820);
+
+      const tRow = await client.query<{
+        shape: string;
+        pos_x: string;
+        pos_y: string;
+        width: string;
+        height: string;
+        rotation: string;
+        is_locked: boolean;
+      }>(
+        `SELECT shape, pos_x, pos_y, width, height, rotation, is_locked
+         FROM dining_tables WHERE restaurant_id = $1 AND label_normalized = 'r1'`,
+        [targetRestId],
+      );
+      expect(tRow.rows[0]?.shape).toBe("round");
+      expect(Number(tRow.rows[0]?.pos_x)).toBe(320);
+      expect(Number(tRow.rows[0]?.pos_y)).toBe(240);
+      expect(Number(tRow.rows[0]?.width)).toBe(110);
+      expect(Number(tRow.rows[0]?.height)).toBe(110);
+      expect(Number(tRow.rows[0]?.rotation)).toBe(-45);
+      expect(tRow.rows[0]?.is_locked).toBe(true);
+
+      const els = await client.query<{
+        kind: string;
+        label: string;
+        rotation: string;
+        is_locked: boolean;
+        z_index: number;
+      }>(
+        `SELECT kind, label, rotation, is_locked, z_index
+         FROM zone_floor_elements WHERE restaurant_id = $1 ORDER BY z_index ASC`,
+        [targetRestId],
+      );
+      expect(els.rows).toHaveLength(2);
+      expect(els.rows[0]?.kind).toBe("counter");
+      expect(Number(els.rows[0]?.rotation)).toBe(-15);
+      expect(els.rows[0]?.is_locked).toBe(true);
+      expect(els.rows[1]?.kind).toBe("plant");
+    });
+
+    // 6. Vérifie la détection de doublon lors d'un second import des mêmes éléments décoratifs
+    const dupElsJobRes = await createImportPost(
+      req(`/api/v1/restaurants/${targetRestId}/data/imports`, {
+        method: "POST",
+        cookie: ownerA.cookie,
+        body: { sourceLabel: "Import 2D Décor", entityKind: "zone_floor_elements" },
+      }),
+      { params: Promise.resolve({ restaurantId: targetRestId }) },
+    );
+    const dupElsJobId = ((await dupElsJobRes.json()) as { data: { job: { id: string } } }).data.job
+      .id;
+    await uploadSourcePut(
+      req(`/api/v1/restaurants/${targetRestId}/data/imports/${dupElsJobId}/source`, {
+        method: "PUT",
+        cookie: ownerA.cookie,
+        body: { filename: "zone_floor_elements.csv", encoding: "utf8", content: floorElsCsv },
+      }),
+      { params: Promise.resolve({ restaurantId: targetRestId, jobId: dupElsJobId }) },
+    );
+    await putMappingPut(
+      req(`/api/v1/restaurants/${targetRestId}/data/imports/${dupElsJobId}/mapping`, {
+        method: "PUT",
+        cookie: ownerA.cookie,
+        body: {
+          entityKind: "zone_floor_elements",
+          sourceTimezone: "Africa/Abidjan",
+          includeOrdinaryNotes: false,
+          mappings: [
+            { sourceColumn: "id", targetField: "external_id" },
+            { sourceColumn: "zone_name", targetField: "zone_name" },
+            { sourceColumn: "kind", targetField: "kind" },
+            { sourceColumn: "label", targetField: "label" },
+            { sourceColumn: "pos_x", targetField: "pos_x" },
+            { sourceColumn: "pos_y", targetField: "pos_y" },
+            { sourceColumn: "width", targetField: "width" },
+            { sourceColumn: "height", targetField: "height" },
+          ],
+        },
+      }),
+      { params: Promise.resolve({ restaurantId: targetRestId, jobId: dupElsJobId }) },
+    );
+    const dupPreviewRes = await previewImportPost(
+      req(`/api/v1/restaurants/${targetRestId}/data/imports/${dupElsJobId}/preview`, {
+        method: "POST",
+        cookie: ownerA.cookie,
+        body: {},
+      }),
+      { params: Promise.resolve({ restaurantId: targetRestId, jobId: dupElsJobId }) },
+    );
+    const dupPreviewJson = (await dupPreviewRes.json()) as {
+      data: { job: { previewSummary: { readyCount: number; duplicateExistingCount: number } } };
+    };
+    expect(dupPreviewJson.data.job.previewSummary.readyCount).toBe(0);
+    expect(dupPreviewJson.data.job.previewSummary.duplicateExistingCount).toBe(2);
   });
 });

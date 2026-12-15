@@ -41,13 +41,13 @@
 
 ---
 
-## 2. Registre officiel des anomalies résiduelles connues (pour audits indépendants)
+## 2. Registre officiel des anomalies résiduelles web (0 anomalie ouverte)
 
-Les deux points ci-dessous sont volontairement conservés en l'état durant le gel fonctionnel afin d'être inspectés en toute transparence par les auditeurs indépendants Codex et Claude :
+Les deux anomalies identifiées lors du gel initial `web-audit-freeze-v1` ont été intégralement résolues et vérifiées par tests unitaires et d'intégration PostgreSQL 16 :
 
-| ID | Priorité | Description factuelle | Impact & action prévue |
+| ID | Statut | Description factuelle | Résolution implémentée |
 | :--- | :---: | :--- | :--- |
-| **RES-01** | **À corriger avant validation définitive du Web** | **Portabilité L11 des dispositions graphiques 2D et éléments décoratifs (UX-02)** : `apps/web/src/lib/portability-engine.ts` exporte/importe intégralement les entités métier (`zones`, `dining_tables`, capacités, horaires, clients, réservations, facturation) conformément à `MIG-001..030`, mais n'inclut pas encore dans les CSV/ZIP d'export ni dans le mapping d'import `zones_tables` les attributs géométriques 2D (`plan_width`, `plan_height`, `shape`, `pos_x`, `pos_y`, `width`, `height`, `rotation`, `is_locked`) ni les éléments architecturaux/décoratifs (`zone_floor_elements`). | Aucune régression sur les données existantes ni sur la portabilité L11 métier. **Correction planifiée impérativement avant la validation définitive de Restaurant OS Web**, à l'issue des audits indépendants. |
-| **RES-02** | Mineure (Ergonomie tactile) | **Zoom tactile par pincement à deux doigts (UX-02)** : `apps/web/src/components/l06/FloorPlan2DBoard.tsx` gère les interactions tactiles mono-doigt (sélection, glisser-déposer, rotation, redimensionnement via `PointerEvent`), la molette souris (`onWheel`) et les commandes de barre d'outils (`Zoom -`, `100 %`, `Zoom +`, `Adapter à l'écran`), mais n'implémente pas encore le geste multi-touch *pinch-to-zoom* natif à deux doigts. | Contournement complet via les commandes de zoom et de cadrage automatique ; éligible à un lot d'amélioration UX post-audit si retenu. |
+| **RES-01** | **Résolu** | **Portabilité L11 des dispositions graphiques 2D et éléments décoratifs (UX-02)** : `apps/web/src/lib/portability-engine.ts` et `packages/domain/src/portability.ts` n'incluaient pas encore les dimensions de plan (`plan_width`, `plan_height`), la géométrie 2D des tables ni `zone_floor_elements`. | Migration non destructive `0015_res01_portability_floor_elements_entity.sql` ; export ZIP enrichi (`zones.csv`, `tables.csv` et nouveau `zone_floor_elements.csv`) ; import `zones_tables` étendu aux attributs 2D et nouvelle entité d'import `zone_floor_elements` avec validation stricte, neutralisation anti-formule (y compris rotations négatives) et détection de doublons. |
+| **RES-02** | **Résolu** | **Zoom tactile par pincement à deux doigts (UX-02)** : `apps/web/src/components/l06/FloorPlan2DBoard.tsx` ne gérait pas le geste multi-touch *pinch-to-zoom* à deux doigts. | Implémentation du suivi multi-pointeurs tactile (`computePinchDistanceAndCenter`, `computePinchZoomTransform` dans `floorplan-layout.ts`) sur le canevas SVG `<svg>` avec ancrage du point focal sous le centre du pincement et bornage strict `[0.55, 1.8]`. |
 
 > **Note :** L'écart documentaire `RES-03` (synchronisation OpenAPI `/floor-layout`, compteurs de migrations/tables/routes/tests et documentation UX-01..04) a été intégralement résolu avant le gel `web-audit-freeze-v1`.

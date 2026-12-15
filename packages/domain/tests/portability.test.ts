@@ -10,9 +10,13 @@ import {
   mapFutureReservationState,
   mapHistoricalReservationState,
   neutralizeCsvCell,
+  normalizeImportFloorElementKind,
   normalizeImportPhone,
+  normalizeImportTableShape,
   parseCsvContent,
   parseImportDateTime,
+  parseNeutralizedNumber,
+  parseStrictBooleanFlag,
   parseXlsxBuffer,
   PORTABILITY_LIMITS_V42,
   PortabilityFormatError,
@@ -231,7 +235,7 @@ describe("L11 Portability pure domain (DEC-081..090, MIG-003..028)", () => {
     });
   });
 
-  it("DEC-088 / MIG-020 / MIG-021: builds valid ZIP with manifest.json + 8 UTF-8 CSVs, neutralized formulas, and 0 secrets", () => {
+  it("DEC-088 / MIG-020 / MIG-021 / RES-01: builds valid ZIP with manifest.json + 9 UTF-8 CSVs (including 2D geometry and zone_floor_elements), neutralized formulas, and 0 secrets", () => {
     const { zipBytes, zipSha256, manifest } = buildPortabilityExportZip({
       exportedAtUtc: "2026-11-25T12:00:00.000Z",
       restaurant: {
@@ -266,6 +270,9 @@ describe("L11 Portability pure domain (DEC-081..090, MIG-003..028)", () => {
           name: "Salle",
           isActive: true,
           sortOrder: 0,
+          planWidth: 1200,
+          planHeight: 740,
+          layoutVersion: 3,
           createdAt: "2026-11-01T00:00:00.000Z",
         },
       ],
@@ -277,6 +284,29 @@ describe("L11 Portability pure domain (DEC-081..090, MIG-003..028)", () => {
           minCapacity: 1,
           maxCapacity: 4,
           isActive: true,
+          shape: "round",
+          posX: 240,
+          posY: 180,
+          width: 96,
+          height: 96,
+          rotation: -45,
+          isLocked: true,
+          createdAt: "2026-11-01T00:00:00.000Z",
+        },
+      ],
+      zoneFloorElements: [
+        {
+          id: "66666666-6666-4666-8666-666666666666",
+          zoneId: "44444444-4444-4444-8444-444444444444",
+          kind: "counter",
+          label: "Comptoir principal",
+          posX: 780,
+          posY: 120,
+          width: 210,
+          height: 54,
+          rotation: -15,
+          isLocked: true,
+          zIndex: 2,
           createdAt: "2026-11-01T00:00:00.000Z",
         },
       ],
@@ -292,6 +322,7 @@ describe("L11 Portability pure domain (DEC-081..090, MIG-003..028)", () => {
       "reservations.csv",
       "zones.csv",
       "tables.csv",
+      "zone_floor_elements.csv",
       "allocations.csv",
       "services.csv",
       "billing_documents.csv",
@@ -300,9 +331,63 @@ describe("L11 Portability pure domain (DEC-081..090, MIG-003..028)", () => {
     const extracted = extractZipArchive(zipBytes);
     expect(extracted.has("manifest.json")).toBe(true);
     expect(extracted.has("customers.csv")).toBe(true);
+    expect(extracted.has("zone_floor_elements.csv")).toBe(true);
     const customersCsv = new TextDecoder().decode(extracted.get("customers.csv")!);
     expect(customersCsv).toContain("'=HYPERLINK");
     expect(customersCsv).toContain("'+2250701020304");
+
+    const zonesCsv = new TextDecoder().decode(extracted.get("zones.csv")!);
+    expect(zonesCsv).toContain("plan_width,plan_height,layout_version");
+    expect(zonesCsv).toContain("1200,740,3");
+
+    const tablesCsv = new TextDecoder().decode(extracted.get("tables.csv")!);
+    expect(tablesCsv).toContain("zone_name,label,min_capacity,max_capacity,is_active,shape,pos_x,pos_y,width,height,rotation,is_locked");
+    expect(tablesCsv).toContain("Salle,T1,1,4,true,round,240,180,96,96,'-45,true");
+
+    const floorElsCsv = new TextDecoder().decode(extracted.get("zone_floor_elements.csv")!);
+    expect(floorElsCsv).toContain("Comptoir principal");
+    expect(floorElsCsv).toContain("'-15");
+
+    // RES-01 : parsing de nombres neutralisés et validation mapping 2D
+    expect(parseNeutralizedNumber("'-45")).toBe(-45);
+    expect(parseNeutralizedNumber("")).toBeNull();
+    expect(normalizeImportTableShape("Rond")).toBe("round");
+    expect(normalizeImportFloorElementKind("counter")).toBe("counter");
+    expect(parseStrictBooleanFlag("oui", false)).toEqual({ ok: true, value: true });
+    expect(parseStrictBooleanFlag("invalide", false)).toEqual({ ok: false });
+
+    const zones2dMapping = validateImportMapping(
+      "zones_tables",
+      ["zone_name", "label", "min_capacity", "max_capacity", "shape", "pos_x", "pos_y", "rotation", "plan_width"],
+      [
+        { sourceColumn: "zone_name", targetField: "zone_name" },
+        { sourceColumn: "label", targetField: "table_label" },
+        { sourceColumn: "min_capacity", targetField: "min_capacity" },
+        { sourceColumn: "max_capacity", targetField: "max_capacity" },
+        { sourceColumn: "shape", targetField: "shape" },
+        { sourceColumn: "pos_x", targetField: "pos_x" },
+        { sourceColumn: "pos_y", targetField: "pos_y" },
+        { sourceColumn: "rotation", targetField: "rotation" },
+        { sourceColumn: "plan_width", targetField: "plan_width" },
+      ],
+    );
+    expect(zones2dMapping.valid).toBe(true);
+
+    const floorElMapping = validateImportMapping(
+      "zone_floor_elements",
+      ["zone_name", "kind", "label", "pos_x", "pos_y", "width", "height", "rotation"],
+      [
+        { sourceColumn: "zone_name", targetField: "zone_name" },
+        { sourceColumn: "kind", targetField: "kind" },
+        { sourceColumn: "label", targetField: "label" },
+        { sourceColumn: "pos_x", targetField: "pos_x" },
+        { sourceColumn: "pos_y", targetField: "pos_y" },
+        { sourceColumn: "width", targetField: "width" },
+        { sourceColumn: "height", targetField: "height" },
+        { sourceColumn: "rotation", targetField: "rotation" },
+      ],
+    );
+    expect(floorElMapping.valid).toBe(true);
 
     // Vérification états historiques/futurs & empreinte déterministe
     expect(mapHistoricalReservationState("Terminée")).toBe("completed");

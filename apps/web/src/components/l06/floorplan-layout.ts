@@ -15,6 +15,18 @@
 
 export const FLOORPLAN_COORD_MIN = 0;
 export const FLOORPLAN_COORD_MAX = 5000;
+export const FLOORPLAN_ZOOM_MIN = 0.55;
+export const FLOORPLAN_ZOOM_MAX = 1.8;
+
+export interface PinchPoint {
+  readonly x: number;
+  readonly y: number;
+}
+
+export interface PinchTransformState {
+  readonly zoom: number;
+  readonly pan: PinchPoint;
+}
 
 const SAFE_MIN_LEFT_PCT = 3;
 const SAFE_MAX_LEFT_PCT = 72;
@@ -271,4 +283,68 @@ export function formatSavedTableCoordinates(
     return "Placement auto";
   }
   return `X : ${Math.round(posX)} · Y : ${Math.round(posY)}`;
+}
+
+/**
+ * Calcule la distance euclidienne et le centre géométrique entre deux doigts (RES-02).
+ */
+export function computePinchDistanceAndCenter(
+  p1: PinchPoint,
+  p2: PinchPoint,
+): { distance: number; center: PinchPoint } {
+  const dx = p2.x - p1.x;
+  const dy = p2.y - p1.y;
+  return {
+    distance: Math.hypot(dx, dy),
+    center: {
+      x: (p1.x + p2.x) / 2,
+      y: (p1.y + p2.y) / 2,
+    },
+  };
+}
+
+/**
+ * Calcule le nouveau zoom et la translation `pan` lors d'un geste pinch-to-zoom à deux doigts,
+ * en maintenant ancré le point du plan situé sous le centre initial du pincement (RES-02).
+ */
+export function computePinchZoomTransform(params: {
+  startZoom: number;
+  startPan: PinchPoint;
+  startDistance: number;
+  startCenter: PinchPoint;
+  currentDistance: number;
+  currentCenter: PinchPoint;
+  minZoom?: number;
+  maxZoom?: number;
+}): PinchTransformState {
+  const minZoom = params.minZoom ?? FLOORPLAN_ZOOM_MIN;
+  const maxZoom = params.maxZoom ?? FLOORPLAN_ZOOM_MAX;
+
+  if (
+    !Number.isFinite(params.startDistance) ||
+    !Number.isFinite(params.currentDistance) ||
+    params.startDistance <= 0 ||
+    params.currentDistance <= 0 ||
+    !Number.isFinite(params.startZoom) ||
+    params.startZoom <= 0
+  ) {
+    return {
+      zoom: params.startZoom,
+      pan: { x: params.startPan.x, y: params.startPan.y },
+    };
+  }
+
+  const nextZoom = round2(
+    clamp(params.startZoom * (params.currentDistance / params.startDistance), minZoom, maxZoom),
+  );
+  const wx = (params.startCenter.x - params.startPan.x) / params.startZoom;
+  const wy = (params.startCenter.y - params.startPan.y) / params.startZoom;
+
+  return {
+    zoom: nextZoom,
+    pan: {
+      x: round2(params.currentCenter.x - wx * nextZoom),
+      y: round2(params.currentCenter.y - wy * nextZoom),
+    },
+  };
 }

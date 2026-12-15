@@ -11,6 +11,7 @@ export const importEntityKindSchema = z.enum([
   "reservations_future",
   "zones_tables",
   "schedules",
+  "zone_floor_elements",
 ]);
 export type ImportEntityKindDto = z.infer<typeof importEntityKindSchema>;
 

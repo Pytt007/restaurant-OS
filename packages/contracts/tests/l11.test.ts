@@ -41,6 +41,30 @@ describe("L11 Portability Contracts (04_Contrats §K)", () => {
       }).success,
     ).toBe(true);
 
+    expect(
+      putImportMappingBodySchema.safeParse({
+        entityKind: "zone_floor_elements",
+        sourceTimezone: "Africa/Abidjan",
+        includeOrdinaryNotes: false,
+        mappings: [
+          { sourceColumn: "zone_name", targetField: "zone_name" },
+          { sourceColumn: "kind", targetField: "kind" },
+          { sourceColumn: "label", targetField: "label" },
+          { sourceColumn: "pos_x", targetField: "pos_x" },
+          { sourceColumn: "pos_y", targetField: "pos_y" },
+          { sourceColumn: "width", targetField: "width" },
+          { sourceColumn: "height", targetField: "height" },
+        ],
+      }).success,
+    ).toBe(true);
+
+    expect(
+      createImportJobBodySchema.safeParse({
+        sourceLabel: "Plan 2D",
+        entityKind: "zone_floor_elements",
+      }).success,
+    ).toBe(true);
+
     // Commit exige previewVersion SHA-256 + confirmations explicites
     const badCommit = commitImportJobBodySchema.safeParse({
       previewVersion: "short",

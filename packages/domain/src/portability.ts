@@ -29,7 +29,8 @@ export type ImportEntityKind =
   | "reservations_history"
   | "reservations_future"
   | "zones_tables"
-  | "schedules";
+  | "schedules"
+  | "zone_floor_elements";
 
 export type MigrationJobType = "import" | "export";
 
@@ -118,11 +119,27 @@ export const IMPORT_FIELD_WHITELIST: Readonly<Record<ImportEntityKind, EntityFie
   },
   zones_tables: {
     required: ["zone_name", "table_label", "min_capacity", "max_capacity"],
-    optional: ["external_id", "is_active"],
+    optional: [
+      "external_id",
+      "is_active",
+      "plan_width",
+      "plan_height",
+      "shape",
+      "pos_x",
+      "pos_y",
+      "width",
+      "height",
+      "rotation",
+      "is_locked",
+    ],
   },
   schedules: {
     required: ["weekday", "service_name", "local_start", "local_end"],
     optional: ["external_id", "duration_minutes", "is_active"],
+  },
+  zone_floor_elements: {
+    required: ["zone_name", "kind", "label", "pos_x", "pos_y", "width", "height"],
+    optional: ["external_id", "rotation", "is_locked", "z_index"],
   },
 } as const;
 
@@ -1687,6 +1704,80 @@ export function parseBooleanFlag(raw?: string | null, defaultValue = true): bool
   return defaultValue;
 }
 
+export const IMPORT_TABLE_SHAPES = ["square", "rectangle", "round"] as const;
+export type ImportTableShape = (typeof IMPORT_TABLE_SHAPES)[number];
+
+/**
+ * Normalise une forme de table 2D (`square`, `rectangle`, `round`) en acceptant les libellés FR usuels.
+ */
+export function normalizeImportTableShape(raw?: string | null): ImportTableShape | null {
+  if (!raw || !raw.trim()) return null;
+  const v = raw.trim().toLowerCase();
+  if (v === "square" || v === "carre" || v === "carré") return "square";
+  if (v === "rectangle" || v === "rect") return "rectangle";
+  if (v === "round" || v === "rond" || v === "ronde" || v === "circle") return "round";
+  return null;
+}
+
+export const IMPORT_FLOOR_ELEMENT_KINDS = [
+  "wall",
+  "partition",
+  "door",
+  "window",
+  "counter",
+  "bench",
+  "plant",
+  "lighting",
+] as const;
+export type ImportFloorElementKind = (typeof IMPORT_FLOOR_ELEMENT_KINDS)[number];
+
+/**
+ * Valide le type d'élément architectural/décoratif du plan de salle 2D (migration 0013).
+ */
+export function normalizeImportFloorElementKind(
+  raw?: string | null,
+): ImportFloorElementKind | null {
+  if (!raw || !raw.trim()) return null;
+  const v = raw.trim().toLowerCase();
+  return (IMPORT_FLOOR_ELEMENT_KINDS as readonly string[]).includes(v)
+    ? (v as ImportFloorElementKind)
+    : null;
+}
+
+/**
+ * Parse un nombre éventuellement neutralisé par une apostrophe CSV en tête (ex. `'-45`).
+ * Retourne `null` si vide, ou `Number.NaN` si la valeur n'est pas un nombre fini valide.
+ */
+export function parseNeutralizedNumber(raw?: string | null): number | null {
+  if (raw === null || raw === undefined) return null;
+  let trimmed = raw.trim();
+  if (!trimmed) return null;
+  if (trimmed.startsWith("'")) {
+    trimmed = trimmed.slice(1).trim();
+  }
+  if (!trimmed) return Number.NaN;
+  const num = Number(trimmed);
+  return Number.isFinite(num) ? num : Number.NaN;
+}
+
+/**
+ * Parse strictement un booléen CSV/XLSX sans conversion silencieuse d'une valeur invalide.
+ */
+export function parseStrictBooleanFlag(
+  raw?: string | null,
+  defaultValue = false,
+): { ok: true; value: boolean } | { ok: false } {
+  if (!raw || !raw.trim()) return { ok: true, value: defaultValue };
+  const v = raw.trim().toLowerCase();
+  if (["false", "0", "non", "no", "inactif", "inactive"].includes(v)) {
+    return { ok: true, value: false };
+  }
+  if (["true", "1", "oui", "yes", "actif", "active"].includes(v)) {
+    return { ok: true, value: true };
+  }
+  return { ok: false };
+}
+
 export function normalizeScheduleTimeStrict(raw: string): string | null {
   try {
     return normalizeLocalTime(raw);
@@ -1870,15 +1961,41 @@ export interface PortabilityExportDataset {
     name: string;
     isActive: boolean;
     sortOrder: number;
+    planWidth?: number;
+    planHeight?: number;
+    layoutVersion?: number;
     createdAt: string;
   }>;
   tables: Array<{
     id: string;
     zoneId: string;
+    zoneName?: string;
     label: string;
     minCapacity: number;
     maxCapacity: number;
     isActive: boolean;
+    shape?: string;
+    posX?: number | null;
+    posY?: number | null;
+    width?: number | null;
+    height?: number | null;
+    rotation?: number | null;
+    isLocked?: boolean;
+    createdAt: string;
+  }>;
+  zoneFloorElements?: Array<{
+    id: string;
+    zoneId: string;
+    zoneName?: string;
+    kind: string;
+    label: string;
+    posX: number;
+    posY: number;
+    width: number;
+    height: number;
+    rotation: number;
+    isLocked: boolean;
+    zIndex: number;
     createdAt: string;
   }>;
   allocations: Array<{
@@ -1935,6 +2052,8 @@ export function buildPortabilityExportZip(dataset: PortabilityExportDataset): {
   zipSha256: string;
   manifest: PortabilityExportManifest;
 } {
+  const zoneNameById = new Map(dataset.zones.map((z) => [z.id, z.name]));
+
   const csvSpecs: Array<{
     filename: string;
     columns: readonly string[];
@@ -2037,20 +2156,95 @@ export function buildPortabilityExportZip(dataset: PortabilityExportDataset): {
     },
     {
       filename: "zones.csv",
-      columns: ["id", "name", "is_active", "sort_order", "created_at"],
-      rows: dataset.zones.map((z) => [z.id, z.name, z.isActive, z.sortOrder, z.createdAt]),
+      columns: [
+        "id",
+        "name",
+        "is_active",
+        "sort_order",
+        "plan_width",
+        "plan_height",
+        "layout_version",
+        "created_at",
+      ],
+      rows: dataset.zones.map((z) => [
+        z.id,
+        z.name,
+        z.isActive,
+        z.sortOrder,
+        z.planWidth ?? 1000,
+        z.planHeight ?? 620,
+        z.layoutVersion ?? 1,
+        z.createdAt,
+      ]),
     },
     {
       filename: "tables.csv",
-      columns: ["id", "zone_id", "label", "min_capacity", "max_capacity", "is_active", "created_at"],
+      columns: [
+        "id",
+        "zone_id",
+        "zone_name",
+        "label",
+        "min_capacity",
+        "max_capacity",
+        "is_active",
+        "shape",
+        "pos_x",
+        "pos_y",
+        "width",
+        "height",
+        "rotation",
+        "is_locked",
+        "created_at",
+      ],
       rows: dataset.tables.map((t) => [
         t.id,
         t.zoneId,
+        t.zoneName ?? zoneNameById.get(t.zoneId) ?? "",
         t.label,
         t.minCapacity,
         t.maxCapacity,
         t.isActive,
+        t.shape ?? "rectangle",
+        t.posX ?? "",
+        t.posY ?? "",
+        t.width ?? "",
+        t.height ?? "",
+        t.rotation ?? "",
+        t.isLocked ?? false,
         t.createdAt,
+      ]),
+    },
+    {
+      filename: "zone_floor_elements.csv",
+      columns: [
+        "id",
+        "zone_id",
+        "zone_name",
+        "kind",
+        "label",
+        "pos_x",
+        "pos_y",
+        "width",
+        "height",
+        "rotation",
+        "is_locked",
+        "z_index",
+        "created_at",
+      ],
+      rows: (dataset.zoneFloorElements ?? []).map((el) => [
+        el.id,
+        el.zoneId,
+        el.zoneName ?? zoneNameById.get(el.zoneId) ?? "",
+        el.kind,
+        el.label,
+        el.posX,
+        el.posY,
+        el.width,
+        el.height,
+        el.rotation,
+        el.isLocked,
+        el.zIndex,
+        el.createdAt,
       ]),
     },
     {

@@ -31,7 +31,14 @@ import {
   type PointerEvent as ReactPointerEvent,
   type WheelEvent,
 } from "react";
-import { formatSavedTableCoordinates } from "./floorplan-layout";
+import {
+  FLOORPLAN_ZOOM_MAX,
+  FLOORPLAN_ZOOM_MIN,
+  computePinchDistanceAndCenter,
+  computePinchZoomTransform,
+  formatSavedTableCoordinates,
+  type PinchPoint,
+} from "./floorplan-layout";
 import {
   FLOOR_EDITOR_LIBRARY,
   FloorEditorVectorIcon,
@@ -160,6 +167,13 @@ export function FloorPlan2DBoard({
 
   const svgRef = useRef<SVGSVGElement | null>(null);
   const transformGroupRef = useRef<SVGGElement | null>(null);
+  const activeTouchPointersRef = useRef<Map<number, PinchPoint>>(new Map());
+  const pinchStateRef = useRef<{
+    startDistance: number;
+    startSvgCenter: PinchPoint;
+    startZoom: number;
+    startPan: PinchPoint;
+  } | null>(null);
   const dragStateRef = useRef<
     | {
         kind: "move";
@@ -346,6 +360,20 @@ export function FloorPlan2DBoard({
       return prev.slice(0, -1);
     });
   }, [draftTables, draftDecor, deletedTableIds]);
+
+  const clientToViewportSvgPoint = useCallback(
+    (svg: SVGSVGElement | null, clientX: number, clientY: number): PinchPoint => {
+      if (!svg) return { x: clientX, y: clientY };
+      const pt = svg.createSVGPoint();
+      pt.x = clientX;
+      pt.y = clientY;
+      const ctm = svg.getScreenCTM();
+      if (!ctm) return { x: clientX, y: clientY };
+      const transformed = pt.matrixTransform(ctm.inverse());
+      return { x: transformed.x, y: transformed.y };
+    },
+    [],
+  );
 
   const clientToSvgPoint = useCallback((clientX: number, clientY: number) => {
     const svg = svgRef.current;
@@ -689,6 +717,9 @@ export function FloorPlan2DBoard({
   // Gestionnaires Pointer Events sur le Canvas SVG (déplacement, rotation, redimensionnement, pan)
   const handleItemPointerDown = useCallback(
     (e: ReactPointerEvent<SVGGElement>, itemId: string, isTable: boolean) => {
+      if (e.pointerType === "touch" && activeTouchPointersRef.current.size >= 2) {
+        return;
+      }
       e.stopPropagation();
       if (isTable) {
         onSelectTable(itemId);
@@ -805,6 +836,28 @@ export function FloorPlan2DBoard({
 
   const handleCanvasPointerMove = useCallback(
     (e: ReactPointerEvent<SVGSVGElement>) => {
+      if (e.pointerType === "touch" && activeTouchPointersRef.current.has(e.pointerId)) {
+        const ptSvg = clientToViewportSvgPoint(e.currentTarget, e.clientX, e.clientY);
+        activeTouchPointersRef.current.set(e.pointerId, ptSvg);
+        if (activeTouchPointersRef.current.size >= 2 && pinchStateRef.current) {
+          const pts = Array.from(activeTouchPointersRef.current.values());
+          const { distance, center } = computePinchDistanceAndCenter(pts[0]!, pts[1]!);
+          const nextTransform = computePinchZoomTransform({
+            startZoom: pinchStateRef.current.startZoom,
+            startPan: pinchStateRef.current.startPan,
+            startDistance: pinchStateRef.current.startDistance,
+            startCenter: pinchStateRef.current.startSvgCenter,
+            currentDistance: distance,
+            currentCenter: center,
+            minZoom: FLOORPLAN_ZOOM_MIN,
+            maxZoom: FLOORPLAN_ZOOM_MAX,
+          });
+          setZoom(nextTransform.zoom);
+          setPan(nextTransform.pan);
+          return;
+        }
+      }
+
       const drag = dragStateRef.current;
       if (!drag) return;
 
@@ -912,10 +965,16 @@ export function FloorPlan2DBoard({
         }
       }
     },
-    [clientToSvgPoint, snapToGrid, draftTables, activeEditorZoneId],
+    [clientToSvgPoint, clientToViewportSvgPoint, snapToGrid, draftTables, activeEditorZoneId],
   );
 
-  const handleCanvasPointerUp = useCallback(() => {
+  const handleCanvasPointerUp = useCallback((e?: ReactPointerEvent<SVGSVGElement>) => {
+    if (e?.pointerType === "touch") {
+      activeTouchPointersRef.current.delete(e.pointerId);
+      if (activeTouchPointersRef.current.size < 2) {
+        pinchStateRef.current = null;
+      }
+    }
     if (dragStateRef.current) {
       dragStateRef.current = null;
       setSnapGuides([]);
@@ -926,7 +985,9 @@ export function FloorPlan2DBoard({
     if (!e.ctrlKey && !e.metaKey && !e.altKey) return;
     e.preventDefault();
     const delta = e.deltaY < 0 ? 0.1 : -0.1;
-    setZoom((prev) => Math.min(1.8, Math.max(0.55, Math.round((prev + delta) * 100) / 100)));
+    setZoom((prev) =>
+      Math.min(FLOORPLAN_ZOOM_MAX, Math.max(FLOORPLAN_ZOOM_MIN, Math.round((prev + delta) * 100) / 100)),
+    );
   }, []);
 
   const handleLibraryDragStart = useCallback((e: DragEvent<HTMLButtonElement>, item: LibraryCatalogItem) => {
@@ -1526,7 +1587,9 @@ export function FloorPlan2DBoard({
               aria-label="Zoom arrière"
               title="Zoom arrière"
               onClick={() =>
-                setZoom((prev) => Math.max(0.55, Math.round((prev - 0.15) * 100) / 100))
+                setZoom((prev) =>
+                  Math.max(FLOORPLAN_ZOOM_MIN, Math.round((prev - 0.15) * 100) / 100),
+                )
               }
               className="inline-flex min-h-[32px] min-w-[28px] shrink-0 items-center justify-center rounded-[8px] border border-white/10 bg-[#252527] px-1.5 text-xs font-bold hover:bg-[#323235]"
             >
@@ -1548,7 +1611,9 @@ export function FloorPlan2DBoard({
               aria-label="Zoom avant"
               title="Zoom avant"
               onClick={() =>
-                setZoom((prev) => Math.min(1.8, Math.round((prev + 0.15) * 100) / 100))
+                setZoom((prev) =>
+                  Math.min(FLOORPLAN_ZOOM_MAX, Math.round((prev + 0.15) * 100) / 100),
+                )
               }
               className="inline-flex min-h-[32px] min-w-[28px] shrink-0 items-center justify-center rounded-[8px] border border-white/10 bg-[#252527] px-1.5 text-xs font-bold hover:bg-[#323235]"
             >
@@ -1725,7 +1790,35 @@ export function FloorPlan2DBoard({
                         viewBox={`0 0 ${groupPlanWidth} 580`}
                         className="h-full w-full select-none"
                         style={{ touchAction: "none" }}
+                        onPointerDownCapture={(e) => {
+                          if (e.pointerType === "touch") {
+                            const ptSvg = clientToViewportSvgPoint(
+                              e.currentTarget,
+                              e.clientX,
+                              e.clientY,
+                            );
+                            activeTouchPointersRef.current.set(e.pointerId, ptSvg);
+                            if (activeTouchPointersRef.current.size === 2) {
+                              dragStateRef.current = null;
+                              setSnapGuides([]);
+                              const pts = Array.from(activeTouchPointersRef.current.values());
+                              const { distance, center } = computePinchDistanceAndCenter(
+                                pts[0]!,
+                                pts[1]!,
+                              );
+                              pinchStateRef.current = {
+                                startDistance: distance,
+                                startSvgCenter: center,
+                                startZoom: zoom,
+                                startPan: { ...pan },
+                              };
+                            }
+                          }
+                        }}
                         onPointerDown={(e) => {
+                          if (e.pointerType === "touch" && activeTouchPointersRef.current.size >= 2) {
+                            return;
+                          }
                           const target = e.target as Element;
                           if (
                             target.tagName.toLowerCase() === "svg" ||
@@ -1745,6 +1838,7 @@ export function FloorPlan2DBoard({
                         }}
                         onPointerMove={handleCanvasPointerMove}
                         onPointerUp={handleCanvasPointerUp}
+                        onPointerCancel={handleCanvasPointerUp}
                         onWheel={handleCanvasWheel}
                         onDragOver={(e) => {
                           if (!isEditMode) return;

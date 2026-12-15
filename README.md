@@ -17,7 +17,7 @@
 - `packages/ui` — Tokens CSS figés Obsidian & Ambre V0.4 (`18` tokens `--ros-*`), primitives accessibles, compteurs statistiques sans rejeu (`AnimatedCounter`) et animations UX-04 conformes `prefers-reduced-motion`.
 - `packages/contracts` — Schémas Zod `/api/v1`, codes d'erreurs normalisés, catalogue RBAC (`DEC-031`, `DEC-039`, `DEC-081`) et générateur OpenAPI 3.1.
 - `packages/domain` — Logique métier pure (disponibilités multi-fenêtres/minuit, machine à états, abonnements/cycles/grâce/quotas, notifications, portabilité, rapports, audit).
-- `packages/db` — Drizzle ORM, **`14` migrations PostgreSQL 16 (`0001`–`0014`)**, `59` tables publiques, **`49/49` tables multi-tenant sous `FORCE ROW LEVEL SECURITY`** (`ros_app`), `11/11` tables append-only et exclusion concurrente `btree_gist`.
+- `packages/db` — Drizzle ORM, **`15` migrations PostgreSQL 16 (`0001`–`0015`)**, `59` tables publiques, **`49/49` tables multi-tenant sous `FORCE ROW LEVEL SECURITY`** (`ros_app`), `11/11` tables append-only et exclusion concurrente `btree_gist`.
 - `packages/providers` — Ports (`Clock`, `Email`, `Payment`, `ObjectStorage`) et simulateurs locaux fail-closed (`local_email_simulator`, `local_jeko_simulator`).
 - `packages/observability` — Logger JSON structuré avec redaction automatique des secrets/PII.
 - `packages/config` — Presets TypeScript strict et validation d'environnement Zod (`PRICING_PUBLIC_ENABLED=false`).
@@ -33,7 +33,7 @@ git config core.hooksPath .githooks
 # 3. Installer les dépendances
 pnpm install
 
-# 4. Démarrer PostgreSQL 16 (rôles ros_migrator & ros_app + btree_gist) et appliquer 0001..0014
+# 4. Démarrer PostgreSQL 16 (rôles ros_migrator & ros_app + btree_gist) et appliquer 0001..0015
 pnpm run db:up
 pnpm run db:migrate
 

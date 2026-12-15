@@ -111,8 +111,8 @@ Ces variables **ne doivent PAS être créées ni valorisées** tant que les gate
    - Déclare explicitement `APP_ENV: "local"`, `PRICING_PUBLIC_ENABLED: "false"`, `REAL_PAYMENTS_ENABLED: "false"`, `WHATSAPP_ENABLED: "false"` et zéro secret.
 
 > [!NOTE]
-> **Écart technique constaté à traiter avant `staging` (hors périmètre modificatif L14)** :
-> `parseServerEnv` (`@ros/config`) est validé unitairement (`packages/config/tests/env.test.ts`), mais n'est pas encore invoqué au démarrage serveur de `apps/web` et n'inclut pas encore le champ `PAYMENT_PROVIDER_MODE`. Avant tout déploiement `staging`, brancher `parseServerEnv` au boot serveur et y intégrer `PAYMENT_PROVIDER_MODE` ainsi que les variables L10–L12.
+> **Mise à jour pré-staging (complétée)** :
+> `parseServerEnv` (`@ros/config`) inclut désormais `PAYMENT_PROVIDER_MODE`, `R2_BUCKET_BINDING`, `CRON_SHARED_SECRET`, `BREVO_SENDER_EMAIL` et `BREVO_SENDER_NAME`, et est invoqué via `getValidatedServerEnv` (`apps/web/src/lib/server-env.ts`) dans `db-request.ts` (hors `local`/`test`) et `/api/v1/health`. L'adaptateur `CloudflareR2ObjectStorage` (`packages/providers/src/r2-storage.ts`) et la route interne protégée `/api/internal/cron/maintenance` sont également prêts pour le déploiement staging.
 
 ---
 

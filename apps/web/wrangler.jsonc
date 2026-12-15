@@ -13,5 +13,40 @@
     "PRICING_PUBLIC_ENABLED": "false",
     "REAL_PAYMENTS_ENABLED": "false",
     "WHATSAPP_ENABLED": "false"
+  },
+  "env": {
+    "staging": {
+      "name": "restaurant-os-web-staging",
+      "vars": {
+        "APP_ENV": "staging",
+        "NODE_ENV": "production",
+        "APP_DEFAULT_TIMEZONE": "Africa/Abidjan",
+        "LOG_LEVEL": "info",
+        "PRICING_PUBLIC_ENABLED": "false",
+        "REAL_PAYMENTS_ENABLED": "false",
+        "WHATSAPP_ENABLED": "false",
+        "PAYMENT_PROVIDER": "fake",
+        "EMAIL_PROVIDER": "fake",
+        "OBJECT_STORAGE_PROVIDER": "r2",
+        "REAUTH_FRESHNESS_SECONDS": "900"
+      }
+      // À décommenter lors de l'activation du compte Cloudflare (cf. docs/ops/STAGING_PILOT_DEPLOYMENT_GUIDE.md) :
+      // "r2_buckets": [{ "binding": "ROS_PORTABILITY_BUCKET", "bucket_name": "restaurant-os-staging-portability" }],
+      // "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "<HYPERDRIVE_STAGING_ID>" }]
+    },
+    "production": {
+      "name": "restaurant-os-web-prod",
+      "vars": {
+        "APP_ENV": "production",
+        "NODE_ENV": "production",
+        "APP_DEFAULT_TIMEZONE": "Africa/Abidjan",
+        "LOG_LEVEL": "info",
+        "PRICING_PUBLIC_ENABLED": "false",
+        "REAL_PAYMENTS_ENABLED": "false",
+        "WHATSAPP_ENABLED": "false",
+        "OBJECT_STORAGE_PROVIDER": "r2",
+        "REAUTH_FRESHNESS_SECONDS": "900"
+      }
+    }
   }
 }

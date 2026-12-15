@@ -4,6 +4,7 @@ import path from "node:path";
 
 export * from "./email-simulator";
 export * from "./jeko";
+export * from "./r2-storage";
 
 /** Horloge injectable (évite toute dépendance à l'horloge navigateur ou système non maîtrisée). */
 export interface ClockPort {

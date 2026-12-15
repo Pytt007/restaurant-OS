@@ -35,4 +35,34 @@ describe("parseServerEnv — gardes-fous de configuration Lot 0", () => {
       }),
     ).toThrow(/interdit hors local\/test/i);
   });
+
+  it("rejette PAYMENT_PROVIDER_MODE=jeko_live en local et jeko_simulator en staging/production", () => {
+    expect(() =>
+      parseServerEnv({
+        ...validLocal,
+        PAYMENT_PROVIDER_MODE: "jeko_live",
+      }),
+    ).toThrow(/jeko_live est interdit en local\/test/i);
+
+    expect(() =>
+      parseServerEnv({
+        APP_ENV: "staging",
+        DATABASE_URL_APP: "postgresql://ros_app:staging_secret@db.internal:5432/ros",
+        BETTER_AUTH_SECRET: "staging-secret-with-at-least-32-characters-ok",
+        PAYMENT_PROVIDER_MODE: "jeko_simulator",
+      }),
+    ).toThrow(/simulateur Jèko est strictement interdit hors local\/test/i);
+  });
+
+  it("rejette REAL_PAYMENTS_ENABLED=true avec PAYMENT_PROVIDER=fake en staging/production", () => {
+    expect(() =>
+      parseServerEnv({
+        APP_ENV: "production",
+        DATABASE_URL_APP: "postgresql://ros_app:prod_secret@db.internal:5432/ros",
+        BETTER_AUTH_SECRET: "prod-secret-with-at-least-32-characters-ok-99",
+        REAL_PAYMENTS_ENABLED: "true",
+        PAYMENT_PROVIDER: "fake",
+      }),
+    ).toThrow(/fournisseur réel/i);
+  });
 });

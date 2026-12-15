@@ -25,9 +25,14 @@ export const serverEnvSchema = z
     BETTER_AUTH_SECRET: z.string().min(32),
 
     PAYMENT_PROVIDER: z.enum(["fake", "jeko", "paystack"]).default("fake"),
+    PAYMENT_PROVIDER_MODE: z.enum(["", "jeko_simulator", "jeko_live"]).default(""),
     EMAIL_PROVIDER: z.enum(["fake", "brevo"]).default("fake"),
+    BREVO_SENDER_EMAIL: z.string().email().optional(),
+    BREVO_SENDER_NAME: z.string().min(1).max(80).optional(),
     OBJECT_STORAGE_PROVIDER: z.enum(["local", "r2", "s3"]).default("local"),
+    R2_BUCKET_BINDING: z.string().min(1).default("ROS_PORTABILITY_BUCKET"),
     LOCAL_OBJECT_STORAGE_DIR: z.string().min(1).default(".local-storage"),
+    CRON_SHARED_SECRET: z.string().min(32).optional(),
 
     REAUTH_FRESHNESS_SECONDS: z.coerce.number().int().min(60).max(3600).default(900),
   })
@@ -47,6 +52,20 @@ export const serverEnvSchema = z
           message: "Le mot de passe PostgreSQL local est interdit hors local/test.",
         });
       }
+      if (env.PAYMENT_PROVIDER_MODE === "jeko_simulator") {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["PAYMENT_PROVIDER_MODE"],
+          message: "Le simulateur Jèko est strictement interdit hors local/test.",
+        });
+      }
+      if (env.REAL_PAYMENTS_ENABLED && env.PAYMENT_PROVIDER === "fake") {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["PAYMENT_PROVIDER"],
+          message: "REAL_PAYMENTS_ENABLED=true exige un fournisseur réel (jeko ou paystack).",
+        });
+      }
     }
 
     if (env.APP_ENV === "local" || env.APP_ENV === "test") {
@@ -62,6 +81,13 @@ export const serverEnvSchema = z
           code: z.ZodIssueCode.custom,
           path: ["PAYMENT_PROVIDER"],
           message: "Seul PAYMENT_PROVIDER=fake est autorisé en local/test.",
+        });
+      }
+      if (env.PAYMENT_PROVIDER_MODE === "jeko_live") {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["PAYMENT_PROVIDER_MODE"],
+          message: "PAYMENT_PROVIDER_MODE=jeko_live est interdit en local/test.",
         });
       }
     }

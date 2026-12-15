@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   quality-and-security:
-    name: Secrets, Tokens V0.4, Lint, Typecheck & Unit Tests
+    name: Secrets, Tokens V0.4, Lint, Typecheck, Unit & Workers Build
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -46,8 +46,11 @@ jobs:
       - name: Next.js production build check (no deploy)
         run: pnpm --filter @ros/web build
 
+      - name: Cloudflare Workers (vinext) build check (no deploy)
+        run: pnpm --filter @ros/web workers:build
+
   postgres-rls-and-concurrency:
-    name: PostgreSQL 16 — FORCE RLS & btree_gist EXCLUDE
+    name: PostgreSQL 16 — FORCE RLS, btree_gist & Audit L14
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -68,10 +71,15 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Initialize PostgreSQL roles (ros_migrator / ros_app) & btree_gist
+      - name: Initialize PostgreSQL roles (ros_migrator / ros_app) & test databases
         env:
           PGPASSWORD: local_postgres_admin_only
-        run: psql -h localhost -p 5433 -U postgres -d restaurant_os_local -f infra/docker/init/01_init_roles_and_extensions.sql
+        run: |
+          psql -h localhost -p 5433 -U postgres -d restaurant_os_local -f infra/docker/init/01_init_roles_and_extensions.sql
+          for db in restaurant_os_test_l10 restaurant_os_test_l11 restaurant_os_test_l12 restaurant_os_test_l13 restaurant_os_test_l14; do
+            psql -h localhost -p 5433 -U postgres -d postgres -c "CREATE DATABASE $db;"
+            psql -h localhost -p 5433 -U postgres -d "$db" -c "CREATE EXTENSION IF NOT EXISTS btree_gist; CREATE EXTENSION IF NOT EXISTS pgcrypto; GRANT CONNECT ON DATABASE $db TO ros_migrator, ros_app; GRANT USAGE, CREATE ON SCHEMA public TO ros_migrator; GRANT USAGE ON SCHEMA public TO ros_app; ALTER DEFAULT PRIVILEGES FOR ROLE ros_migrator IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO ros_app; ALTER DEFAULT PRIVILEGES FOR ROLE ros_migrator IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO ros_app;"
+          done
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -84,10 +92,14 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Apply SQL migrations on test DB
-        env:
-          DATABASE_URL_MIGRATOR: postgresql://ros_migrator:local_migrator_dev_only@localhost:5433/restaurant_os_test
-        run: pnpm --filter @ros/db db:migrate
+      - name: Apply SQL migrations on local & test DBs
+        run: |
+          for db in restaurant_os_local restaurant_os_test restaurant_os_test_l10 restaurant_os_test_l11 restaurant_os_test_l12 restaurant_os_test_l13 restaurant_os_test_l14; do
+            DATABASE_URL_MIGRATOR="postgresql://ros_migrator:local_migrator_dev_only@localhost:5433/$db" pnpm --filter @ros/db db:migrate
+          done
 
-      - name: Integration tests (L01 Auth/2FA, FORCE RLS, SEC-001 & EXCLUDE concurrency)
+      - name: Integration tests (L01-L13, FORCE RLS, EXCLUDE & RES-01)
         run: pnpm run test:integration
+
+      - name: L14 readiness & fail-closed audit
+        run: node scripts/verify-l14-readiness-audit.mjs

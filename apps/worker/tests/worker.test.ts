@@ -6,6 +6,7 @@ import {
 } from "@ros/providers";
 import {
   runNotificationOutboxWorkerTick,
+  runScheduledMaintenanceTick,
   runWorkerHealthTick,
 } from "../src/index";
 
@@ -72,5 +73,35 @@ describe("@ros/worker — Lot 0 & Lot 10 outbox local", () => {
         }),
       }),
     ).rejects.toThrow(EmailProviderProductionBlockedError);
+  });
+
+  it("orchestre un tick cron de maintenance et isole les erreurs par sous-tâche", async () => {
+    const clock = new FixedClock(new Date("2026-12-01T02:00:00.000Z"));
+
+    const okReport = await runScheduledMaintenanceTick({
+      clock,
+      expirePendingReservations: async () => 4,
+      purgeExpiredExports: async () => 2,
+      processNotificationOutbox: async () => 7,
+    });
+    expect(okReport.status).toBe("ok");
+    expect(okReport.expiredReservationsCount).toBe(4);
+    expect(okReport.purgedExportsCount).toBe(2);
+    expect(okReport.notificationsProcessedCount).toBe(7);
+    expect(okReport.errors).toEqual([]);
+
+    const partialReport = await runScheduledMaintenanceTick({
+      clock,
+      expirePendingReservations: async () => {
+        throw new Error("DB timeout isolé");
+      },
+      purgeExpiredExports: async () => 3,
+    });
+    expect(partialReport.status).toBe("partial_error");
+    expect(partialReport.expiredReservationsCount).toBe(0);
+    expect(partialReport.purgedExportsCount).toBe(3);
+    expect(partialReport.errors).toEqual([
+      { task: "expirePendingReservations", message: "DB timeout isolé" },
+    ]);
   });
 });

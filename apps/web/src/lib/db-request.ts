@@ -1,4 +1,5 @@
 import "server-only";
+import { getValidatedServerEnv } from "@/lib/server-env";
 import { createPgPool, type Pool } from "@ros/db";
 
 const DEFAULT_LOCAL_APP_DB_URL =
@@ -32,10 +33,14 @@ function getOrCreateNodeSharedPool(connectionString: string): Pool {
 }
 
 export function resolveAppDatabaseUrl(): string {
+  const appEnv = process.env.APP_ENV?.trim().toLowerCase() || "local";
+  if (appEnv !== "local" && appEnv !== "test" && process.env.VITEST !== "true") {
+    return getValidatedServerEnv(process.env).DATABASE_URL_APP;
+  }
+
   const configured = process.env.DATABASE_URL_APP?.trim();
   if (configured) return configured;
 
-  const appEnv = process.env.APP_ENV ?? "local";
   if (appEnv === "local" || appEnv === "test") {
     return DEFAULT_LOCAL_APP_DB_URL;
   }

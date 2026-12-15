@@ -456,6 +456,9 @@ export default function CommercialHomePage() {
               <Link href="/connexion">Connexion</Link>
               <Link href="/inscription">Créer un compte</Link>
               <Link href="/app">Espace restaurant</Link>
+              <Link href="/mentions-legales">Mentions légales</Link>
+              <Link href="/cgu">CGU</Link>
+              <Link href="/confidentialite">Confidentialité</Link>
               <a href="#offres">Les offres</a>
               <a href="#accueil">Retour en haut ↑</a>
             </div>

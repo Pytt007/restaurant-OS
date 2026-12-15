@@ -31,6 +31,7 @@
     "verify:l05:workers": "pnpm --filter @ros/web workers:build && node scripts/verify-l05-workers-local.mjs",
     "verify:l05:visual": "node scripts/verify-l05-visual-playwright.mjs",
     "db:migrate": "pnpm --filter @ros/db db:migrate",
+    "db:seed:demo": "node scripts/seed-demo.mjs",
     "openapi:generate": "pnpm --filter @ros/contracts openapi:generate",
     "db:up": "docker compose -f infra/docker/docker-compose.yml up -d",
     "db:down": "docker compose -f infra/docker/docker-compose.yml down",

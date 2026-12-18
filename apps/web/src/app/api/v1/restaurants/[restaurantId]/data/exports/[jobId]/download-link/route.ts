@@ -1,6 +1,7 @@
 import { apiError, apiSuccess, apiValidationError, getRequestId } from "@/lib/api-response";
 import { getAuthenticatedContext } from "@/lib/auth";
 import { withAppPool } from "@/lib/db-request";
+import { resolvePortabilityObjectStorage } from "@/lib/object-storage";
 import {
   createExportDownloadLinkInTx,
   requirePortabilityOwner,
@@ -47,6 +48,7 @@ export async function POST(
 
       await verifyOptionalOwnerPassword(pool, authCtx.user.id, parsed.data?.currentPassword);
 
+      const storage = await resolvePortabilityObjectStorage();
       const outcome = await withTenantTransaction(
         pool,
         restaurantId,
@@ -57,7 +59,14 @@ export async function POST(
             authCtx.user.id,
             "data:export:download",
           );
-          return createExportDownloadLinkInTx(client, restaurantId, jobId, authCtx.user.id);
+          return createExportDownloadLinkInTx(
+            client,
+            restaurantId,
+            jobId,
+            authCtx.user.id,
+            new Date(),
+            storage,
+          );
         },
         { userId: authCtx.user.id },
       );

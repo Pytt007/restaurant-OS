@@ -1,5 +1,8 @@
 # Audit Sécurité, Performances & Durcissement — Lot 13 (L13, rejeu complet post-intégration L00–L12)
 
+> [!NOTE]
+> **Actualisation post-clôture `0015` / `RES-01` (16 décembre 2026)** : Suite aux migrations `0013`–`0015` (`UX-02` plan de salle 2D et `RES-01` portabilité des éléments décoratifs), la base auditée compte désormais **`15` migrations (`0001`–`0015`)**, **`59` tables publiques** et **`49/49` tables multi-tenant sous `FORCE ROW LEVEL SECURITY` (`100 %`)**, revérifiés via `scripts/verify-l14-readiness-audit.mjs` et `pnpm run test:integration` (`37` tests `@ros/db` + `48` tests `@ros/web` = `85` tests PG16 verts). Le relevé détaillé ci-dessous conserve la trace historique exacte de la campagne initiale L13 (`0012`).
+
 - **Projet** : Restaurant OS (SaaS multi-tenant PostgreSQL 16 + Next.js 15 / Cloudflare Workers)
 - **Référentiels** : `10_Backlog §2 (L13)` & `09_Plan_de_tests §4–5` (`SEC-001..009`, `RES-001`, `QUOTA-001`, `PAY-003`, `OPS-001`, `OPS-002`, `DEC-039`, `DEC-060`, `DEC-078`, `DEC-089`)
 - **Socle audité** : branche `main` intégrant l'ensemble des Lots **L00 à L13** (y compris L10 notifications/outbox, L11 portabilité import/export, L12 CRM/rapports/audit/super-admin, et migration `0012_l13_security_hardening_privileges.sql`)

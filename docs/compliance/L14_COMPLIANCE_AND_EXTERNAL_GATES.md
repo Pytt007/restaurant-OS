@@ -2,8 +2,8 @@
 
 - **Lot** : `L14` — Conformité ivoirienne, prérequis externes et préparation production
 - **Référentiels sources** : `10_Backlog_pour_agents.md §2 (L14)`, `11_Conformite_couts_risques.md`, `14_GO_NO_GO.md (§A–F)`, `06_Matrice_RBAC_et_securite.md (§5–§8)`, `08_Paiement_notifications_et_taches.md (§1–§3, §8–§9)`, `17_Portabilite_et_migration.md`, `DEC-010`, `DEC-060`, `DEC-061`, `DEC-071`, `DEC-074`, `DEC-075`, `DEC-076`, `DEC-077`, `DEC-078`, `DEC-081..090`
-- **Base technique auditée** : branche `main` intégrant l'ensemble des Lots **L00 à L14** en local (`12` migrations SQL `0001`–`0012`, `58` tables, `48/48` tables multi-tenant `FORCE RLS`, `11/11` tables append-only, OpenAPI 3.1 `1.12.0-l12`, L10 notifications/outbox/simulateur e-mail local, L11 portabilité `MIG-001..030`, L12 CRM/rapports/audit/super-admin, L13 charge `p95=1045.6 ms` et restore local `2.75 s`)
-- **Date d'audit documentaire et technique local** : 25 novembre 2026
+- **Base technique auditée** : branche `main` intégrant l'ensemble des Lots **L00 à L14 + UAT + UX-01..UX-04 + RES-01/RES-02** en local (`15` migrations SQL `0001`–`0015`, `59` tables, `49/49` tables multi-tenant `FORCE RLS`, `11/11` tables append-only, OpenAPI 3.1 `1.14.0-web-audit-freeze` sur `98` routes `/api/v1`, L10 notifications/outbox/simulateur e-mail local, L11 portabilité `MIG-001..030` + R2 adapter, L12 CRM/rapports/audit/super-admin, L13 charge `p95=1045.6 ms` et restore local `2.75 s`)
+- **Date d'audit documentaire et technique local** : 25 novembre 2026 (revalidé techniquement en local le 16 décembre 2026 après `0015`)
 
 > [!CAUTION]
 > **RÈGLE ABSOLUE DE VERDICT (NO-GO COMMERCIALISATION)**

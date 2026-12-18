@@ -5,7 +5,10 @@ node_modules/
 # Build & Framework outputs
 .next/
 .vinext/
+.expo/
 apps/web/next-env.d.ts
+apps/mobile/web-build/
+apps/mobile/dist-check/
 .turbo/
 .wrangler/
 .open-next/
@@ -20,11 +23,16 @@ out/
 
 # Local runtime & test artifacts
 .local-storage/
+.playwright-l*/
+tmp/
 coverage/
 playwright-report/
 test-results/
 *.log
 *.tsbuildinfo
+
+# Local reference & handoff artifacts (kept untracked)
+Restaurant-OS-pour-Antigravity/
 
 # OS & Editor
 .DS_Store

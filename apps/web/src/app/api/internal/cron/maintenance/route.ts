@@ -5,10 +5,12 @@ import { withAppPool } from "@/lib/db-request";
 import { getRequestId } from "@/lib/api-response";
 import { isLocalEmailSimulatorAllowed } from "@/lib/email-provider";
 import { processDueNotificationOutbox } from "@/lib/notification-engine";
+import { resolvePortabilityObjectStorage } from "@/lib/object-storage";
 import { purgeExpiredExportsInlineInTx } from "@/lib/portability-engine";
 import { cleanupExpiredPendingReservationsInTx } from "@/lib/reservation-engine";
 import { withTenantTransaction } from "@ros/db";
 import { createLogger } from "@ros/observability";
+import type { ObjectStoragePort } from "@ros/providers";
 
 const cronMaintenanceBodySchema = z
   .object({
@@ -160,6 +162,14 @@ export async function POST(request: Request) {
 
   await withAppPool(async (pool) => {
     const canProcessLocalOutbox = isLocalEmailSimulatorAllowed(process.env);
+    let storage: ObjectStoragePort | null = null;
+    let storageConfigError = false;
+    try {
+      storage = await resolvePortabilityObjectStorage();
+    } catch {
+      storageConfigError = true;
+      errorCount += 1;
+    }
 
     for (const restaurantId of targetRestaurantIds) {
       try {
@@ -169,11 +179,14 @@ export async function POST(request: Request) {
             restaurantId,
             nowUtc,
           );
-          purgedExportsCount += await purgeExpiredExportsInlineInTx(
-            client,
-            restaurantId,
-            nowUtc,
-          );
+          if (!storageConfigError) {
+            purgedExportsCount += await purgeExpiredExportsInlineInTx(
+              client,
+              restaurantId,
+              nowUtc,
+              storage,
+            );
+          }
         });
       } catch {
         errorCount += 1;

@@ -30,6 +30,7 @@ import type {
   PutImportMappingBody,
 } from "@ros/contracts";
 import type { Pool, PoolClient } from "@ros/db";
+import type { ObjectStoragePort } from "@ros/providers";
 import {
   AVAILABILITY_POLICY_V42,
   PORTABILITY_LIMITS_V42,
@@ -3019,8 +3020,9 @@ export async function purgeExpiredExportsInlineInTx(
   client: PoolClient,
   restaurantId: string,
   nowUtc: Date,
+  storage: ObjectStoragePort | null = null,
 ): Promise<number> {
-  const expired = await client.query<{ job_id: string }>(
+  const expired = await client.query<{ job_id: string; object_key: string }>(
     `UPDATE export_artifacts
      SET archive_bytes = NULL,
          download_token_hash = NULL,
@@ -3030,7 +3032,7 @@ export async function purgeExpiredExportsInlineInTx(
      WHERE restaurant_id = $1
        AND purged_at IS NULL
        AND purge_at <= $2::timestamptz
-     RETURNING job_id`,
+     RETURNING job_id, object_key`,
     [restaurantId, nowUtc.toISOString()],
   );
   for (const row of expired.rows) {
@@ -3039,6 +3041,9 @@ export async function purgeExpiredExportsInlineInTx(
        WHERE restaurant_id = $1 AND id = $2`,
       [restaurantId, row.job_id],
     );
+    if (storage) {
+      await storage.deletePrivateObject(row.object_key).catch(() => undefined);
+    }
   }
   return expired.rows.length;
 }
@@ -3047,8 +3052,9 @@ export async function listExportJobsInTx(
   client: PoolClient,
   restaurantId: string,
   nowUtc = new Date(),
+  storage: ObjectStoragePort | null = null,
 ): Promise<ExportJobsListDto> {
-  await purgeExpiredExportsInlineInTx(client, restaurantId, nowUtc);
+  await purgeExpiredExportsInlineInTx(client, restaurantId, nowUtc, storage);
 
   const restRes = await client.query<{
     id: string;
@@ -3103,8 +3109,9 @@ export async function createExportJobInTx(
   actorUserId: string,
   body?: CreateExportJobBody,
   nowUtc = new Date(),
+  storage: ObjectStoragePort | null = null,
 ): Promise<ExportJobDto> {
-  await purgeExpiredExportsInlineInTx(client, restaurantId, nowUtc);
+  await purgeExpiredExportsInlineInTx(client, restaurantId, nowUtc, storage);
 
   const restRes = await client.query<{
     id: string;
@@ -3432,41 +3439,52 @@ export async function createExportJobInTx(
   const jobId = jobIns.rows[0]!.id;
   const objectKey = `exports/${restaurantId}/${jobId}/portability-${rest.slug}.zip`;
 
-  await client.query(
-    `INSERT INTO export_artifacts (
-       restaurant_id, job_id, object_key, format_version, file_sha256,
-       byte_size, archive_bytes, manifest_json, purge_at
-     )
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9::timestamptz)`,
-    [
+  if (storage) {
+    await storage.putPrivateObject(objectKey, zipBytes);
+  }
+
+  try {
+    await client.query(
+      `INSERT INTO export_artifacts (
+         restaurant_id, job_id, object_key, format_version, file_sha256,
+         byte_size, archive_bytes, manifest_json, purge_at
+       )
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9::timestamptz)`,
+      [
+        restaurantId,
+        jobId,
+        objectKey,
+        manifest.formatVersion,
+        zipSha256,
+        zipBytes.byteLength,
+        storage ? null : Buffer.from(zipBytes),
+        JSON.stringify(manifest),
+        purgeAt.toISOString(),
+      ],
+    );
+
+    await appendMigrationAuditInTx(client, {
       restaurantId,
       jobId,
-      objectKey,
-      manifest.formatVersion,
-      zipSha256,
-      zipBytes.byteLength,
-      Buffer.from(zipBytes),
-      JSON.stringify(manifest),
-      purgeAt.toISOString(),
-    ],
-  );
+      actorId: actorUserId,
+      action: "export_created",
+      detailsRedacted: {
+        fileSha256: zipSha256,
+        byteSize: zipBytes.byteLength,
+        fileCount: manifest.files.length,
+        customersCount: dataset.customers.length,
+        reservationsCount: dataset.reservations.length,
+        purgeAt: purgeAt.toISOString(),
+      },
+    });
 
-  await appendMigrationAuditInTx(client, {
-    restaurantId,
-    jobId,
-    actorId: actorUserId,
-    action: "export_created",
-    detailsRedacted: {
-      fileSha256: zipSha256,
-      byteSize: zipBytes.byteLength,
-      fileCount: manifest.files.length,
-      customersCount: dataset.customers.length,
-      reservationsCount: dataset.reservations.length,
-      purgeAt: purgeAt.toISOString(),
-    },
-  });
-
-  return getExportJobInTx(client, restaurantId, jobId, nowUtc);
+    return await getExportJobInTx(client, restaurantId, jobId, nowUtc, storage);
+  } catch (err) {
+    if (storage) {
+      await storage.deletePrivateObject(objectKey).catch(() => undefined);
+    }
+    throw err;
+  }
 }
 
 export async function getExportJobInTx(
@@ -3474,8 +3492,9 @@ export async function getExportJobInTx(
   restaurantId: string,
   jobId: string,
   nowUtc = new Date(),
+  storage: ObjectStoragePort | null = null,
 ): Promise<ExportJobDto> {
-  await purgeExpiredExportsInlineInTx(client, restaurantId, nowUtc);
+  await purgeExpiredExportsInlineInTx(client, restaurantId, nowUtc, storage);
 
   const res = await client.query<ExportJobJoinRow>(
     `SELECT j.id, j.restaurant_id, j.status, j.source_label, j.created_at, j.completed_at,
@@ -3504,8 +3523,9 @@ export async function createExportDownloadLinkInTx(
   jobId: string,
   actorUserId: string,
   nowUtc = new Date(),
+  storage: ObjectStoragePort | null = null,
 ): Promise<ExportDownloadLinkOutcome> {
-  await purgeExpiredExportsInlineInTx(client, restaurantId, nowUtc);
+  await purgeExpiredExportsInlineInTx(client, restaurantId, nowUtc, storage);
 
   const res = await client.query<{
     id: string;
@@ -3526,7 +3546,8 @@ export async function createExportDownloadLinkInTx(
     throw new PortabilityEngineError(404, "NOT_FOUND", "Artefact d'export introuvable.");
   }
 
-  if (art.purged_at !== null || !art.has_bytes || new Date(art.purge_at).getTime() <= nowUtc.getTime()) {
+  const hasPayload = art.has_bytes || storage !== null;
+  if (art.purged_at !== null || !hasPayload || new Date(art.purge_at).getTime() <= nowUtc.getTime()) {
     return {
       ok: false,
       status: 410,
@@ -3588,8 +3609,9 @@ export async function downloadExportArtifactInTx(
   actorUserId: string,
   rawToken: string | null,
   nowUtc = new Date(),
+  storage: ObjectStoragePort | null = null,
 ): Promise<DownloadExportArtifactOutcome> {
-  await purgeExpiredExportsInlineInTx(client, restaurantId, nowUtc);
+  await purgeExpiredExportsInlineInTx(client, restaurantId, nowUtc, storage);
 
   if (!rawToken || rawToken.trim().length < 16) {
     throw new PortabilityEngineError(
@@ -3601,6 +3623,7 @@ export async function downloadExportArtifactInTx(
 
   const res = await client.query<{
     id: string;
+    object_key: string;
     file_sha256: string;
     archive_bytes: Buffer | null;
     download_token_hash: string | null;
@@ -3609,7 +3632,7 @@ export async function downloadExportArtifactInTx(
     purged_at: Date | null;
     slug: string;
   }>(
-    `SELECT a.id, a.file_sha256, a.archive_bytes, a.download_token_hash,
+    `SELECT a.id, a.object_key, a.file_sha256, a.archive_bytes, a.download_token_hash,
             a.token_expires_at, a.purge_at, a.purged_at, r.slug
      FROM export_artifacts a
      INNER JOIN restaurants r ON r.id = a.restaurant_id
@@ -3624,7 +3647,7 @@ export async function downloadExportArtifactInTx(
 
   if (
     art.purged_at !== null ||
-    !art.archive_bytes ||
+    (!art.archive_bytes && !storage) ||
     new Date(art.purge_at).getTime() <= nowUtc.getTime()
   ) {
     return {
@@ -3666,6 +3689,21 @@ export async function downloadExportArtifactInTx(
     );
   }
 
+  const zipBytes = art.archive_bytes
+    ? new Uint8Array(art.archive_bytes)
+    : storage
+      ? await storage.getPrivateObject(art.object_key)
+      : null;
+
+  if (!zipBytes) {
+    return {
+      ok: false,
+      status: 410,
+      code: "ARTIFACT_EXPIRED",
+      message: "L'archive d'export a expiré et a été purgée (MIG-023).",
+    };
+  }
+
   await client.query(
     `UPDATE export_artifacts
      SET download_count = download_count + 1,
@@ -3682,13 +3720,13 @@ export async function downloadExportArtifactInTx(
     action: "export_downloaded",
     detailsRedacted: {
       fileSha256: art.file_sha256,
-      byteSize: art.archive_bytes.byteLength,
+      byteSize: zipBytes.byteLength,
     },
   });
 
   return {
     ok: true,
-    zipBytes: new Uint8Array(art.archive_bytes),
+    zipBytes,
     filename: `restaurant-os-portability-${art.slug}-${jobId.slice(0, 8)}.zip`,
     sha256: art.file_sha256,
   };

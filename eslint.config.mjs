@@ -12,6 +12,11 @@ export default tseslint.config(
       "**/dist/**",
       "**/coverage/**",
       "**/next-env.d.ts",
+      "**/.expo/**",
+      "**/web-build/**",
+      "apps/mobile/android/**",
+      "apps/mobile/ios/**",
+      "apps/mobile/dist-check/**",
       "Restaurant_OS_PreDeveloppement_V4_2/**",
       "Restaurant_OS_ClickUp_UX_Design_System_V0_4/**",
     ],
@@ -74,6 +79,12 @@ export default tseslint.config(
     files: ["scripts/**/*.mjs"],
     rules: {
       "no-console": "off",
+    },
+  },
+  {
+    files: ["apps/mobile/metro.config.js"],
+    rules: {
+      "@typescript-eslint/no-require-imports": "off",
     },
   },
 );

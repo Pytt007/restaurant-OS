@@ -1,8 +1,8 @@
 {
   "name": "restaurant-os",
-  "version": "0.0.0-lot0",
+  "version": "1.14.0-web-local",
   "private": true,
-  "description": "Restaurant OS — SaaS multi-tenant de réservation et gestion des restaurants (Socle Lot 0)",
+  "description": "Restaurant OS — Plateforme SaaS multi-tenant de réservation et gestion des restaurants (Web Local L00–L14 + UAT + UX-01..UX-04)",
   "packageManager": "pnpm@12.23.0",
   "engines": {
     "node": ">=22.0.0",

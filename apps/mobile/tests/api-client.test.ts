@@ -1,0 +1,129 @@
+import { describe, expect, it } from "vitest";
+import { ApiClientError, createRestaurantOsApiClient } from "../src/lib/api-client";
+
+describe("@ros/mobile api-client", () => {
+  it("extrait set-auth-token à la connexion et injecte Authorization Bearer + Idempotency-Key", async () => {
+    const calls: Array<{ url: string; method: string; headers: Record<string, string> }> = [];
+    let currentToken: string | null = null;
+
+    const fakeFetch: typeof fetch = async (input, init) => {
+      const url = String(input);
+      const method = init?.method ?? "GET";
+      const headers = new Headers(init?.headers);
+      const headerRecord: Record<string, string> = {};
+      headers.forEach((v, k) => {
+        headerRecord[k.toLowerCase()] = v;
+      });
+      calls.push({ url, method, headers: headerRecord });
+
+      if (url.endsWith("/api/auth/sign-in/email")) {
+        return new Response(JSON.stringify({ user: { id: "u1" } }), {
+          status: 200,
+          headers: { "set-auth-token": "tok_bearer_123" },
+        });
+      }
+
+      if (url.endsWith("/api/v1/restaurants/r1/reservations")) {
+        return new Response(
+          JSON.stringify({
+            data: { reservation: { id: "res-1", publicReference: "ROS-123" } },
+          }),
+          { status: 201 },
+        );
+      }
+
+      return new Response(JSON.stringify({ data: { ok: true } }), { status: 200 });
+    };
+
+    const client = createRestaurantOsApiClient({
+      getBaseUrl: () => "http://10.0.2.2:3000",
+      getToken: () => currentToken,
+      fetchImpl: fakeFetch,
+    });
+
+    const signIn = await client.signInWithEmail("staff@ros.test", "StrongPassword#2026");
+    expect(signIn.status).toBe("authenticated");
+    expect(signIn.token).toBe("tok_bearer_123");
+    currentToken = signIn.token;
+
+    const created = await client.createStaffReservation("r1", {
+      name: "Awa Koné",
+      phone: "+2250701020304",
+      startsAt: "2026-12-20T19:30:00.000Z",
+      partySize: 4,
+      source: "staff",
+    });
+    expect(created.reservation.id).toBe("res-1");
+
+    const createCall = calls.find((c) => c.url.endsWith("/api/v1/restaurants/r1/reservations"));
+    expect(createCall?.headers.authorization).toBe("Bearer tok_bearer_123");
+    expect(createCall?.headers["idempotency-key"]).toMatch(/^mob-create-/);
+  });
+
+  it("gère la redirection 2FA et conserve le cookie de challenge jusqu'à verifyTwoFactorTotp", async () => {
+    const fakeFetch: typeof fetch = async (input, init) => {
+      const url = String(input);
+      const headers = new Headers(init?.headers);
+
+      if (url.endsWith("/api/auth/sign-in/email")) {
+        return new Response(JSON.stringify({ twoFactorRedirect: true }), {
+          status: 200,
+          headers: { "set-cookie": "better-auth.two_factor=chal123; Path=/; HttpOnly" },
+        });
+      }
+
+      if (url.endsWith("/api/auth/two-factor/verify-totp")) {
+        expect(headers.get("cookie")).toContain("better-auth.two_factor=chal123");
+        return new Response(JSON.stringify({ status: true }), {
+          status: 200,
+          headers: { "set-auth-token": "tok_after_2fa" },
+        });
+      }
+
+      return new Response("{}", { status: 404 });
+    };
+
+    const client = createRestaurantOsApiClient({
+      getBaseUrl: () => "http://localhost:3000",
+      getToken: () => null,
+      fetchImpl: fakeFetch,
+    });
+
+    const outcome = await client.signInWithEmail("owner@ros.test", "StrongPassword#2026");
+    expect(outcome.status).toBe("two_factor_required");
+    expect(outcome.challengeCookie).toContain("better-auth.two_factor=chal123");
+
+    const token = await client.verifyTwoFactorTotp("123456", outcome.challengeCookie);
+    expect(token).toBe("tok_after_2fa");
+  });
+
+  it("mappe les enveloppes d'erreur /api/v1 vers ApiClientError", async () => {
+    const fakeFetch: typeof fetch = async () =>
+      new Response(
+        JSON.stringify({
+          error: { code: "CONFLICT", message: "Version obsolète, rechargez la fiche." },
+        }),
+        { status: 409 },
+      );
+
+    const client = createRestaurantOsApiClient({
+      getBaseUrl: () => "http://localhost:3000",
+      getToken: () => "tok_123",
+      fetchImpl: fakeFetch,
+    });
+
+    await expect(
+      client.runReservationAction("r1", "res-1", "confirm", { expectedVersion: 1 }),
+    ).rejects.toMatchObject({
+      name: "ApiClientError",
+      status: 409,
+      code: "CONFLICT",
+    });
+
+    try {
+      await client.runReservationAction("r1", "res-1", "confirm", { expectedVersion: 1 });
+    } catch (err) {
+      expect(err).toBeInstanceOf(ApiClientError);
+    }
+  });
+});

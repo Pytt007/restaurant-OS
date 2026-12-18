@@ -3,6 +3,27 @@ import { NextResponse, type NextRequest } from "next/server";
 import { buildSecurityHeaders, sanitizeRequestId } from "./lib/security-headers";
 
 const WIDGET_SLUG_RE = /^\/widget\/([a-z0-9][a-z0-9-]{1,78}[a-z0-9])(?:\/)?$/i;
+const LOCAL_MOBILE_CORS_ORIGINS = new Set([
+  "http://localhost:8081",
+  "http://127.0.0.1:8081",
+]);
+
+function isLocalOrTestAppEnv(): boolean {
+  const appEnv = (process.env.APP_ENV ?? "local").trim().toLowerCase();
+  return appEnv === "local" || appEnv === "test";
+}
+
+function applyLocalMobileCorsHeaders(headers: Headers, origin: string): void {
+  headers.set("Access-Control-Allow-Origin", origin);
+  headers.set("Access-Control-Allow-Credentials", "true");
+  headers.set("Access-Control-Allow-Methods", "GET, POST, PATCH, PUT, DELETE, OPTIONS");
+  headers.set(
+    "Access-Control-Allow-Headers",
+    "Content-Type, Authorization, Idempotency-Key, X-Invitation-Token, X-Request-ID",
+  );
+  headers.set("Access-Control-Expose-Headers", "set-auth-token, X-Request-ID");
+  headers.set("Vary", "Origin");
+}
 
 /**
  * Résout l'origine interne de confiance pour l'appel middleware -> `/widget-policy`
@@ -32,6 +53,17 @@ function resolveTrustedInternalOrigin(request: NextRequest): string | null {
 export async function middleware(request: NextRequest) {
   const requestId = sanitizeRequestId(request.headers.get("x-request-id"));
   const pathname = request.nextUrl.pathname;
+  const origin = request.headers.get("origin")?.trim() ?? "";
+  const allowLocalMobileCors =
+    isLocalOrTestAppEnv() && pathname.startsWith("/api/") && LOCAL_MOBILE_CORS_ORIGINS.has(origin);
+
+  if (allowLocalMobileCors && request.method === "OPTIONS") {
+    const preflight = new NextResponse(null, { status: 204 });
+    applyLocalMobileCorsHeaders(preflight.headers, origin);
+    preflight.headers.set("X-Request-ID", requestId);
+    return preflight;
+  }
+
   const response = NextResponse.next();
 
   let widgetFrameAncestors: string | undefined;
@@ -84,6 +116,9 @@ export async function middleware(request: NextRequest) {
   });
   for (const [key, value] of Object.entries(headers)) {
     response.headers.set(key, value);
+  }
+  if (allowLocalMobileCors) {
+    applyLocalMobileCorsHeaders(response.headers, origin);
   }
 
   return response;

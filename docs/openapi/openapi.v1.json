@@ -3623,7 +3623,7 @@
     "/restaurants/{restaurantId}/data/imports/{jobId}/mapping": {
       "put": {
         "operationId": "putDataImportMapping",
-        "summary": "Définir la correspondance en liste blanche des colonnes, du type de données et du fuseau source (L11 — DEC-083, MIG-005)",
+        "summary": "Définir la correspondance en liste blanche des colonnes, du type de données (customers, zones_tables, zone_floor_elements, historical_reservations, future_reservations) et du fuseau source (L11 / RES-01 — DEC-083, MIG-005)",
         "x-required-permissions": [
           "data:import"
         ],
@@ -3844,7 +3844,7 @@
       },
       "post": {
         "operationId": "createDataExportJob",
-        "summary": "Générer une archive ZIP de portabilité (manifest.json + 8 CSV UTF-8 neutralisés, 0 secret, L11 — DEC-081, DEC-088)",
+        "summary": "Générer une archive ZIP de portabilité (manifest.json + 9 CSV UTF-8 neutralisés incluant zone_floor_elements.csv, 0 secret, L11 / RES-01 — DEC-081, DEC-088)",
         "x-required-permissions": [
           "data:export"
         ],

@@ -2,7 +2,7 @@ import "server-only";
 import { betterAuthDrizzleSchema, createDrizzleDb, type Pool } from "@ros/db";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
-import { twoFactor } from "better-auth/plugins";
+import { twoFactor, bearer } from "better-auth/plugins";
 
 const DEFAULT_LOCAL_AUTH_SECRET = "local-only-synthetic-secret-minimum-32-chars-0000";
 
@@ -46,6 +46,9 @@ export function resolveTrustedAuthOrigins(baseURL: string): string[] {
         "http://127.0.0.1:3000",
         "http://localhost:8788",
         "http://127.0.0.1:8788",
+        "http://localhost:8081",
+        "http://127.0.0.1:8081",
+        "http://10.0.2.2:3000",
       ]
     : [];
 
@@ -77,6 +80,7 @@ export function createAuthForPool(pool: Pool, baseURL: string) {
       autoSignIn: true,
     },
     plugins: [
+      bearer(),
       twoFactor({
         issuer: "Restaurant OS",
         backupCodeOptions: {

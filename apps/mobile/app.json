@@ -1,0 +1,32 @@
+{
+  "expo": {
+    "name": "Restaurant OS Équipe",
+    "slug": "restaurant-os-staff",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "scheme": "restaurantos",
+    "userInterfaceStyle": "automatic",
+    "backgroundColor": "#0F0F10",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "ci.restaurantos.staff"
+    },
+    "android": {
+      "package": "ci.restaurantos.staff",
+      "adaptiveIcon": {
+        "backgroundColor": "#0F0F10"
+      }
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "single"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store"
+    ],
+    "experiments": {
+      "typedRoutes": false
+    }
+  }
+}

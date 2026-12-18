@@ -55,12 +55,33 @@ function listFilesWalk(dir, acc = []) {
   return acc;
 }
 
+function isInsideGitWorkTree() {
+  try {
+    const out = execSync("git rev-parse --is-inside-work-tree", {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    }).trim();
+    return out === "true";
+  } catch {
+    return false;
+  }
+}
+
 function getTargetFiles() {
   if (STAGED_ONLY) {
     const out = execSync("git diff --cached --name-only --diff-filter=ACMR", {
       encoding: "utf8",
     }).trim();
     return out ? out.split(/\r?\n/).filter(Boolean) : [];
+  }
+  if (isInsideGitWorkTree()) {
+    const out = execSync("git ls-files -z --cached --others --exclude-standard", {
+      encoding: "utf8",
+    });
+    return out
+      .split("\u0000")
+      .filter(Boolean)
+      .filter((rel) => !rel.split(/[\\/]/).some((seg) => IGNORED_DIRS.has(seg)));
   }
   return listFilesWalk(ROOT);
 }

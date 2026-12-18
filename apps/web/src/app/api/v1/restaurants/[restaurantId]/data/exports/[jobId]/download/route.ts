@@ -1,6 +1,7 @@
 import { apiError, getRequestId } from "@/lib/api-response";
 import { getAuthenticatedContext } from "@/lib/auth";
 import { withAppPool } from "@/lib/db-request";
+import { resolvePortabilityObjectStorage } from "@/lib/object-storage";
 import {
   downloadExportArtifactInTx,
   requirePortabilityOwner,
@@ -34,6 +35,7 @@ export async function GET(
         return apiError(401, "AUTH_REQUIRED", "Authentification propriétaire requise.", requestId);
       }
 
+      const storage = await resolvePortabilityObjectStorage();
       const outcome = await withTenantTransaction(
         pool,
         restaurantId,
@@ -50,6 +52,8 @@ export async function GET(
             jobId,
             authCtx.user.id,
             rawToken,
+            new Date(),
+            storage,
           );
         },
         { userId: authCtx.user.id },

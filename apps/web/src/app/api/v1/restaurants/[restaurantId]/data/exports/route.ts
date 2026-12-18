@@ -1,6 +1,7 @@
 import { apiError, apiSuccess, apiValidationError, getRequestId } from "@/lib/api-response";
 import { getAuthenticatedContext } from "@/lib/auth";
 import { withAppPool } from "@/lib/db-request";
+import { resolvePortabilityObjectStorage } from "@/lib/object-storage";
 import {
   createExportJobInTx,
   listExportJobsInTx,
@@ -28,12 +29,13 @@ export async function GET(
         return apiError(401, "AUTH_REQUIRED", "Authentification requise.", requestId);
       }
 
+      const storage = await resolvePortabilityObjectStorage();
       const data = await withTenantTransaction(
         pool,
         restaurantId,
         async (client) => {
           await requirePortabilityOwner(client, restaurantId, authCtx.user.id, "data:export");
-          return listExportJobsInTx(client, restaurantId);
+          return listExportJobsInTx(client, restaurantId, new Date(), storage);
         },
         { userId: authCtx.user.id },
       );
@@ -79,12 +81,20 @@ export async function POST(
 
       await verifyOptionalOwnerPassword(pool, authCtx.user.id, parsed.data?.currentPassword);
 
+      const storage = await resolvePortabilityObjectStorage();
       const job = await withTenantTransaction(
         pool,
         restaurantId,
         async (client) => {
           await requirePortabilityOwner(client, restaurantId, authCtx.user.id, "data:export");
-          return createExportJobInTx(client, restaurantId, authCtx.user.id, parsed.data);
+          return createExportJobInTx(
+            client,
+            restaurantId,
+            authCtx.user.id,
+            parsed.data,
+            new Date(),
+            storage,
+          );
         },
         { userId: authCtx.user.id },
       );

@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { withAppPool } from "@/lib/db-request";
 import { getRequestId } from "@/lib/api-response";
-import { isLocalEmailSimulatorAllowed } from "@/lib/email-provider";
+import { isEmailDeliveryAvailable } from "@/lib/email-provider";
 import { processDueNotificationOutbox } from "@/lib/notification-engine";
 import { resolvePortabilityObjectStorage } from "@/lib/object-storage";
 import { purgeExpiredExportsInlineInTx } from "@/lib/portability-engine";
@@ -15,6 +15,8 @@ import type { ObjectStoragePort } from "@ros/providers";
 const cronMaintenanceBodySchema = z
   .object({
     restaurantIds: z.array(z.string().uuid()).max(100).optional(),
+    afterRestaurantId: z.string().uuid().optional(),
+    batchSize: z.number().int().min(1).max(100).optional(),
   })
   .strict();
 
@@ -113,17 +115,35 @@ export async function POST(request: Request) {
   const logger = createLogger();
 
   let targetRestaurantIds = parsedBody.restaurantIds ?? [];
+  let hasMore = false;
+  let nextCursor: string | null = null;
   if (parsedBody.restaurantIds === undefined) {
     const adminUserId = process.env.CRON_SAAS_ADMIN_USER_ID?.trim();
+    const batchSize = parsedBody.batchSize ?? 100;
+    const afterRestaurantId = parsedBody.afterRestaurantId ?? null;
     if (adminUserId) {
-      targetRestaurantIds = await withAppPool(async (pool) => {
+      const page = await withAppPool(async (pool) => {
         const client = await pool.connect();
         try {
           await client.query("BEGIN");
           await client.query(`SELECT set_config('app.saas_admin_id', $1, true)`, [adminUserId]);
-          const res = await client.query<{ id: string }>(
-            `SELECT id FROM restaurants WHERE status = 'active' ORDER BY created_at ASC LIMIT 100`,
-          );
+          const res = afterRestaurantId
+            ? await client.query<{ id: string }>(
+                `SELECT id
+                 FROM restaurants
+                 WHERE status = 'active' AND id > $1::uuid
+                 ORDER BY id ASC
+                 LIMIT $2`,
+                [afterRestaurantId, batchSize + 1],
+              )
+            : await client.query<{ id: string }>(
+                `SELECT id
+                 FROM restaurants
+                 WHERE status = 'active'
+                 ORDER BY id ASC
+                 LIMIT $1`,
+                [batchSize + 1],
+              );
           await client.query("COMMIT");
           return res.rows.map((r) => r.id);
         } catch (err) {
@@ -133,6 +153,9 @@ export async function POST(request: Request) {
           client.release();
         }
       });
+      hasMore = page.length > batchSize;
+      targetRestaurantIds = hasMore ? page.slice(0, batchSize) : page;
+      nextCursor = hasMore ? (targetRestaurantIds[targetRestaurantIds.length - 1] ?? null) : null;
     }
   }
 
@@ -148,6 +171,8 @@ export async function POST(request: Request) {
           purgedExportsCount: 0,
           notificationsProcessedCount: 0,
           errorCount: 0,
+          hasMore: false,
+          nextCursor: null,
         },
         meta: { requestId },
       },
@@ -161,7 +186,7 @@ export async function POST(request: Request) {
   let errorCount = 0;
 
   await withAppPool(async (pool) => {
-    const canProcessLocalOutbox = isLocalEmailSimulatorAllowed(process.env);
+    const canProcessOutbox = isEmailDeliveryAvailable(process.env);
     let storage: ObjectStoragePort | null = null;
     let storageConfigError = false;
     try {
@@ -192,7 +217,7 @@ export async function POST(request: Request) {
         errorCount += 1;
       }
 
-      if (canProcessLocalOutbox) {
+      if (canProcessOutbox) {
         try {
           const outboxRes = await processDueNotificationOutbox(pool, {
             restaurantId,
@@ -220,6 +245,8 @@ export async function POST(request: Request) {
       purgedExportsCount,
       notificationsProcessedCount,
       errorCount,
+      hasMore,
+      nextCursor,
     },
   });
 
@@ -234,6 +261,8 @@ export async function POST(request: Request) {
         purgedExportsCount,
         notificationsProcessedCount,
         errorCount,
+        hasMore,
+        nextCursor,
       },
       meta: { requestId },
     },

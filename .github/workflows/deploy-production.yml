@@ -1,0 +1,102 @@
+name: Déploiement Production (Manuel & Contrôlé)
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_production_deploy:
+        description: "Confirmer le déploiement production (taper DEPLOY_PRODUCTION)"
+        required: true
+        type: string
+      release_mode:
+        description: "Mode de mise en ligne"
+        required: true
+        default: "PILOT_SOFT_LAUNCH_NO_PAYMENTS"
+        type: choice
+        options:
+          - PILOT_SOFT_LAUNCH_NO_PAYMENTS
+          - COMMERCIAL_EXT01_TO_EXT07_CLEARED
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy-production:
+    name: Garde-fous Qualité/Sécurité, Migrations PG16 & Cloudflare Workers Production
+    if: inputs.confirm_production_deploy == 'DEPLOY_PRODUCTION'
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: ".nvmrc"
+
+      - name: Enable Corepack & pnpm
+        run: corepack enable
+
+      - name: Install dependencies (frozen lockfile)
+        run: pnpm install --frozen-lockfile
+
+      - name: Contrôles qualité, sécurité et tests unitaires
+        run: |
+          pnpm run check:secrets
+          pnpm run check:tokens
+          pnpm run lint
+          pnpm run typecheck
+          pnpm run test:unit
+
+      - name: Audit L14 pré-commercial (obligatoire en mode pilote sans paiement)
+        if: inputs.release_mode == 'PILOT_SOFT_LAUNCH_NO_PAYMENTS'
+        run: node scripts/verify-l14-readiness-audit.mjs --skip-db
+
+      - name: Vérifier la présence des secrets de déploiement production
+        env:
+          PROD_DATABASE_URL_MIGRATOR: ${{ secrets.PROD_DATABASE_URL_MIGRATOR }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          missing=0
+          for var_name in PROD_DATABASE_URL_MIGRATOR CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID; do
+            if [ -z "${!var_name}" ]; then
+              echo "Secret GitHub production manquant : $var_name"
+              missing=1
+            fi
+          done
+          if [ "$missing" -ne 0 ]; then
+            exit 1
+          fi
+
+      - name: Vérifier le build Next.js production
+        run: pnpm --filter @ros/web build
+
+      - name: Builder Cloudflare Workers (vinext)
+        run: pnpm --filter @ros/web workers:build
+
+      - name: Appliquer les migrations SQL sur PostgreSQL Production (ros_migrator)
+        env:
+          DATABASE_URL_MIGRATOR: ${{ secrets.PROD_DATABASE_URL_MIGRATOR }}
+        run: pnpm --filter @ros/db db:migrate
+
+      - name: Déployer sur Cloudflare Workers Production
+        working-directory: apps/web
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: pnpm exec wrangler deploy --env production
+
+      - name: Smoke test santé post-déploiement (/api/v1/health)
+        if: vars.PROD_APP_URL != ''
+        env:
+          PROD_APP_URL: ${{ vars.PROD_APP_URL }}
+        run: |
+          health_url="${PROD_APP_URL%/}/api/v1/health"
+          echo "Vérification santé sur $health_url"
+          curl --fail --silent --show-error --max-time 15 "$health_url" > /dev/null
+          echo "OK — Endpoint /api/v1/health joignable (HTTP 200)."

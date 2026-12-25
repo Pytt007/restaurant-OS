@@ -31,4 +31,13 @@ describe("Traduction française des erreurs d'authentification (FIX-06)", () => 
       "Code de secours invalide ou déjà utilisé.",
     );
   });
+
+  it("traduit les erreurs de réinitialisation de mot de passe (jeton expiré / désactivé)", () => {
+    expect(formatAuthErrorFr(400, { code: "INVALID_TOKEN" }, "reset")).toContain(
+      "invalide ou a expiré",
+    );
+    expect(formatAuthErrorFr(400, { code: "RESET_PASSWORD_DISABLED" }, "forgot")).toContain(
+      "n'est pas encore activée",
+    );
+  });
 });

@@ -65,4 +65,34 @@ describe("parseServerEnv — gardes-fous de configuration Lot 0", () => {
       }),
     ).toThrow(/fournisseur réel/i);
   });
+
+  it("impose la configuration Brevo complète en staging/prod et interdit brevo en local/test", () => {
+    expect(() =>
+      parseServerEnv({
+        ...validLocal,
+        EMAIL_PROVIDER: "brevo",
+      }),
+    ).toThrow(/EMAIL_PROVIDER=brevo est interdit/i);
+
+    expect(() =>
+      parseServerEnv({
+        APP_ENV: "production",
+        DATABASE_URL_APP: "postgresql://ros_app:prod_secret@db.internal:5432/ros",
+        BETTER_AUTH_SECRET: "prod-secret-with-at-least-32-characters-ok-99",
+        EMAIL_PROVIDER: "brevo",
+      }),
+    ).toThrow(/BREVO_API_KEY|BREVO_API_BASE_URL|BREVO_SENDER_EMAIL/i);
+
+    const validBrevo = parseServerEnv({
+      APP_ENV: "staging",
+      DATABASE_URL_APP: "postgresql://ros_app:staging_secret@db.internal:5432/ros",
+      BETTER_AUTH_SECRET: "staging-secret-with-at-least-32-characters-ok",
+      EMAIL_PROVIDER: "brevo",
+      BREVO_API_KEY: "synthetic-staging-brevo-token",
+      BREVO_API_BASE_URL: "https://mail-gateway.example.invalid/v3",
+      BREVO_SENDER_EMAIL: "no-reply@restaurant-os.example",
+      BREVO_SENDER_NAME: "Restaurant OS",
+    });
+    expect(validBrevo.EMAIL_PROVIDER).toBe("brevo");
+  });
 });

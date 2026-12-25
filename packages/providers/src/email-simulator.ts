@@ -59,14 +59,19 @@ export interface EmailMessageStatusResult {
   errorCode?: string;
 }
 
-export interface LocalEmailProviderPort extends EmailProviderPort {
-  readonly providerName: "local_email_simulator";
-  readonly isSimulator: true;
+export interface NotificationEmailProviderPort extends EmailProviderPort {
+  readonly providerName: "local_email_simulator" | "brevo";
+  readonly isSimulator: boolean;
   sendNotification(request: LocalEmailSendRequest): Promise<LocalEmailSendResult>;
   fetchMessageStatus(
     providerRef: string,
     overrideStatus?: SimulatedReconciliationStatus,
   ): Promise<EmailMessageStatusResult>;
+}
+
+export interface LocalEmailProviderPort extends NotificationEmailProviderPort {
+  readonly providerName: "local_email_simulator";
+  readonly isSimulator: true;
 }
 
 interface StoredSimulatedMessage {

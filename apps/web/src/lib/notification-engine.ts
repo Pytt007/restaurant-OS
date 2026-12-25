@@ -1,8 +1,9 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
 import {
-  getLocalEmailSimulator,
+  getActiveEmailProvider,
   isLocalEmailSimulatorAllowed,
+  resolveEmailChannelMetadata,
 } from "@/lib/email-provider";
 import type {
   NotificationAttemptDto,
@@ -39,7 +40,7 @@ import {
 import { createLogger } from "@ros/observability";
 import {
   EmailProviderUnavailableError,
-  type LocalEmailProviderPort,
+  type NotificationEmailProviderPort,
   type SimulatedEmailOutcome,
   type SimulatedReconciliationStatus,
 } from "@ros/providers";
@@ -689,10 +690,10 @@ export async function processDueNotificationOutbox(
     workerLeaseOwner?: string;
     simulateOutcome?: SimulatedEmailOutcome | undefined;
     reconcileOutcome?: SimulatedReconciliationStatus | undefined;
-    emailProvider?: LocalEmailProviderPort;
+    emailProvider?: NotificationEmailProviderPort;
   },
 ): Promise<ProcessNotificationsResponseData> {
-  const provider = params.emailProvider ?? getLocalEmailSimulator();
+  const provider = params.emailProvider ?? getActiveEmailProvider();
   const nowUtc = params.nowUtc ?? new Date();
   const limit = Math.min(50, Math.max(1, params.limit ?? 20));
   const mode = params.mode ?? "all";
@@ -1519,15 +1520,17 @@ export async function loadNotificationsOverviewInTx(
   const failedExhaustedCount = Number(s?.failed_exhausted_count ?? 0);
   const deadLetterCount = Number(s?.dead_letter_count ?? 0);
 
+  const emailChannel = resolveEmailChannelMetadata();
+
   return {
     restaurantId: restaurant.id,
     restaurantName: restaurant.name,
     timezone: restaurant.timezone,
     channels: {
       email: {
-        enabled: true,
-        providerMode: "local_email_simulator",
-        label: "E-mail transactionnel (simulateur local déterministe — aucun envoi réel Brevo)",
+        enabled: emailChannel.providerMode !== "disabled",
+        providerMode: emailChannel.providerMode,
+        label: emailChannel.label,
       },
       whatsapp: {
         enabled: false,

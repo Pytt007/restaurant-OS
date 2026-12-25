@@ -88,11 +88,43 @@ describe("POST /api/internal/cron/maintenance — garde-fous fail-closed", () =>
         restaurantCount: number;
         expiredReservationsCount: number;
         purgedExportsCount: number;
+        hasMore: boolean;
+        nextCursor: string | null;
       };
     };
     expect(json.data.status).toBe("ok");
     expect(json.data.restaurantCount).toBe(0);
     expect(json.data.expiredReservationsCount).toBe(0);
     expect(json.data.purgedExportsCount).toBe(0);
+    expect(json.data.hasMore).toBe(false);
+    expect(json.data.nextCursor).toBeNull();
+  });
+
+  it("rejette un curseur afterRestaurantId ou batchSize invalide (400 INVALID_INPUT)", async () => {
+    process.env.CRON_SHARED_SECRET = "cron-secret-with-at-least-32-chars-ok";
+
+    const resBadCursor = await cronPost(
+      new Request("http://localhost:3000/api/internal/cron/maintenance", {
+        method: "POST",
+        headers: {
+          authorization: "Bearer cron-secret-with-at-least-32-chars-ok",
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ afterRestaurantId: "invalid-cursor" }),
+      }),
+    );
+    expect(resBadCursor.status).toBe(400);
+
+    const resBadBatch = await cronPost(
+      new Request("http://localhost:3000/api/internal/cron/maintenance", {
+        method: "POST",
+        headers: {
+          authorization: "Bearer cron-secret-with-at-least-32-chars-ok",
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ batchSize: 500 }),
+      }),
+    );
+    expect(resBadBatch.status).toBe(400);
   });
 });

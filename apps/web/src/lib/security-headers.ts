@@ -3,6 +3,7 @@ export const PWA_NEVER_CACHE_PREFIXES = [
   "/r/",
   "/reservations/",
   "/invitations/",
+  "/reinitialiser-mot-de-passe",
   "/widget/",
   "/app/",
   "/admin/",
@@ -44,10 +45,12 @@ export function buildSecurityHeaders(
   const safeRequestId = sanitizeRequestId(requestId);
   const isWidgetRoute = pathname.startsWith("/widget/");
   const isInvitationRoute = pathname.startsWith("/invitations/");
+  const isPasswordResetRoute = pathname.startsWith("/reinitialiser-mot-de-passe");
   const isPrivateTokenRoute =
     pathname.startsWith("/r/") ||
     pathname.startsWith("/reservations/") ||
     isInvitationRoute ||
+    isPasswordResetRoute ||
     pathname.startsWith("/widget/") ||
     pathname.startsWith("/api/");
 
@@ -77,7 +80,7 @@ export function buildSecurityHeaders(
     headers["X-Frame-Options"] = "DENY";
     headers["Content-Security-Policy"] = "frame-ancestors 'none'";
     headers["Cross-Origin-Opener-Policy"] = "same-origin";
-    if (isInvitationRoute) {
+    if (isInvitationRoute || isPasswordResetRoute) {
       headers["Cache-Control"] = "no-store";
     }
   }

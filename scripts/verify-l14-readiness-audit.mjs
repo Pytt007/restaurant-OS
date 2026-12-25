@@ -140,9 +140,19 @@ function resolveDecRegistryPath(root) {
   return null;
 }
 
-export function checkDecisionsRegistry(root = DEFAULT_ROOT) {
+export function checkDecisionsRegistry(root = DEFAULT_ROOT, options = {}) {
+  const requireRegistry = Boolean(options.requireDecisionsRegistry);
   const csvPath = resolveDecRegistryPath(root);
   if (!csvPath) {
+    if (!requireRegistry) {
+      return {
+        status: "SKIPPED",
+        foundCount: 0,
+        expectedCount: 90,
+        reason:
+          "Archive externe gitignorée Restaurant_OS_PreDeveloppement_V4_2/12_Registre_DEC_001_090.csv absente de ce clone (définir ROS_PREDEV_DIR ou --require-decisions-registry pour exiger ce contrôle).",
+      };
+    }
     return {
       status: "FAIL",
       foundCount: 0,
@@ -623,8 +633,9 @@ export async function checkDatabaseCompliance(root = DEFAULT_ROOT, connectionStr
 export async function runL14ReadinessAudit(options = {}) {
   const root = options.root ?? DEFAULT_ROOT;
   const skipDb = Boolean(options.skipDb);
+  const requireDecisionsRegistry = Boolean(options.requireDecisionsRegistry);
 
-  const decisionsRegistry = checkDecisionsRegistry(root);
+  const decisionsRegistry = checkDecisionsRegistry(root, { requireDecisionsRegistry });
   const designTokensV04 = checkDesignTokensV04(root);
   const zeroLiveProviderUrls = checkZeroLiveProviderUrls(root);
   const simulatorFailClosed = checkSimulatorFailClosed(root);
@@ -706,7 +717,8 @@ const isCliInvocation =
 
 if (isCliInvocation) {
   const skipDb = process.argv.includes("--skip-db");
-  const report = await runL14ReadinessAudit({ skipDb });
+  const requireDecisionsRegistry = process.argv.includes("--require-decisions-registry");
+  const report = await runL14ReadinessAudit({ skipDb, requireDecisionsRegistry });
   console.log(JSON.stringify(report, null, 2));
   if (report.verdict.technicalLocalReadiness !== "TECHNICAL_LOCAL_READY") {
     process.exit(1);

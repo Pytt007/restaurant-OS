@@ -2,6 +2,7 @@ import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
+export * from "./brevo";
 export * from "./email-simulator";
 export * from "./jeko";
 export * from "./r2-storage";

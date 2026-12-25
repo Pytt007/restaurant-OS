@@ -15,7 +15,7 @@ export interface AuthErrorPayload {
 export function formatAuthErrorFr(
   status: number,
   payload: AuthErrorPayload | null | undefined,
-  context: "login" | "signup" | "totp" | "backup",
+  context: "login" | "signup" | "totp" | "backup" | "forgot" | "reset",
 ): string {
   if (status === 429) {
     return "Trop de tentatives récentes. Veuillez patienter une minute avant de réessayer.";
@@ -94,6 +94,22 @@ export function formatAuthErrorFr(
   }
 
   if (
+    rawCode === "RESET_PASSWORD_DISABLED" ||
+    normalizedMessage.includes("reset password isn't enabled")
+  ) {
+    return "La réinitialisation par e-mail n'est pas encore activée sur cet environnement. Contactez le support.";
+  }
+
+  if (
+    rawCode === "INVALID_TOKEN" ||
+    rawCode === "TOKEN_EXPIRED" ||
+    normalizedMessage.includes("invalid token") ||
+    normalizedMessage.includes("token expired")
+  ) {
+    return "Ce lien de réinitialisation est invalide ou a expiré. Demandez un nouveau lien.";
+  }
+
+  if (
     rawCode === "SESSION_EXPIRED" ||
     normalizedMessage.includes("session expired") ||
     normalizedMessage.includes("unauthorized")
@@ -108,6 +124,12 @@ export function formatAuthErrorFr(
   if (context === "login") return "Adresse e-mail ou mot de passe incorrect.";
   if (context === "signup") {
     return "Impossible de créer le compte. Vérifiez les informations saisies.";
+  }
+  if (context === "forgot") {
+    return "Impossible d'envoyer la demande pour le moment. Vérifiez l'adresse e-mail saisie.";
+  }
+  if (context === "reset") {
+    return "Impossible de réinitialiser le mot de passe. Ce lien est peut-être expiré.";
   }
   if (context === "totp") return "Code TOTP invalide ou expiré.";
   return "Code de secours invalide ou déjà utilisé.";

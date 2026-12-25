@@ -10,7 +10,7 @@ import { getAuthenticatedContext } from "@/lib/auth";
 import { withAppPool } from "@/lib/db-request";
 import {
   EmailProviderProductionBlockedError,
-  getLocalEmailSimulator,
+  getActiveEmailProvider,
 } from "@/lib/email-provider";
 import { processDueNotificationOutbox } from "@/lib/notification-engine";
 import { actorHasPermission, resolveTenantActor } from "@/lib/rbac";
@@ -71,10 +71,10 @@ export async function POST(
         );
       }
 
-      // Contrôle fail-closed 503 : strictement confiné à APP_ENV=local|test
+      // Contrôle fail-closed 503 : simulateur local en local/test ou Brevo authentifié en staging/prod
       let emailProvider;
       try {
-        emailProvider = getLocalEmailSimulator();
+        emailProvider = getActiveEmailProvider();
       } catch (err) {
         if (err instanceof EmailProviderProductionBlockedError) {
           return apiError(503, "PROVIDER_UNAVAILABLE", err.message, requestId);
@@ -82,9 +82,10 @@ export async function POST(
         throw err;
       }
 
-      const nowUtc = validated.data.nowOverrideIso
-        ? new Date(validated.data.nowOverrideIso)
-        : new Date();
+      const nowUtc =
+        validated.data.nowOverrideIso && emailProvider.isSimulator
+          ? new Date(validated.data.nowOverrideIso)
+          : new Date();
 
       const result = await processDueNotificationOutbox(pool, {
         restaurantId,
@@ -92,8 +93,8 @@ export async function POST(
         mode: validated.data.mode,
         outboxId: validated.data.outboxId,
         nowUtc,
-        simulateOutcome: validated.data.simulateOutcome,
-        reconcileOutcome: validated.data.reconcileOutcome,
+        simulateOutcome: emailProvider.isSimulator ? validated.data.simulateOutcome : undefined,
+        reconcileOutcome: emailProvider.isSimulator ? validated.data.reconcileOutcome : undefined,
         emailProvider,
       });
 

@@ -1,4 +1,6 @@
 import "server-only";
+import { sendAuthPasswordResetEmail } from "@/lib/auth-emails";
+import { isEmailDeliveryAvailable } from "@/lib/email-provider";
 import { betterAuthDrizzleSchema, createDrizzleDb, type Pool } from "@ros/db";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
@@ -64,6 +66,7 @@ export function resolveTrustedAuthOrigins(baseURL: string): string[] {
 export function createAuthForPool(pool: Pool, baseURL: string) {
   const db = createDrizzleDb(pool);
   const trustedOrigins = resolveTrustedAuthOrigins(baseURL);
+  const canSendAuthEmails = isEmailDeliveryAvailable();
 
   return betterAuth({
     appName: "Restaurant OS",
@@ -78,6 +81,18 @@ export function createAuthForPool(pool: Pool, baseURL: string) {
       enabled: true,
       minPasswordLength: 10,
       autoSignIn: true,
+      resetPasswordTokenExpiresIn: 3600,
+      ...(canSendAuthEmails
+        ? {
+            sendResetPassword: async ({ user, url }) => {
+              await sendAuthPasswordResetEmail({
+                to: user.email,
+                userName: user.name,
+                resetUrl: url,
+              });
+            },
+          }
+        : {}),
     },
     plugins: [
       bearer(),

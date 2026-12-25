@@ -175,6 +175,15 @@ export default function ConnexionPage() {
                 onChange={(e) => setPassword(e.target.value)}
               />
 
+              <div className="flex justify-end">
+                <Link
+                  href="/mot-de-passe-oublie"
+                  className="text-xs font-semibold text-[var(--ros-brand-primary)] hover:underline"
+                >
+                  Mot de passe oublié ?
+                </Link>
+              </div>
+
               <ActionButton type="submit" disabled={submitting} className="mt-1 w-full">
                 {submitting ? "Connexion..." : "Se connecter"}
               </ActionButton>

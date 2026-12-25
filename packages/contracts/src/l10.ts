@@ -160,8 +160,8 @@ export interface NotificationsStatsDto {
 
 export interface NotificationsChannelStatusDto {
   email: {
-    enabled: true;
-    providerMode: "local_email_simulator";
+    enabled: boolean;
+    providerMode: "local_email_simulator" | "brevo" | "disabled";
     label: string;
   };
   whatsapp: {

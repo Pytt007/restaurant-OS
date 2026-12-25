@@ -27,6 +27,8 @@ export const serverEnvSchema = z
     PAYMENT_PROVIDER: z.enum(["fake", "jeko", "paystack"]).default("fake"),
     PAYMENT_PROVIDER_MODE: z.enum(["", "jeko_simulator", "jeko_live"]).default(""),
     EMAIL_PROVIDER: z.enum(["fake", "brevo"]).default("fake"),
+    BREVO_API_KEY: z.string().min(1).optional(),
+    BREVO_API_BASE_URL: z.string().url().optional(),
     BREVO_SENDER_EMAIL: z.string().email().optional(),
     BREVO_SENDER_NAME: z.string().min(1).max(80).optional(),
     OBJECT_STORAGE_PROVIDER: z.enum(["local", "r2", "s3"]).default("local"),
@@ -66,9 +68,39 @@ export const serverEnvSchema = z
           message: "REAL_PAYMENTS_ENABLED=true exige un fournisseur réel (jeko ou paystack).",
         });
       }
+      if (env.EMAIL_PROVIDER === "brevo") {
+        if (!env.BREVO_API_KEY?.trim()) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ["BREVO_API_KEY"],
+            message: "BREVO_API_KEY est obligatoire lorsque EMAIL_PROVIDER=brevo.",
+          });
+        }
+        if (!env.BREVO_API_BASE_URL?.trim().startsWith("https://")) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ["BREVO_API_BASE_URL"],
+            message: "BREVO_API_BASE_URL (HTTPS) est obligatoire lorsque EMAIL_PROVIDER=brevo.",
+          });
+        }
+        if (!env.BREVO_SENDER_EMAIL?.trim()) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ["BREVO_SENDER_EMAIL"],
+            message: "BREVO_SENDER_EMAIL est obligatoire lorsque EMAIL_PROVIDER=brevo.",
+          });
+        }
+      }
     }
 
     if (env.APP_ENV === "local" || env.APP_ENV === "test") {
+      if (env.EMAIL_PROVIDER === "brevo") {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["EMAIL_PROVIDER"],
+          message: "EMAIL_PROVIDER=brevo est interdit en environnement local/test.",
+        });
+      }
       if (env.REAL_PAYMENTS_ENABLED) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,

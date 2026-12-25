@@ -44,9 +44,17 @@
         "PRICING_PUBLIC_ENABLED": "false",
         "REAL_PAYMENTS_ENABLED": "false",
         "WHATSAPP_ENABLED": "false",
+        "PAYMENT_PROVIDER": "fake",
+        "EMAIL_PROVIDER": "fake",
         "OBJECT_STORAGE_PROVIDER": "r2",
         "REAUTH_FRESHNESS_SECONDS": "900"
       }
+      // À compléter avant go-live production (cf. docs/compliance/L14_COMPLIANCE_AND_EXTERNAL_GATES.md) :
+      // 1. Définir APP_URL et BETTER_AUTH_URL sur le domaine HTTPS final
+      // 2. Activer EMAIL_PROVIDER="brevo" + BREVO_SENDER_EMAIL + BREVO_SENDER_NAME (et secrets BREVO_API_KEY + BREVO_API_BASE_URL)
+      // 3. Décommenter les bindings Cloudflare Production :
+      // "r2_buckets": [{ "binding": "ROS_PORTABILITY_BUCKET", "bucket_name": "restaurant-os-prod-portability" }],
+      // "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "<HYPERDRIVE_PROD_ID>" }]
     }
   }
 }

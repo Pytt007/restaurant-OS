@@ -4,7 +4,12 @@ import { createPgPool, type Pool } from "@ros/db";
 
 const DEFAULT_LOCAL_APP_DB_URL =
   "postgresql://ros_app:local_app_dev_only@127.0.0.1:5433/restaurant_os_local";
+const DEFAULT_HYPERDRIVE_BINDING_NAME = "HYPERDRIVE";
 const NODE_SHARED_POOL_MAX = 20;
+
+export interface HyperdriveBindingLike {
+  readonly connectionString: string;
+}
 
 const globalForPgPools = globalThis as unknown as {
   __rosNodeAppPools?: Map<string, Pool>;
@@ -20,6 +25,46 @@ function isCloudflareWorkersRuntime(): boolean {
   );
 }
 
+function isHyperdriveBindingLike(value: unknown): value is HyperdriveBindingLike {
+  return (
+    Boolean(value) &&
+    typeof value === "object" &&
+    typeof (value as { connectionString?: unknown }).connectionString === "string" &&
+    (value as { connectionString: string }).connectionString.trim().length > 0
+  );
+}
+
+async function resolveHyperdriveBinding(
+  bindingName: string,
+  explicitHyperdrive?: HyperdriveBindingLike | null,
+): Promise<HyperdriveBindingLike | null> {
+  if (isHyperdriveBindingLike(explicitHyperdrive)) {
+    return explicitHyperdrive;
+  }
+
+  const globalCandidate = (globalThis as Record<string, unknown>)[bindingName];
+  if (isHyperdriveBindingLike(globalCandidate)) {
+    return globalCandidate;
+  }
+
+  if (isCloudflareWorkersRuntime()) {
+    try {
+      const modName = "cloudflare:workers";
+      const cf = (await import(/* webpackIgnore: true */ modName)) as {
+        env?: Record<string, unknown>;
+      };
+      const workerCandidate = cf?.env?.[bindingName];
+      if (isHyperdriveBindingLike(workerCandidate)) {
+        return workerCandidate;
+      }
+    } catch {
+      return null;
+    }
+  }
+
+  return null;
+}
+
 function getOrCreateNodeSharedPool(connectionString: string): Pool {
   if (!globalForPgPools.__rosNodeAppPools) {
     globalForPgPools.__rosNodeAppPools = new Map<string, Pool>();
@@ -32,19 +77,49 @@ function getOrCreateNodeSharedPool(connectionString: string): Pool {
   return pool;
 }
 
-export function resolveAppDatabaseUrl(): string {
-  const appEnv = process.env.APP_ENV?.trim().toLowerCase() || "local";
-  if (appEnv !== "local" && appEnv !== "test" && process.env.VITEST !== "true") {
-    return getValidatedServerEnv(process.env).DATABASE_URL_APP;
+export function resolveAppDatabaseUrl(
+  rawEnv: Readonly<Record<string, string | undefined>> = process.env,
+): string {
+  const appEnv = rawEnv.APP_ENV?.trim().toLowerCase() || "local";
+  if (appEnv !== "local" && appEnv !== "test" && rawEnv.VITEST !== "true") {
+    return getValidatedServerEnv(rawEnv).DATABASE_URL_APP;
   }
 
-  const configured = process.env.DATABASE_URL_APP?.trim();
+  const configured = rawEnv.DATABASE_URL_APP?.trim();
   if (configured) return configured;
 
   if (appEnv === "local" || appEnv === "test") {
     return DEFAULT_LOCAL_APP_DB_URL;
   }
   throw new Error("DATABASE_URL_APP est obligatoire hors environnement local/test.");
+}
+
+/**
+ * Résout l'URL PostgreSQL applicative (rôle `ros_app`, FORCE RLS) en priorisant
+ * le binding Cloudflare Hyperdrive lorsqu'il est actif dans le runtime Workers,
+ * tout en conservant la validation fail-closed `getValidatedServerEnv` en staging/production.
+ */
+export async function resolveAppDatabaseUrlAsync(options?: {
+  env?: Readonly<Record<string, string | undefined>>;
+  hyperdrive?: HyperdriveBindingLike | null;
+}): Promise<string> {
+  const rawEnv = options?.env ?? process.env;
+  const bindingName = rawEnv.HYPERDRIVE_BINDING?.trim() || DEFAULT_HYPERDRIVE_BINDING_NAME;
+  const hyperdrive = await resolveHyperdriveBinding(bindingName, options?.hyperdrive);
+  const hyperdriveUrl = hyperdrive?.connectionString.trim() || "";
+
+  if (hyperdriveUrl) {
+    const appEnv = rawEnv.APP_ENV?.trim().toLowerCase() || "local";
+    if (appEnv !== "local" && appEnv !== "test" && rawEnv.VITEST !== "true") {
+      return getValidatedServerEnv({
+        ...rawEnv,
+        DATABASE_URL_APP: hyperdriveUrl,
+      }).DATABASE_URL_APP;
+    }
+    return hyperdriveUrl;
+  }
+
+  return resolveAppDatabaseUrl(rawEnv);
 }
 
 /**
@@ -56,7 +131,7 @@ export function resolveAppDatabaseUrl(): string {
  *   Toute transaction utilise `SET LOCAL` (purgé automatiquement au COMMIT/ROLLBACK — zéro fuite RLS).
  */
 export async function withAppPool<T>(fn: (pool: Pool) => Promise<T>): Promise<T> {
-  const connectionString = resolveAppDatabaseUrl();
+  const connectionString = await resolveAppDatabaseUrlAsync();
 
   if (isCloudflareWorkersRuntime() || process.env.VITEST === "true") {
     const pool = createPgPool(connectionString, 2);

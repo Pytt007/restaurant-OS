@@ -18,22 +18,47 @@ const intervalMs = Number.isFinite(parsedInterval) && parsedInterval >= 5000 ? p
 let running = false;
 let stopping = false;
 
+const MAX_PAGES_PER_TICK = 50;
+
 async function triggerTick(): Promise<void> {
   if (running || stopping) return;
   running = true;
   try {
-    const res = await fetch(`${appUrl}/api/internal/cron/maintenance`, {
-      method: "POST",
-      headers: {
-        authorization: `Bearer ${cronSecret}`,
-        "content-type": "application/json",
-      },
-      body: "{}",
-    });
-    const text = await res.text();
-    logger.info("Tick cron maintenance local terminé", {
-      context: { status: res.status, bodyLength: text.length },
-    });
+    let afterRestaurantId: string | undefined;
+    let pages = 0;
+
+    while (pages < MAX_PAGES_PER_TICK && !stopping) {
+      pages += 1;
+      const res = await fetch(`${appUrl}/api/internal/cron/maintenance`, {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${cronSecret}`,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify(afterRestaurantId ? { afterRestaurantId } : {}),
+      });
+      const text = await res.text();
+      let hasMore = false;
+      let nextCursor: string | null = null;
+      try {
+        const parsed = JSON.parse(text) as {
+          data?: { hasMore?: boolean; nextCursor?: string | null };
+        };
+        hasMore = Boolean(parsed.data?.hasMore);
+        nextCursor = typeof parsed.data?.nextCursor === "string" ? parsed.data.nextCursor : null;
+      } catch {
+        // Réponse non-JSON — arrêter la pagination
+      }
+
+      logger.info("Tick cron maintenance local terminé", {
+        context: { page: pages, status: res.status, bodyLength: text.length, hasMore },
+      });
+
+      if (!res.ok || !hasMore || !nextCursor) {
+        break;
+      }
+      afterRestaurantId = nextCursor;
+    }
   } catch (error) {
     logger.error("Échec de l'appel au endpoint cron maintenance", {
       context: { message: error instanceof Error ? error.message : String(error) },

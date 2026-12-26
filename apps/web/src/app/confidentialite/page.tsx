@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { LegalPageLayout } from "@/components/marketing/LegalPageLayout";
 
 export const metadata: Metadata = {
-  title: "Politique de confidentialité — Restaurant OS",
+  title: "Politique de confidentialité",
   description:
     "Politique de confidentialité provisoire de Restaurant OS conforme à la loi ivoirienne n° 2013-450 (ARTCI).",
 };

@@ -3,7 +3,7 @@ import { LegalPageLayout } from "@/components/marketing/LegalPageLayout";
 import { getLegalEntityConfig } from "@/lib/legal-config";
 
 export const metadata: Metadata = {
-  title: "Mentions légales — Restaurant OS",
+  title: "Mentions légales",
   description:
     "Mentions légales provisoires de la plateforme Restaurant OS (éditeur, hébergement cible, propriété intellectuelle).",
 };

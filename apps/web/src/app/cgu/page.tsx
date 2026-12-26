@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { LegalPageLayout } from "@/components/marketing/LegalPageLayout";
 
 export const metadata: Metadata = {
-  title: "Conditions générales d'utilisation — Restaurant OS",
+  title: "Conditions générales d'utilisation",
   description:
     "Conditions générales d'utilisation provisoires de Restaurant OS : périmètre V1, accès, sécurité, formules Starter/Pro/Premium et portabilité des données.",
 };

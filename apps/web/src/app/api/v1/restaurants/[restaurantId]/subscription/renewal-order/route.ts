@@ -9,7 +9,11 @@ import {
 import { getAuthenticatedContext } from "@/lib/auth";
 import { BillingEngineError, createRenewalOrderInTx } from "@/lib/billing-engine";
 import { withAppPool } from "@/lib/db-request";
-import { assertJekoSimulatorAllowed } from "@/lib/payment-provider";
+import {
+  assertJekoSimulatorAllowed,
+  getActiveJekoGateway,
+  isLiveJekoEnabled,
+} from "@/lib/payment-provider";
 import { actorHasPermission, resolveTenantActor } from "@/lib/rbac";
 import { hashRequestPayload, readRequiredIdempotencyKey } from "@/lib/reservation-engine";
 import { createRenewalOrderBodySchema } from "@ros/contracts";
@@ -48,8 +52,12 @@ export async function POST(
       );
     }
 
-    // Garde-fou fail-closed immédiat (Lot 8 — simulateur autorisé exclusivement en APP_ENV=local|test)
-    assertJekoSimulatorAllowed(process.env);
+    // Garde-fou fail-closed immédiat (simulateur en local/test ou Jèko live si explicitement activé)
+    if (isLiveJekoEnabled(process.env)) {
+      getActiveJekoGateway(process.env);
+    } else {
+      assertJekoSimulatorAllowed(process.env);
+    }
 
     return await withAppPool(async (pool) => {
       const authCtx = await getAuthenticatedContext(pool, request);

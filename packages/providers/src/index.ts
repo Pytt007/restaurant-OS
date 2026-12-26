@@ -5,6 +5,7 @@ import path from "node:path";
 export * from "./brevo";
 export * from "./email-simulator";
 export * from "./jeko";
+export * from "./jeko-live";
 export * from "./r2-storage";
 
 /** Horloge injectable (évite toute dépendance à l'horloge navigateur ou système non maîtrisée). */
@@ -66,6 +67,7 @@ export class FakeEmailProvider implements EmailProviderPort {
 export interface PaymentInitRequest {
   idempotencyKey: string;
   orderId: string;
+  orderReference?: string;
   amountMinor: number;
   currency: "XOF";
 }

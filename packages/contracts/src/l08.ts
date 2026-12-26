@@ -105,7 +105,7 @@ export interface OrderDto {
 export interface PaymentAttemptDto {
   id: string;
   orderId: string;
-  provider: "jeko_simulator";
+  provider: "jeko_simulator" | "jeko";
   providerRef: string;
   requestedAmountMinor: number;
   currency: "XOF";

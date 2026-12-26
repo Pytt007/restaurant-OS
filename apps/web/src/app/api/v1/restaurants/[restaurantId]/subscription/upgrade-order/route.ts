@@ -9,7 +9,11 @@ import {
 import { getAuthenticatedContext } from "@/lib/auth";
 import { BillingEngineError, createUpgradeOrderInTx } from "@/lib/billing-engine";
 import { withAppPool } from "@/lib/db-request";
-import { assertJekoSimulatorAllowed } from "@/lib/payment-provider";
+import {
+  assertJekoSimulatorAllowed,
+  getActiveJekoGateway,
+  isLiveJekoEnabled,
+} from "@/lib/payment-provider";
 import { actorHasPermission, resolveTenantActor } from "@/lib/rbac";
 import { hashRequestPayload, readRequiredIdempotencyKey } from "@/lib/reservation-engine";
 import { createUpgradeOrderBodySchema } from "@ros/contracts";
@@ -47,7 +51,11 @@ export async function POST(
       );
     }
 
-    assertJekoSimulatorAllowed(process.env);
+    if (isLiveJekoEnabled(process.env)) {
+      getActiveJekoGateway(process.env);
+    } else {
+      assertJekoSimulatorAllowed(process.env);
+    }
 
     return await withAppPool(async (pool) => {
       const authCtx = await getAuthenticatedContext(pool, request);

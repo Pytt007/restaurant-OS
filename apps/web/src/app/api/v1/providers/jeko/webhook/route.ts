@@ -39,7 +39,9 @@ export async function POST(request: Request) {
         requestId,
       );
     }
-    const signatureHeader = request.headers.get("x-jeko-signature");
+    const signatureHeader =
+      request.headers.get("jeko-signature") ?? request.headers.get("x-jeko-signature");
+    const eventHeader = request.headers.get("jeko-event");
     const timestampHeader = request.headers.get("x-jeko-timestamp");
 
     return await withAppPool(async (pool) => {
@@ -47,6 +49,7 @@ export async function POST(request: Request) {
         pool,
         rawBody,
         signatureHeader,
+        eventHeader,
         timestampHeader,
       });
 

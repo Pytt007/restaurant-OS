@@ -26,6 +26,13 @@ export const serverEnvSchema = z
 
     PAYMENT_PROVIDER: z.enum(["fake", "jeko", "paystack"]).default("fake"),
     PAYMENT_PROVIDER_MODE: z.enum(["", "jeko_simulator", "jeko_live"]).default(""),
+    JEKO_API_KEY: z.string().min(1).optional(),
+    JEKO_API_KEY_ID: z.string().min(1).optional(),
+    JEKO_API_BASE_URL: z.string().url().optional(),
+    JEKO_STORE_ID: z.string().min(1).optional(),
+    JEKO_WEBHOOK_SECRET: z.string().min(1).optional(),
+    JEKO_DEFAULT_PAYMENT_METHOD: z.enum(["wave", "orange", "mtn", "moov", "djamo"]).optional(),
+    JEKO_AMOUNT_MULTIPLIER: z.enum(["1", "100"]).optional(),
     EMAIL_PROVIDER: z.enum(["fake", "brevo"]).default("fake"),
     BREVO_API_KEY: z.string().min(1).optional(),
     BREVO_API_BASE_URL: z.string().url().optional(),
@@ -69,6 +76,50 @@ export const serverEnvSchema = z
           path: ["PAYMENT_PROVIDER"],
           message: "REAL_PAYMENTS_ENABLED=true exige un fournisseur réel (jeko ou paystack).",
         });
+      }
+      if (env.REAL_PAYMENTS_ENABLED && env.PAYMENT_PROVIDER === "jeko") {
+        if (env.PAYMENT_PROVIDER_MODE !== "jeko_live") {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ["PAYMENT_PROVIDER_MODE"],
+            message: "PAYMENT_PROVIDER_MODE=jeko_live est obligatoire lorsque REAL_PAYMENTS_ENABLED=true avec jeko.",
+          });
+        }
+        if (!env.JEKO_API_KEY?.trim()) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ["JEKO_API_KEY"],
+            message: "JEKO_API_KEY est obligatoire lorsque REAL_PAYMENTS_ENABLED=true.",
+          });
+        }
+        if (!env.JEKO_API_KEY_ID?.trim()) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ["JEKO_API_KEY_ID"],
+            message: "JEKO_API_KEY_ID est obligatoire lorsque REAL_PAYMENTS_ENABLED=true.",
+          });
+        }
+        if (!env.JEKO_API_BASE_URL?.trim().startsWith("https://")) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ["JEKO_API_BASE_URL"],
+            message: "JEKO_API_BASE_URL (HTTPS) est obligatoire lorsque REAL_PAYMENTS_ENABLED=true.",
+          });
+        }
+        if (!env.JEKO_STORE_ID?.trim()) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ["JEKO_STORE_ID"],
+            message: "JEKO_STORE_ID est obligatoire lorsque REAL_PAYMENTS_ENABLED=true.",
+          });
+        }
+        if (!env.JEKO_WEBHOOK_SECRET?.trim()) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ["JEKO_WEBHOOK_SECRET"],
+            message: "JEKO_WEBHOOK_SECRET est obligatoire lorsque REAL_PAYMENTS_ENABLED=true.",
+          });
+        }
       }
       if (env.EMAIL_PROVIDER === "brevo") {
         if (!env.BREVO_API_KEY?.trim()) {

@@ -1,6 +1,10 @@
 import "server-only";
 import { createHash, randomBytes } from "node:crypto";
-import { assertJekoSimulatorAllowed, getJekoPaymentGateway } from "@/lib/payment-provider";
+import {
+  assertJekoSimulatorAllowed,
+  getActiveJekoGateway,
+} from "@/lib/payment-provider";
+import { JekoLiveGateway, JekoLocalSimulator, parseLiveJekoWebhookPayload } from "@ros/providers";
 import { syncAndLoadRestaurantSubscriptionInTx } from "@/lib/subscription-engine";
 import {
   jekoWebhookPayloadSchema,
@@ -88,7 +92,7 @@ interface PaymentAttemptRow {
   id: string;
   restaurant_id: string;
   order_id: string;
-  provider: "jeko_simulator";
+  provider: "jeko_simulator" | "jeko";
   provider_ref: string;
   requested_amount_minor: number;
   currency: "XOF";
@@ -256,7 +260,7 @@ export async function createRenewalOrderInTx(
   },
 ): Promise<{ httpStatus: 200 | 201; data: CreateRenewalOrderResponseData }> {
   const nowUtc = params.nowUtc ?? new Date();
-  const gateway = getJekoPaymentGateway();
+  const gateway = getActiveJekoGateway();
 
   // 1. Verrou canonique + synchronisation horloge abonnement
   const synced = await syncAndLoadRestaurantSubscriptionInTx(client, params.restaurantId, {
@@ -452,10 +456,11 @@ export async function createRenewalOrderInTx(
     throw err;
   }
 
-  // Initialisation auprès du simulateur local Jèko (zéro appel réseau externe)
+  // Initialisation auprès du fournisseur Jèko actif (simulateur local ou live fail-closed)
   const initResp = await gateway.initiateCheckout({
     idempotencyKey: `attempt:${insertedOrder.id}`,
     orderId: insertedOrder.id,
+    orderReference: insertedOrder.order_reference,
     amountMinor: eligibility.amountMinor,
     currency: "XOF",
   });
@@ -475,10 +480,10 @@ export async function createRenewalOrderInTx(
 
   const attemptIns = await client.query<PaymentAttemptRow>(
     `INSERT INTO payment_attempts (
-       restaurant_id, order_id, provider, provider_ref, idempotency_key,
+       restaurant_id, order_id, provider, provider_ref, provider_order_reference, idempotency_key,
        requested_amount_minor, currency, provider_status, checkout_url, merchant_id, version
      )
-     VALUES ($1, $2, $3, $4, $5, $6, 'XOF', 'pending', $7, $8, 1)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, 'XOF', 'pending', $8, $9, 1)
      RETURNING id, restaurant_id, order_id, provider, provider_ref, requested_amount_minor,
                currency, provider_status, checkout_url, merchant_id, verified_amount_minor,
                verified_at, incident_reason, version, created_at`,
@@ -487,6 +492,7 @@ export async function createRenewalOrderInTx(
       pendingOrder.id,
       gateway.providerId,
       initResp.providerRef,
+      pendingOrder.order_reference,
       `attempt:${pendingOrder.id}`,
       eligibility.amountMinor,
       initResp.checkoutUrl,
@@ -557,7 +563,7 @@ export async function createUpgradeOrderInTx(
   },
 ): Promise<{ httpStatus: 200 | 201; data: CreateRenewalOrderResponseData }> {
   const nowUtc = params.nowUtc ?? new Date();
-  const gateway = getJekoPaymentGateway();
+  const gateway = getActiveJekoGateway();
 
   const synced = await syncAndLoadRestaurantSubscriptionInTx(client, params.restaurantId, {
     nowUtc,
@@ -738,6 +744,7 @@ export async function createUpgradeOrderInTx(
   const initResp = await gateway.initiateCheckout({
     idempotencyKey: `attempt:${insertedOrder.id}`,
     orderId: insertedOrder.id,
+    orderReference: insertedOrder.order_reference,
     amountMinor: eligibility.amountMinor,
     currency: "XOF",
   });
@@ -757,10 +764,10 @@ export async function createUpgradeOrderInTx(
 
   const attemptIns = await client.query<PaymentAttemptRow>(
     `INSERT INTO payment_attempts (
-       restaurant_id, order_id, provider, provider_ref, idempotency_key,
+       restaurant_id, order_id, provider, provider_ref, provider_order_reference, idempotency_key,
        requested_amount_minor, currency, provider_status, checkout_url, merchant_id, version
      )
-     VALUES ($1, $2, $3, $4, $5, $6, 'XOF', 'pending', $7, $8, 1)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, 'XOF', 'pending', $8, $9, 1)
      RETURNING id, restaurant_id, order_id, provider, provider_ref, requested_amount_minor,
                currency, provider_status, checkout_url, merchant_id, verified_amount_minor,
                verified_at, incident_reason, version, created_at`,
@@ -769,6 +776,7 @@ export async function createUpgradeOrderInTx(
       pendingOrder.id,
       gateway.providerId,
       initResp.providerRef,
+      pendingOrder.order_reference,
       `attempt:${pendingOrder.id}`,
       eligibility.amountMinor,
       initResp.checkoutUrl,
@@ -839,7 +847,7 @@ export async function createAdminRegularizationOrderInTx(
   },
 ): Promise<{ httpStatus: 200 | 201; data: CreateRenewalOrderResponseData }> {
   const nowUtc = params.nowUtc ?? new Date();
-  const gateway = getJekoPaymentGateway();
+  const gateway = getActiveJekoGateway();
 
   const synced = await syncAndLoadRestaurantSubscriptionInTx(client, params.restaurantId, {
     nowUtc,
@@ -1048,6 +1056,7 @@ export async function createAdminRegularizationOrderInTx(
   const initResp = await gateway.initiateCheckout({
     idempotencyKey: `attempt:${insertedOrder.id}`,
     orderId: insertedOrder.id,
+    orderReference: insertedOrder.order_reference,
     amountMinor,
     currency: "XOF",
   });
@@ -1067,10 +1076,10 @@ export async function createAdminRegularizationOrderInTx(
 
   const attemptIns = await client.query<PaymentAttemptRow>(
     `INSERT INTO payment_attempts (
-       restaurant_id, order_id, provider, provider_ref, idempotency_key,
+       restaurant_id, order_id, provider, provider_ref, provider_order_reference, idempotency_key,
        requested_amount_minor, currency, provider_status, checkout_url, merchant_id, version
      )
-     VALUES ($1, $2, $3, $4, $5, $6, 'XOF', 'pending', $7, $8, 1)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, 'XOF', 'pending', $8, $9, 1)
      RETURNING id, restaurant_id, order_id, provider, provider_ref, requested_amount_minor,
                currency, provider_status, checkout_url, merchant_id, verified_amount_minor,
                verified_at, incident_reason, version, created_at`,
@@ -1079,6 +1088,7 @@ export async function createAdminRegularizationOrderInTx(
       pendingOrder.id,
       gateway.providerId,
       initResp.providerRef,
+      pendingOrder.order_reference,
       `attempt:${pendingOrder.id}`,
       amountMinor,
       initResp.checkoutUrl,
@@ -1225,7 +1235,7 @@ export async function loadOrderDetailInTx(
 
   let reconciledWithProvider = false;
   if (params.reconcile && order.state === "pending" && attemptsRes.rows[0]) {
-    const gateway = getJekoPaymentGateway();
+    const gateway = getActiveJekoGateway();
     // Lecture serveur auprès du fournisseur (PAY-004 : si toujours pending, AUCUNE activation)
     await gateway.fetchTransactionStatus(attemptsRes.rows[0].provider_ref);
     reconciledWithProvider = true;
@@ -1364,11 +1374,12 @@ export async function processJekoWebhook(params: {
   pool: Pool;
   rawBody: string;
   signatureHeader: string | null;
+  eventHeader?: string | null;
   timestampHeader: string | null;
   nowUtc?: Date | undefined;
 }): Promise<{ httpStatus: number; data?: WebhookProcessResponseData; error?: { code: BillingEngineError["code"]; message: string } }> {
   const nowUtc = params.nowUtc ?? new Date();
-  const gateway = getJekoPaymentGateway();
+  const gateway = getActiveJekoGateway();
   const payloadDigest = sha256Hex(params.rawBody);
 
   // 1. Authentification HMAC sur le CORPS BRUT exact (PAY-001)
@@ -1436,32 +1447,85 @@ export async function processJekoWebhook(params: {
     };
   }
 
-  const parsed = jekoWebhookPayloadSchema.safeParse(rawJson);
-  if (!parsed.success) {
-    const invalidEventId = `invalid-schema:${payloadDigest.slice(0, 32)}:${randomBytes(4).toString("hex")}`;
-    await withWebhookIngestTransaction(params.pool, async (client) => {
-      await client.query(
-        `INSERT INTO payment_events (
-           restaurant_id, payment_attempt_id, provider, external_event_id,
-           event_type, signature_valid, payload_digest, process_status, metadata_redacted
-         )
-         VALUES (NULL, NULL, $1, $2, 'schema_rejected', true, $3, 'rejected_invalid', $4::jsonb)
-         ON CONFLICT (provider, external_event_id) DO NOTHING`,
-        [
-          gateway.providerId,
-          invalidEventId,
-          payloadDigest,
-          JSON.stringify({ issueCount: parsed.error.issues.length }),
-        ],
-      );
-    });
-    return {
-      httpStatus: 400,
-      error: { code: "INVALID_INPUT", message: "Charge utile webhook non conforme au contrat." },
-    };
-  }
+  let payload: {
+    eventId: string;
+    eventType: "payment.succeeded" | "payment.failed" | "payment.expired" | "payment.pending";
+    providerRef: string;
+    orderReference: string;
+    merchantId: string;
+    amountMinor: number;
+    currency: string;
+    occurredAt?: string | undefined;
+    simulatorProviderStatus?: "pending" | "verified_paid" | "failed" | "expired" | "uncertain" | undefined;
+    simulatorProviderAmountMinor?: number | undefined;
+    simulatorProviderCurrency?: string | undefined;
+  };
 
-  const payload = parsed.data;
+  if (gateway instanceof JekoLiveGateway) {
+    const liveParsed = parseLiveJekoWebhookPayload(rawJson, params.eventHeader, {
+      merchantId: gateway.merchantId,
+      amountMultiplier: gateway.amountMultiplier,
+    });
+    if (!liveParsed) {
+      const invalidEventId = `invalid-schema:${payloadDigest.slice(0, 32)}:${randomBytes(4).toString("hex")}`;
+      await withWebhookIngestTransaction(params.pool, async (client) => {
+        await client.query(
+          `INSERT INTO payment_events (
+             restaurant_id, payment_attempt_id, provider, external_event_id,
+             event_type, signature_valid, payload_digest, process_status, metadata_redacted
+           )
+           VALUES (NULL, NULL, $1, $2, 'schema_rejected', true, $3, 'rejected_invalid', $4::jsonb)
+           ON CONFLICT (provider, external_event_id) DO NOTHING`,
+          [
+            gateway.providerId,
+            invalidEventId,
+            payloadDigest,
+            JSON.stringify({ reason: "invalid_live_jeko_payload" }),
+          ],
+        );
+      });
+      return {
+        httpStatus: 400,
+        error: { code: "INVALID_INPUT", message: "Charge utile webhook Jèko invalide." },
+      };
+    }
+    payload = {
+      eventId: liveParsed.eventId,
+      eventType: liveParsed.eventType,
+      providerRef: liveParsed.lookupRef,
+      orderReference: liveParsed.orderReference,
+      merchantId: liveParsed.merchantId,
+      amountMinor: liveParsed.amountMinor,
+      currency: liveParsed.currency,
+      occurredAt: liveParsed.occurredAt,
+    };
+  } else {
+    const parsed = jekoWebhookPayloadSchema.safeParse(rawJson);
+    if (!parsed.success) {
+      const invalidEventId = `invalid-schema:${payloadDigest.slice(0, 32)}:${randomBytes(4).toString("hex")}`;
+      await withWebhookIngestTransaction(params.pool, async (client) => {
+        await client.query(
+          `INSERT INTO payment_events (
+             restaurant_id, payment_attempt_id, provider, external_event_id,
+             event_type, signature_valid, payload_digest, process_status, metadata_redacted
+           )
+           VALUES (NULL, NULL, $1, $2, 'schema_rejected', true, $3, 'rejected_invalid', $4::jsonb)
+           ON CONFLICT (provider, external_event_id) DO NOTHING`,
+          [
+            gateway.providerId,
+            invalidEventId,
+            payloadDigest,
+            JSON.stringify({ issueCount: parsed.error.issues.length }),
+          ],
+        );
+      });
+      return {
+        httpStatus: 400,
+        error: { code: "INVALID_INPUT", message: "Charge utile webhook non conforme au contrat." },
+      };
+    }
+    payload = parsed.data;
+  }
 
   // 4. Résolution cloisonnée RLS du tenant propriétaire de la référence fournisseur
   const lookup = await withPaymentWebhookLookup(params.pool, payload.providerRef, async (client) => {
@@ -1473,7 +1537,7 @@ export async function processJekoWebhook(params: {
     }>(
       `SELECT id, restaurant_id, order_id, requested_amount_minor
        FROM payment_attempts
-       WHERE provider = $1 AND provider_ref = $2
+       WHERE provider = $1 AND (provider_ref = $2 OR provider_order_reference = $2)
        LIMIT 1`,
       [gateway.providerId, payload.providerRef],
     );
@@ -1505,7 +1569,7 @@ export async function processJekoWebhook(params: {
   }
 
   // En mode simulateur local STRICTEMENT confiné (APP_ENV in ['local', 'test']), applique la directive de test
-  if (gateway.isSimulator && payload.simulatorProviderStatus !== undefined) {
+  if (gateway instanceof JekoLocalSimulator && payload.simulatorProviderStatus !== undefined) {
     assertJekoSimulatorAllowed(process.env);
     gateway.setSimulatedOutcome(payload.providerRef, {
       status: payload.simulatorProviderStatus,

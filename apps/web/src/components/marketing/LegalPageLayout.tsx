@@ -1,3 +1,4 @@
+import { getLegalEntityConfig } from "@/lib/legal-config";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { ArrowCircleIcon, ClocheIcon } from "./LandingIcons";
@@ -31,6 +32,8 @@ export function LegalPageLayout({
   lastUpdated,
   children,
 }: LegalPageLayoutProps) {
+  const legalCfg = getLegalEntityConfig();
+
   return (
     <div className="min-h-screen bg-[var(--ros-bg)] text-[var(--ros-ink)]">
       <div className="mx-auto max-w-[1120px] px-4 py-6 sm:px-8 sm:py-8">
@@ -90,16 +93,18 @@ export function LegalPageLayout({
           })}
         </nav>
 
-        <div
-          role="note"
-          aria-label="Statut provisoire pré-commercialisation"
-          className="mt-4 rounded-[var(--ros-radius-control)] border border-[var(--ros-brand-accent)]/40 bg-[#FFF8EB] px-4 py-3 text-xs leading-relaxed text-[#6E4500]"
-        >
-          <strong className="font-semibold">Document provisoire (pré-commercialisation) :</strong>{" "}
-          Gabarit structuré en attente de validation juridique et fiscale définitive (EXT-02,
-          EXT-03, EXT-04) avant ouverture commerciale. Aucun encaissement réel ni tarif public
-          contractuel n&apos;est activé à ce stade.
-        </div>
+        {!legalCfg.isPublished ? (
+          <div
+            role="note"
+            aria-label="Statut provisoire pré-commercialisation"
+            className="mt-4 rounded-[var(--ros-radius-control)] border border-[var(--ros-brand-accent)]/40 bg-[#FFF8EB] px-4 py-3 text-xs leading-relaxed text-[#6E4500]"
+          >
+            <strong className="font-semibold">Document provisoire (pré-commercialisation) :</strong>{" "}
+            Gabarit structuré en attente de validation juridique et fiscale définitive (EXT-02,
+            EXT-03, EXT-04) avant ouverture commerciale. Aucun encaissement réel ni tarif public
+            contractuel n&apos;est activé à ce stade.
+          </div>
+        ) : null}
 
         <main className="mt-6 rounded-[var(--ros-radius-card)] border border-[var(--ros-border)] bg-[var(--ros-surface)] p-6 shadow-xs sm:p-10">
           <p className="text-xs font-semibold tracking-wider text-[#9A5B00] uppercase">

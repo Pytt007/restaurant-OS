@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { LegalPageLayout } from "@/components/marketing/LegalPageLayout";
+import { getLegalEntityConfig } from "@/lib/legal-config";
 
 export const metadata: Metadata = {
   title: "Mentions légales — Restaurant OS",
@@ -8,39 +9,64 @@ export const metadata: Metadata = {
 };
 
 export default function MentionsLegalesPage() {
+  const legal = getLegalEntityConfig();
+
   return (
     <LegalPageLayout
       activeSlug="mentions-legales"
       eyebrow="Informations réglementaires"
       title="Mentions légales"
       subtitle="Identification de l'entité exploitante, de l'infrastructure technique et des droits applicables à la plateforme Restaurant OS."
-      lastUpdated="Décembre 2026 (version pré-commercialisation)"
+      lastUpdated={legal.lastUpdated}
     >
       <section>
         <h2>1. Éditeur de la plateforme</h2>
         <p>
-          La plateforme logicielle <strong>Restaurant OS</strong> est exploitée en cours de
-          structuration par :
+          La plateforme logicielle <strong>Restaurant OS</strong> est exploitée par :
         </p>
         <ul>
           <li>
             <strong>Raison sociale &amp; forme juridique :</strong>{" "}
-            <em>[À compléter avant mise en production commerciale — entité exploitante en Côte d&apos;Ivoire]</em>
+            {legal.companyName ? (
+              <span>{legal.companyName}</span>
+            ) : (
+              <em>
+                [À compléter avant mise en production commerciale — entité exploitante en Côte
+                d&apos;Ivoire]
+              </em>
+            )}
           </li>
           <li>
             <strong>Siège social :</strong>{" "}
-            <em>[Adresse complète à Abidjan, Côte d&apos;Ivoire — à compléter]</em>
+            {legal.address ? (
+              <span>{legal.address}</span>
+            ) : (
+              <em>[Adresse complète à Abidjan, Côte d&apos;Ivoire — à compléter]</em>
+            )}
           </li>
           <li>
             <strong>Numéro RCCM / Compte Contribuable (NCC DGI) :</strong>{" "}
-            <em>[À compléter lors de l&apos;immatriculation FNE DGI — Gate EXT-02]</em>
+            {legal.rccmNcc ? (
+              <span>{legal.rccmNcc}</span>
+            ) : (
+              <em>[À compléter lors de l&apos;immatriculation FNE DGI — Gate EXT-02]</em>
+            )}
           </li>
           <li>
-            <strong>Directeur de la publication :</strong> <em>[Nom du représentant légal]</em>
+            <strong>Directeur de la publication :</strong>{" "}
+            {legal.directorName ? (
+              <span>{legal.directorName}</span>
+            ) : (
+              <em>[Nom du représentant légal]</em>
+            )}
           </li>
           <li>
             <strong>Contact support &amp; conformité :</strong>{" "}
-            <em>[Adresse e-mail officielle du domaine à activer]</em>
+            {legal.contactEmail ? (
+              <span>{legal.contactEmail}</span>
+            ) : (
+              <em>[Adresse e-mail officielle du domaine à activer]</em>
+            )}
           </li>
         </ul>
       </section>

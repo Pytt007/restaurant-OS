@@ -1,0 +1,59 @@
+{
+  "name": "restaurant-os-cron-local",
+  "main": "src/cloudflare-cron.ts",
+  "compatibility_date": "2026-12-26",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": {
+    "enabled": true,
+    "redact_query_string": true,
+    "traces": {
+      "enabled": true,
+      "head_sampling_rate": 0.25
+    }
+  },
+  "triggers": {
+    "crons": ["*/15 * * * *"]
+  },
+  "vars": {
+    "APP_ENV": "local",
+    "APP_URL": "http://127.0.0.1:3000"
+  },
+  "env": {
+    "staging": {
+      "name": "restaurant-os-cron-staging",
+      "observability": {
+        "enabled": true,
+        "redact_query_string": true,
+        "traces": {
+          "enabled": true,
+          "head_sampling_rate": 0.25
+        }
+      },
+      "triggers": {
+        "crons": ["*/15 * * * *"]
+      },
+      "vars": {
+        "APP_ENV": "staging",
+        "APP_URL": "https://restaurant-os-web-staging.cyborgaagence.workers.dev"
+      }
+    },
+    "production": {
+      "name": "restaurant-os-cron-prod",
+      "observability": {
+        "enabled": true,
+        "redact_query_string": true,
+        "traces": {
+          "enabled": true,
+          "head_sampling_rate": 0.1
+        }
+      },
+      "triggers": {
+        "crons": ["*/15 * * * *"]
+      },
+      "vars": {
+        "APP_ENV": "production"
+        // Définir APP_URL sur le domaine HTTPS de production avant déploiement
+      }
+    }
+  }
+}

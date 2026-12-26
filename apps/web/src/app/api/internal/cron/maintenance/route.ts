@@ -8,6 +8,7 @@ import { processDueNotificationOutbox } from "@/lib/notification-engine";
 import { resolvePortabilityObjectStorage } from "@/lib/object-storage";
 import { purgeExpiredExportsInlineInTx } from "@/lib/portability-engine";
 import { cleanupExpiredPendingReservationsInTx } from "@/lib/reservation-engine";
+import { syncAndLoadRestaurantSubscriptionInTx } from "@/lib/subscription-engine";
 import { withTenantTransaction } from "@ros/db";
 import { createLogger } from "@ros/observability";
 import type { ObjectStoragePort } from "@ros/providers";
@@ -169,6 +170,7 @@ export async function POST(request: Request) {
           restaurantCount: 0,
           expiredReservationsCount: 0,
           purgedExportsCount: 0,
+          subscriptionsSyncedCount: 0,
           notificationsProcessedCount: 0,
           errorCount: 0,
           hasMore: false,
@@ -182,6 +184,7 @@ export async function POST(request: Request) {
 
   let expiredReservationsCount = 0;
   let purgedExportsCount = 0;
+  let subscriptionsSyncedCount = 0;
   let notificationsProcessedCount = 0;
   let errorCount = 0;
 
@@ -211,6 +214,12 @@ export async function POST(request: Request) {
               nowUtc,
               storage,
             );
+          }
+          const synced = await syncAndLoadRestaurantSubscriptionInTx(client, restaurantId, {
+            nowUtc,
+          });
+          if (synced) {
+            subscriptionsSyncedCount += 1;
           }
         });
       } catch {
@@ -243,6 +252,7 @@ export async function POST(request: Request) {
       restaurantCount: targetRestaurantIds.length,
       expiredReservationsCount,
       purgedExportsCount,
+      subscriptionsSyncedCount,
       notificationsProcessedCount,
       errorCount,
       hasMore,
@@ -259,6 +269,7 @@ export async function POST(request: Request) {
         restaurantCount: targetRestaurantIds.length,
         expiredReservationsCount,
         purgedExportsCount,
+        subscriptionsSyncedCount,
         notificationsProcessedCount,
         errorCount,
         hasMore,

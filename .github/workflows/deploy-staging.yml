@@ -68,3 +68,10 @@ jobs:
             exit 1
           fi
           pnpm exec wrangler deploy --env staging
+
+      - name: Déployer le Worker Cron Maintenance Staging
+        working-directory: apps/worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: pnpm --filter @ros/web exec wrangler deploy --config ../../apps/worker/wrangler.jsonc --env staging

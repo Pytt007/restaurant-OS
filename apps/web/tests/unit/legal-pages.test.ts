@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { getLegalEntityConfig } from "../../src/lib/legal-config";
 
 const LEGAL_FILES = [
   "src/app/mentions-legales/page.tsx",
@@ -31,5 +32,26 @@ describe("Pages légales publiques pré-commercialisation (DEC-074..077)", () =>
     expect(layoutSrc).toContain("/mentions-legales");
     expect(layoutSrc).toContain("/cgu");
     expect(layoutSrc).toContain("/confidentialite");
+  });
+
+  it("garde le mode provisoire en fail-closed tant que les 5 champs légaux ne sont pas complets", () => {
+    expect(getLegalEntityConfig({}).isPublished).toBe(false);
+    expect(
+      getLegalEntityConfig({
+        LEGAL_PUBLISHED: "true",
+        LEGAL_COMPANY_NAME: "Restaurant OS CI SARL",
+      }).isPublished,
+    ).toBe(false);
+
+    const published = getLegalEntityConfig({
+      LEGAL_PUBLISHED: "true",
+      LEGAL_COMPANY_NAME: "Restaurant OS CI SARL",
+      LEGAL_ADDRESS: "Plateau, Abidjan, Côte d'Ivoire",
+      LEGAL_RCCM_NCC: "CI-ABJ-2026-B-00001 / NCC 2600001A",
+      LEGAL_DIRECTOR_NAME: "Direction Générale",
+      LEGAL_CONTACT_EMAIL: "conformite@restaurant-os.example",
+    });
+    expect(published.isPublished).toBe(true);
+    expect(published.companyName).toBe("Restaurant OS CI SARL");
   });
 });

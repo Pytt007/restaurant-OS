@@ -94,6 +94,13 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: pnpm exec wrangler deploy --env production
 
+      - name: Déployer le Worker Cron Maintenance Production
+        working-directory: apps/worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: pnpm --filter @ros/web exec wrangler deploy --config ../../apps/worker/wrangler.jsonc --env production
+
       - name: Smoke test santé post-déploiement (/api/v1/health)
         if: vars.PROD_APP_URL != ''
         env:

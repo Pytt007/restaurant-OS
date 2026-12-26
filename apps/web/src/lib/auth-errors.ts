@@ -15,7 +15,7 @@ export interface AuthErrorPayload {
 export function formatAuthErrorFr(
   status: number,
   payload: AuthErrorPayload | null | undefined,
-  context: "login" | "signup" | "totp" | "backup" | "forgot" | "reset",
+  context: "login" | "signup" | "totp" | "backup" | "forgot" | "reset" | "verify",
 ): string {
   if (status === 429) {
     return "Trop de tentatives récentes. Veuillez patienter une minute avant de réessayer.";
@@ -94,6 +94,21 @@ export function formatAuthErrorFr(
   }
 
   if (
+    rawCode === "EMAIL_NOT_VERIFIED" ||
+    normalizedMessage.includes("email not verified") ||
+    normalizedMessage.includes("email is not verified")
+  ) {
+    return "Votre adresse e-mail n'est pas encore confirmée. Vérifiez votre boîte de réception ou demandez un nouveau lien.";
+  }
+
+  if (
+    rawCode === "VERIFICATION_EMAIL_NOT_ENABLED" ||
+    normalizedMessage.includes("verification email isn't enabled")
+  ) {
+    return "La vérification d'e-mail n'est pas encore activée sur cet environnement.";
+  }
+
+  if (
     rawCode === "RESET_PASSWORD_DISABLED" ||
     normalizedMessage.includes("reset password isn't enabled")
   ) {
@@ -130,6 +145,9 @@ export function formatAuthErrorFr(
   }
   if (context === "reset") {
     return "Impossible de réinitialiser le mot de passe. Ce lien est peut-être expiré.";
+  }
+  if (context === "verify") {
+    return "Ce lien de confirmation d'e-mail est invalide ou a expiré.";
   }
   if (context === "totp") return "Code TOTP invalide ou expiré.";
   return "Code de secours invalide ou déjà utilisé.";

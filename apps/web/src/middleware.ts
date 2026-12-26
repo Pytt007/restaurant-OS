@@ -1,6 +1,12 @@
 import { isSafeFrameAncestorsDirective } from "@ros/domain";
 import { NextResponse, type NextRequest } from "next/server";
-import { buildSecurityHeaders, sanitizeRequestId } from "./lib/security-headers";
+import {
+  buildRateLimitHeaders,
+  evaluateRateLimit,
+  isRateLimitingEnabled,
+  matchRateLimitRule,
+} from "./lib/rate-limit";
+import { buildSecurityHeaders, resolveClientIp, sanitizeRequestId } from "./lib/security-headers";
 
 const WIDGET_SLUG_RE = /^\/widget\/([a-z0-9][a-z0-9-]{1,78}[a-z0-9])(?:\/)?$/i;
 const LOCAL_MOBILE_CORS_ORIGINS = new Set([
@@ -64,6 +70,39 @@ export async function middleware(request: NextRequest) {
     return preflight;
   }
 
+  let rateLimitHeaders: Record<string, string> | null = null;
+  if (isRateLimitingEnabled()) {
+    const rule = matchRateLimitRule(pathname, request.method);
+    if (rule) {
+      const decision = evaluateRateLimit({
+        clientIp: resolveClientIp(request.headers),
+        rule,
+      });
+      rateLimitHeaders = buildRateLimitHeaders(decision);
+      if (!decision.allowed) {
+        const secHeaders = buildSecurityHeaders(pathname, requestId);
+        const limited = NextResponse.json(
+          {
+            error: {
+              code: "RATE_LIMITED",
+              message: "Trop de requêtes récentes. Veuillez patienter avant de réessayer.",
+              requestId,
+            },
+            meta: { requestId },
+          },
+          { status: 429 },
+        );
+        for (const [key, value] of Object.entries({ ...secHeaders, ...rateLimitHeaders })) {
+          limited.headers.set(key, value);
+        }
+        if (allowLocalMobileCors) {
+          applyLocalMobileCorsHeaders(limited.headers, origin);
+        }
+        return limited;
+      }
+    }
+  }
+
   const response = NextResponse.next();
 
   let widgetFrameAncestors: string | undefined;
@@ -116,6 +155,11 @@ export async function middleware(request: NextRequest) {
   });
   for (const [key, value] of Object.entries(headers)) {
     response.headers.set(key, value);
+  }
+  if (rateLimitHeaders) {
+    for (const [key, value] of Object.entries(rateLimitHeaders)) {
+      response.headers.set(key, value);
+    }
   }
   if (allowLocalMobileCors) {
     applyLocalMobileCorsHeaders(response.headers, origin);

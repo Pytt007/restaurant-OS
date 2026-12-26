@@ -1,5 +1,5 @@
 import "server-only";
-import { sendAuthPasswordResetEmail } from "@/lib/auth-emails";
+import { sendAuthPasswordResetEmail, sendAuthVerificationEmail } from "@/lib/auth-emails";
 import { isEmailDeliveryAvailable } from "@/lib/email-provider";
 import { betterAuthDrizzleSchema, createDrizzleDb, type Pool } from "@ros/db";
 import { betterAuth } from "better-auth";
@@ -67,6 +67,9 @@ export function createAuthForPool(pool: Pool, baseURL: string) {
   const db = createDrizzleDb(pool);
   const trustedOrigins = resolveTrustedAuthOrigins(baseURL);
   const canSendAuthEmails = isEmailDeliveryAvailable();
+  const requireEmailVerification =
+    canSendAuthEmails &&
+    process.env.REQUIRE_EMAIL_VERIFICATION?.trim().toLowerCase() === "true";
 
   return betterAuth({
     appName: "Restaurant OS",
@@ -81,6 +84,7 @@ export function createAuthForPool(pool: Pool, baseURL: string) {
       enabled: true,
       minPasswordLength: 10,
       autoSignIn: true,
+      requireEmailVerification,
       resetPasswordTokenExpiresIn: 3600,
       ...(canSendAuthEmails
         ? {
@@ -94,6 +98,22 @@ export function createAuthForPool(pool: Pool, baseURL: string) {
           }
         : {}),
     },
+    ...(canSendAuthEmails
+      ? {
+          emailVerification: {
+            expiresIn: 3600,
+            sendOnSignUp: requireEmailVerification,
+            autoSignInAfterVerification: true,
+            sendVerificationEmail: async ({ user, url }) => {
+              await sendAuthVerificationEmail({
+                to: user.email,
+                userName: user.name,
+                verificationUrl: url,
+              });
+            },
+          },
+        }
+      : {}),
     plugins: [
       bearer(),
       twoFactor({

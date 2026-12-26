@@ -9,6 +9,7 @@ import {
   runScheduledMaintenanceTick,
   runWorkerHealthTick,
 } from "../src/index";
+import { runCloudflareCronSweep } from "../src/cloudflare-cron";
 
 describe("@ros/worker — Lot 0 & Lot 10 outbox local", () => {
   it("exécute un tick déterministe sans effet de bord métier (Lot 0)", async () => {
@@ -102,6 +103,73 @@ describe("@ros/worker — Lot 0 & Lot 10 outbox local", () => {
     expect(partialReport.purgedExportsCount).toBe(3);
     expect(partialReport.errors).toEqual([
       { task: "expirePendingReservations", message: "DB timeout isolé" },
+    ]);
+  });
+
+  it("pagine /api/internal/cron/maintenance sur plusieurs pages via nextCursor dans le Cron Worker Cloudflare", async () => {
+    const badCfg = await runCloudflareCronSweep({ APP_ENV: "staging" });
+    expect(badCfg.status).toBe("misconfigured");
+
+    const receivedBodies: Array<Record<string, unknown>> = [];
+    const responses = [
+      new Response(
+        JSON.stringify({
+          data: {
+            restaurantCount: 100,
+            expiredReservationsCount: 3,
+            purgedExportsCount: 1,
+            subscriptionsSyncedCount: 100,
+            notificationsProcessedCount: 12,
+            hasMore: true,
+            nextCursor: "11111111-1111-4111-8111-111111111111",
+          },
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      ),
+      new Response(
+        JSON.stringify({
+          data: {
+            restaurantCount: 25,
+            expiredReservationsCount: 1,
+            purgedExportsCount: 0,
+            subscriptionsSyncedCount: 25,
+            notificationsProcessedCount: 4,
+            hasMore: false,
+            nextCursor: null,
+          },
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      ),
+    ];
+
+    let idx = 0;
+    const sweep = await runCloudflareCronSweep(
+      {
+        APP_ENV: "staging",
+        APP_URL: "https://staging.restaurant-os.example",
+        CRON_SHARED_SECRET: "synthetic-cron-secret-with-at-least-32-chars",
+      },
+      {
+        fetchImpl: async (_url, init) => {
+          receivedBodies.push(JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>);
+          return responses[idx++]!;
+        },
+      },
+    );
+
+    expect(sweep).toEqual({
+      status: "ok",
+      pagesProcessed: 2,
+      totalRestaurants: 125,
+      totalExpiredReservations: 4,
+      totalPurgedExports: 1,
+      totalSubscriptionsSynced: 125,
+      totalNotificationsProcessed: 16,
+      lastHttpStatus: 200,
+    });
+    expect(receivedBodies).toEqual([
+      {},
+      { afterRestaurantId: "11111111-1111-4111-8111-111111111111" },
     ]);
   });
 });

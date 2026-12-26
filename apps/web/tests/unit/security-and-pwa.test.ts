@@ -38,6 +38,24 @@ describe("apps/web — sécurité HTTP, PWA et Spike B (Better Auth + TOTP)", ()
     expect(resetHeaders["X-Frame-Options"]).toBe("DENY");
     expect(resetHeaders["Content-Security-Policy"]).toBe("frame-ancestors 'none'");
 
+    const verifyHeaders = buildSecurityHeaders("/verifier-email", "req-3d");
+    expect(verifyHeaders["Referrer-Policy"]).toBe("no-referrer");
+    expect(verifyHeaders["Cache-Control"]).toBe("no-store");
+    expect(verifyHeaders["X-Frame-Options"]).toBe("DENY");
+
+    const prevAppEnv = process.env.APP_ENV;
+    try {
+      process.env.APP_ENV = "production";
+      const prodHeaders = buildSecurityHeaders("/app/reservations", "req-prod-csp");
+      expect(prodHeaders["Content-Security-Policy"]).toContain("default-src 'self'");
+      expect(prodHeaders["Content-Security-Policy"]).toContain("object-src 'none'");
+      expect(prodHeaders["Content-Security-Policy"]).toContain("frame-ancestors 'none'");
+      expect(prodHeaders["Cross-Origin-Resource-Policy"]).toBe("same-origin");
+    } finally {
+      if (prevAppEnv === undefined) delete process.env.APP_ENV;
+      else process.env.APP_ENV = prevAppEnv;
+    }
+
     const widgetAllowedHeaders = buildSecurityHeaders("/widget/le-maquis", "req-4", {
       widgetFrameAncestors: "frame-ancestors 'self' https://lemaquis.ci",
     });

@@ -50,3 +50,18 @@ export function isLocalDevelopmentApiUrl(baseUrl: string): boolean {
     return false;
   }
 }
+
+/**
+ * Exige HTTPS pour toute URL distante (non locale) afin d'empêcher la transmission
+ * de jetons Bearer ou de données clients en clair sur le réseau mobile.
+ */
+export function assertSecureRemoteApiUrl(rawUrl: string): string {
+  const normalized = normalizeApiBaseUrl(rawUrl);
+  const parsed = new URL(normalized);
+  if (parsed.protocol !== "https:" && !isLocalDevelopmentApiUrl(normalized)) {
+    throw new Error(
+      "HTTPS est obligatoire pour tout serveur API distant (http:// est réservé au développement local).",
+    );
+  }
+  return normalized;
+}

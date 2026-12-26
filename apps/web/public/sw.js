@@ -5,13 +5,14 @@
  * - Purge tout cache à la réception du message { type: "ROS_CLEAR_CACHE" } (déconnexion).
  */
 
-const STATIC_CACHE = "ros-static-lot0-v3";
+const STATIC_CACHE = "ros-static-lot0-v4";
 const NEVER_CACHE_PREFIXES = [
   "/api/",
   "/r/",
   "/reservations/",
   "/invitations/",
   "/reinitialiser-mot-de-passe",
+  "/verifier-email",
   "/widget/",
   "/app/",
   "/admin/",

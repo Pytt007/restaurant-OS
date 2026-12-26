@@ -37,6 +37,8 @@ export const serverEnvSchema = z
     CRON_SHARED_SECRET: z.string().min(32).optional(),
 
     REAUTH_FRESHNESS_SECONDS: z.coerce.number().int().min(60).max(3600).default(900),
+    REQUIRE_EMAIL_VERIFICATION: booleanString,
+    RATE_LIMIT_ENABLED: z.enum(["true", "false"]).optional(),
   })
   .superRefine((env, ctx) => {
     if (env.APP_ENV === "production" || env.APP_ENV === "staging") {

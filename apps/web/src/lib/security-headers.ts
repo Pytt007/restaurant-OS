@@ -4,6 +4,7 @@ export const PWA_NEVER_CACHE_PREFIXES = [
   "/reservations/",
   "/invitations/",
   "/reinitialiser-mot-de-passe",
+  "/verifier-email",
   "/widget/",
   "/app/",
   "/admin/",
@@ -27,6 +28,22 @@ export function buildWidgetCspHeader(frameAncestorsDirective: string): string {
   ].join("; ");
 }
 
+export function buildProductionAppCspHeader(): string {
+  return [
+    "default-src 'self'",
+    "script-src 'self' 'unsafe-inline'",
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: blob:",
+    "font-src 'self'",
+    "connect-src 'self'",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+    "upgrade-insecure-requests",
+  ].join("; ");
+}
+
 export const REQUEST_ID_SAFE_REGEX = /^[a-zA-Z0-9._:-]{1,128}$/;
 
 export function sanitizeRequestId(raw: string | null | undefined): string {
@@ -46,11 +63,13 @@ export function buildSecurityHeaders(
   const isWidgetRoute = pathname.startsWith("/widget/");
   const isInvitationRoute = pathname.startsWith("/invitations/");
   const isPasswordResetRoute = pathname.startsWith("/reinitialiser-mot-de-passe");
+  const isEmailVerifyRoute = pathname.startsWith("/verifier-email");
   const isPrivateTokenRoute =
     pathname.startsWith("/r/") ||
     pathname.startsWith("/reservations/") ||
     isInvitationRoute ||
     isPasswordResetRoute ||
+    isEmailVerifyRoute ||
     pathname.startsWith("/widget/") ||
     pathname.startsWith("/api/");
 
@@ -78,9 +97,15 @@ export function buildSecurityHeaders(
     headers["Cache-Control"] = "no-store";
   } else {
     headers["X-Frame-Options"] = "DENY";
-    headers["Content-Security-Policy"] = "frame-ancestors 'none'";
+    headers["Content-Security-Policy"] =
+      appEnv === "production" || appEnv === "staging"
+        ? buildProductionAppCspHeader()
+        : "frame-ancestors 'none'";
     headers["Cross-Origin-Opener-Policy"] = "same-origin";
-    if (isInvitationRoute || isPasswordResetRoute) {
+    if (pathname.startsWith("/api/") || pathname.startsWith("/app/")) {
+      headers["Cross-Origin-Resource-Policy"] = "same-origin";
+    }
+    if (isInvitationRoute || isPasswordResetRoute || isEmailVerifyRoute) {
       headers["Cache-Control"] = "no-store";
     }
   }

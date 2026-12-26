@@ -76,7 +76,9 @@ jobs:
       - name: Vérifier le build Next.js production
         run: pnpm --filter @ros/web build
 
-      - name: Builder Cloudflare Workers (vinext)
+      - name: Builder Cloudflare Workers (vinext, env production)
+        env:
+          CLOUDFLARE_ENV: production
         run: pnpm --filter @ros/web workers:build
 
       - name: Appliquer les migrations SQL sur PostgreSQL Production (ros_migrator)
@@ -87,6 +89,7 @@ jobs:
       - name: Déployer sur Cloudflare Workers Production
         working-directory: apps/web
         env:
+          CLOUDFLARE_ENV: production
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: pnpm exec wrangler deploy --env production

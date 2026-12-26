@@ -17,9 +17,19 @@
   "env": {
     "staging": {
       "name": "restaurant-os-web-staging",
+      "observability": {
+        "enabled": true,
+        "redact_query_string": true,
+        "traces": {
+          "enabled": true,
+          "head_sampling_rate": 0.25
+        }
+      },
       "vars": {
         "APP_ENV": "staging",
         "NODE_ENV": "production",
+        "APP_URL": "https://restaurant-os-web-staging.cyborgaagence.workers.dev",
+        "BETTER_AUTH_URL": "https://restaurant-os-web-staging.cyborgaagence.workers.dev",
         "APP_DEFAULT_TIMEZONE": "Africa/Abidjan",
         "LOG_LEVEL": "info",
         "PRICING_PUBLIC_ENABLED": "false",
@@ -27,15 +37,29 @@
         "WHATSAPP_ENABLED": "false",
         "PAYMENT_PROVIDER": "fake",
         "EMAIL_PROVIDER": "fake",
-        "OBJECT_STORAGE_PROVIDER": "r2",
+        "OBJECT_STORAGE_PROVIDER": "local",
         "REAUTH_FRESHNESS_SECONDS": "900"
-      }
-      // À décommenter lors de l'activation du compte Cloudflare (cf. docs/ops/STAGING_PILOT_DEPLOYMENT_GUIDE.md) :
+      },
+      // Stockage exports Staging : "local" = stockage transactionnel dans PostgreSQL (export_artifacts.archive_bytes, 0 carte requise).
+      // Pour basculer sur Cloudflare R2 après activation dans le Dashboard : passer OBJECT_STORAGE_PROVIDER à "r2" et décommenter :
       // "r2_buckets": [{ "binding": "ROS_PORTABILITY_BUCKET", "bucket_name": "restaurant-os-staging-portability" }],
-      // "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "<HYPERDRIVE_STAGING_ID>" }]
+      "hyperdrive": [
+        {
+          "binding": "HYPERDRIVE",
+          "id": "3a0d2bc592864fc9b0f1af55a71469ee"
+        }
+      ]
     },
     "production": {
       "name": "restaurant-os-web-prod",
+      "observability": {
+        "enabled": true,
+        "redact_query_string": true,
+        "traces": {
+          "enabled": true,
+          "head_sampling_rate": 0.1
+        }
+      },
       "vars": {
         "APP_ENV": "production",
         "NODE_ENV": "production",

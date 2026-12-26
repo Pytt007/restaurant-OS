@@ -36,7 +36,9 @@
         "REAL_PAYMENTS_ENABLED": "false",
         "WHATSAPP_ENABLED": "false",
         "PAYMENT_PROVIDER": "fake",
-        "EMAIL_PROVIDER": "fake",
+        "EMAIL_PROVIDER": "brevo",
+        "BREVO_SENDER_EMAIL": "cyborgaagence@gmail.com",
+        "BREVO_SENDER_NAME": "Restaurant OS",
         "OBJECT_STORAGE_PROVIDER": "local",
         "REAUTH_FRESHNESS_SECONDS": "900"
       },

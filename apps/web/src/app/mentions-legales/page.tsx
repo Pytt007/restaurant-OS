@@ -47,7 +47,7 @@ export default function MentionsLegalesPage() {
             )}
           </li>
           <li>
-            <strong>Numéro RCCM / Compte Contribuable (NCC DGI) :</strong>{" "}
+            <strong>Immatriculation (RCCM / IDU CEPICI / Rattachement DGI) :</strong>{" "}
             {legal.rccmNcc ? (
               <span>{legal.rccmNcc}</span>
             ) : (

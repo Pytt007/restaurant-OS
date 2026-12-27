@@ -1,17 +1,9 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
 import { getActiveEmailProvider } from "@/lib/email-provider";
+import { renderBrandedEmailHtml } from "@ros/domain";
 import { createLogger } from "@ros/observability";
 import type { NotificationEmailProviderPort } from "@ros/providers";
-
-function escapeHtml(value: string): string {
-  return value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#39;");
-}
 
 export interface SendPasswordResetEmailParams {
   readonly to: string;
@@ -33,8 +25,6 @@ export async function sendAuthPasswordResetEmail(
   const provider = params.emailProvider ?? getActiveEmailProvider();
   const logger = createLogger();
   const safeName = params.userName?.trim() || "Utilisateur";
-  const escapedName = escapeHtml(safeName);
-  const escapedUrl = escapeHtml(params.resetUrl);
 
   const subject = "Réinitialisation de votre mot de passe — Restaurant OS";
   const textBody = [
@@ -49,16 +39,23 @@ export async function sendAuthPasswordResetEmail(
     "— L'équipe Restaurant OS",
   ].join("\n");
 
-  const htmlBody = [
-    `<div style="font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#111111;max-width:560px;margin:0 auto;line-height:1.55;">`,
-    `  <p style="font-size:15px;">Bonjour ${escapedName},</p>`,
-    `  <p style="font-size:15px;">Une demande de réinitialisation de mot de passe a été effectuée pour votre compte <strong>Restaurant OS</strong>.</p>`,
-    `  <p style="margin:24px 0;">`,
-    `    <a href="${escapedUrl}" style="display:inline-block;background:#181818;color:#FFFFFF;text-decoration:none;font-weight:600;padding:12px 20px;border-radius:10px;">Réinitialiser mon mot de passe</a>`,
-    `  </p>`,
-    `  <p style="font-size:13px;color:#5E5E66;">Ce lien privé est à usage unique et expire dans 1 heure. Si vous n'êtes pas à l'origine de cette demande, ignorez simplement cet e-mail.</p>`,
-    `</div>`,
-  ].join("\n");
+  const htmlBody = renderBrandedEmailHtml({
+    brandTitle: "Restaurant OS",
+    brandSubtitle: "Sécurité du compte",
+    badgeText: "Mot de passe",
+    badgeTone: "amber",
+    headline: "Réinitialisez votre mot de passe",
+    introLines: [
+      `Bonjour ${safeName},`,
+      "Une demande de réinitialisation de mot de passe a été effectuée pour votre compte Restaurant OS. Cliquez sur le bouton ci-dessous pour choisir un nouveau mot de passe.",
+    ],
+    ctaLabel: "Réinitialiser mon mot de passe →",
+    ctaUrl: params.resetUrl,
+    ctaStyle: "amber",
+    note: "Ce lien privé est à usage unique et expire dans 1 heure. Si vous n'êtes pas à l'origine de cette demande, ignorez simplement cet e-mail.",
+    footerLeft: "Sécurité du compte · Lien valable 1 heure",
+    preheader: "Choisissez un nouveau mot de passe pour votre compte Restaurant OS.",
+  });
 
   const result = await provider.sendNotification({
     idempotencyKey: `auth-password-reset:${randomUUID()}`,
@@ -101,8 +98,6 @@ export async function sendAuthVerificationEmail(
   const provider = params.emailProvider ?? getActiveEmailProvider();
   const logger = createLogger();
   const safeName = params.userName?.trim() || "Utilisateur";
-  const escapedName = escapeHtml(safeName);
-  const escapedUrl = escapeHtml(params.verificationUrl);
 
   const subject = "Confirmez votre adresse e-mail — Restaurant OS";
   const textBody = [
@@ -117,16 +112,23 @@ export async function sendAuthVerificationEmail(
     "— L'équipe Restaurant OS",
   ].join("\n");
 
-  const htmlBody = [
-    `<div style="font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#111111;max-width:560px;margin:0 auto;line-height:1.55;">`,
-    `  <p style="font-size:15px;">Bonjour ${escapedName},</p>`,
-    `  <p style="font-size:15px;">Merci de confirmer votre adresse e-mail pour activer et sécuriser votre espace <strong>Restaurant OS</strong>.</p>`,
-    `  <p style="margin:24px 0;">`,
-    `    <a href="${escapedUrl}" style="display:inline-block;background:#181818;color:#FFFFFF;text-decoration:none;font-weight:600;padding:12px 20px;border-radius:10px;">Confirmer mon adresse e-mail</a>`,
-    `  </p>`,
-    `  <p style="font-size:13px;color:#5E5E66;">Ce lien privé expire dans 1 heure. Si vous n'êtes pas à l'origine de cette inscription, ignorez cet e-mail.</p>`,
-    `</div>`,
-  ].join("\n");
+  const htmlBody = renderBrandedEmailHtml({
+    brandTitle: "Restaurant OS",
+    brandSubtitle: "Activation du compte",
+    badgeText: "Vérification",
+    badgeTone: "success",
+    headline: "Confirmez votre adresse e-mail",
+    introLines: [
+      `Bonjour ${safeName},`,
+      "Merci de confirmer votre adresse e-mail pour activer et sécuriser votre espace Restaurant OS.",
+    ],
+    ctaLabel: "Confirmer mon adresse e-mail →",
+    ctaUrl: params.verificationUrl,
+    ctaStyle: "amber",
+    note: "Ce lien privé expire dans 1 heure. Si vous n'avez pas créé de compte Restaurant OS, vous pouvez ignorer cet e-mail.",
+    footerLeft: "Bienvenue sur Restaurant OS",
+    preheader: "Confirmez votre adresse e-mail pour activer votre espace Restaurant OS.",
+  });
 
   const result = await provider.sendNotification({
     idempotencyKey: `auth-email-verify:${randomUUID()}`,

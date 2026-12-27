@@ -309,7 +309,33 @@ describe("@ros/domain — Lot 10 Notifications, Outbox & Rappel unique (NOTIF-00
       });
       expect(rendered.subject.length).toBeGreaterThan(5);
       expect(rendered.textBody.length).toBeGreaterThan(10);
+      expect(rendered.htmlBody).toContain("<!DOCTYPE html>");
+      expect(rendered.htmlBody).toContain("#181411");
+      expect(rendered.htmlBody).toContain("#F59E0B");
       expect(rendered.redactedPreview).not.toContain(secretToken);
     }
+  });
+
+  it("formate les dates ISO en français lisible et échappe strictement le HTML dans htmlBody", () => {
+    const rendered = renderNotificationTemplate({
+      eventType: "reservation_confirmed",
+      restaurantName: `Cyborga <script>alert("xss")</script>`,
+      reference: "ROS-B65UKHS3",
+      serviceStartLabel: "2026-12-29T20:00:00.000Z",
+      timezone: "Africa/Abidjan",
+      partySize: 2,
+      publicBookingUrl: "https://app.restaurant-os.example/r/cyborga",
+      hasSecurePrivateLink: true,
+    });
+
+    expect(rendered.textBody).not.toContain("T20:00:00.000Z");
+    expect(rendered.textBody).toContain("20h00");
+    expect(rendered.textBody).toContain("29");
+    expect(rendered.htmlBody).toContain("20h00");
+    expect(rendered.htmlBody).toContain("Abidjan");
+    expect(rendered.htmlBody).toContain("ROS-B65UKHS3");
+    expect(rendered.htmlBody).toContain("2 personnes");
+    expect(rendered.htmlBody).toContain("&lt;script&gt;alert(&quot;xss&quot;)&lt;/script&gt;");
+    expect(rendered.htmlBody).not.toContain("<script>");
   });
 });

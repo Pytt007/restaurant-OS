@@ -818,8 +818,8 @@ export async function processDueNotificationOutbox(
           [job.id, params.restaurantId],
         );
 
-        const restRes = await client.query<{ name: string; timezone: string }>(
-          `SELECT name, timezone FROM restaurants WHERE id = $1 LIMIT 1`,
+        const restRes = await client.query<{ name: string; timezone: string; slug: string | null }>(
+          `SELECT name, timezone, slug FROM restaurants WHERE id = $1 LIMIT 1`,
           [params.restaurantId],
         );
         let reservationState: ReservationState | null = null;
@@ -852,6 +852,7 @@ export async function processDueNotificationOutbox(
           outboxState: outboxRes.rows[0]?.state ?? null,
           outboxLeaseOwner: outboxRes.rows[0]?.lease_owner ?? null,
           restaurantName: restRes.rows[0]?.name ?? "Restaurant OS",
+          restaurantSlug: restRes.rows[0]?.slug ?? null,
           timezone: restRes.rows[0]?.timezone ?? "Africa/Abidjan",
           reservationState,
           reservationStart,
@@ -1072,7 +1073,13 @@ export async function processDueNotificationOutbox(
       continue;
     }
 
-    // --- Cas C : Rendu sécurisé & appel simulateur local HORS transaction DB ---
+    // --- Cas C : Rendu sécurisé & appel fournisseur e-mail HORS transaction DB ---
+    const appBaseUrl = process.env.APP_URL?.trim().replace(/\/+$/, "") ?? "";
+    const publicBookingUrl =
+      liveContext.restaurantSlug && /^https?:\/\//i.test(appBaseUrl)
+        ? `${appBaseUrl}/r/${encodeURIComponent(liveContext.restaurantSlug)}`
+        : null;
+
     const rendered = renderNotificationTemplate({
       eventType: job.eventType,
       restaurantName: liveContext.restaurantName,
@@ -1095,6 +1102,10 @@ export async function processDueNotificationOutbox(
         typeof job.payloadRedacted.expiresAtIso === "string"
           ? job.payloadRedacted.expiresAtIso
           : null,
+      planCode:
+        typeof job.payloadRedacted.planCode === "string" ? job.payloadRedacted.planCode : null,
+      timezone: liveContext.timezone,
+      publicBookingUrl,
       hasSecurePrivateLink: Boolean(job.payloadRedacted.hasSecurePrivateLink),
     });
 
@@ -1112,6 +1123,7 @@ export async function processDueNotificationOutbox(
         to: job.recipientAddress!,
         subject: rendered.subject,
         textBody: rendered.textBody,
+        htmlBody: rendered.htmlBody,
         simulateOutcome: params.simulateOutcome,
       });
       deliveryOutcome = sendRes.deliveryOutcome;

@@ -234,7 +234,27 @@ describe("L08 Intégration PG16 — Commandes, Simulateur Jèko, Webhooks HMAC (
 
     const r1 = await setupActivatedRestaurant(ownerA.cookie, orgAId, "Resto L08 Pay", `resto-l08-${runId}`);
 
-    // 1. DEC-076 : tant que le catalogue n'a aucun tarif approuvé (v1: price_amount=NULL), POST /renewal-order -> 422 !
+    // 1. DEC-076 : si la dernière version active d'un plan n'est pas approuvée (price_amount=NULL), POST /renewal-order -> 422 !
+    const unapprovedProVersionId = randomUUID();
+    const testProVersionId = randomUUID();
+    const nextVersionNum = 900 + Math.floor(Math.random() * 9000);
+    const mcPre = await migratorPool.connect();
+    try {
+      await mcPre.query("BEGIN");
+      await mcPre.query(
+        `INSERT INTO plan_versions (id, plan_id, plan_code, version, entitlements, price_amount, currency, price_approved)
+         SELECT $1, id, 'pro', $2,
+           '{"code":"pro","maxReservationsPerCycle":null,"maxSeats":5,"maxActiveZones":null,"floorPlan2D":true,"publicWidget":true,"advancedReportsAndExport":true,"customRolesPremium":false,"savedAndSharedReports":false,"activityDashboardAndAuditLog":false,"ownerDataPortability":true}'::jsonb,
+           NULL, 'XOF', false
+         FROM plans WHERE code = 'pro'`,
+        [unapprovedProVersionId, nextVersionNum - 1],
+      );
+      await mcPre.query("COMMIT");
+      testPlanVersionIds.push(unapprovedProVersionId);
+    } finally {
+      mcPre.release();
+    }
+
     const blockedNoPrice = await createRenewalOrderPost(
       req(`/api/v1/restaurants/${r1.id}/subscription/renewal-order`, {
         method: "POST",
@@ -247,8 +267,6 @@ describe("L08 Intégration PG16 — Commandes, Simulateur Jèko, Webhooks HMAC (
     expect(blockedNoPrice.status).toBe(422);
 
     // 2. Seed temporaire en base de TEST uniquement d'une version synthétique approuvée (1000 XOF unité test — nettoyée en afterAll)
-    const testProVersionId = randomUUID();
-    const nextVersionNum = 900 + Math.floor(Math.random() * 9000);
     const mc = await migratorPool.connect();
     try {
       await mc.query("BEGIN");

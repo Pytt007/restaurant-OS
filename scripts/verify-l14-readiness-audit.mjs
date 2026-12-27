@@ -502,21 +502,43 @@ export async function checkDatabaseCompliance(root = DEFAULT_ROOT, connectionStr
   await client.connect();
 
   try {
-    // 1. Catalogue plan_versions (DEC-076)
+    // 1. Catalogue plan_versions (DEC-010 & DEC-076)
+    // - v1 historique reste strictement immuable (price_approved = false, price_amount IS NULL, currency = 'XOF')
+    // - toute version ultérieure (ex. v2 officielle approuvée par le propriétaire) respecte la cohérence stricte XOF
+    //   et couvre simultanément les 3 offres Starter / Pro / Premium (DEC-010).
     const pvRes = await client.query(`
       SELECT plan_code, version, price_approved, price_amount, currency
       FROM plan_versions
       ORDER BY plan_code ASC, version ASC
     `);
-    const planCodes = new Set(pvRes.rows.map((r) => r.plan_code));
-    const missingPlans = ["starter", "pro", "premium"].filter((code) => !planCodes.has(code));
-    const approvedViolations = pvRes.rows.filter(
+    const v1Rows = pvRes.rows.filter((r) => Number(r.version) === 1);
+    const v1PlanCodes = new Set(v1Rows.map((r) => r.plan_code));
+    const missingPlans = ["starter", "pro", "premium"].filter((code) => !v1PlanCodes.has(code));
+    const v1Violations = v1Rows.filter(
       (r) => r.price_approved !== false || r.price_amount !== null || r.currency !== "XOF",
     );
+    const invalidPriceRows = pvRes.rows.filter((r) => {
+      if (r.currency !== "XOF") return true;
+      if (r.price_approved === false) return r.price_amount !== null;
+      return r.price_amount === null || !Number.isInteger(Number(r.price_amount)) || Number(r.price_amount) <= 0;
+    });
+    const approvedRows = pvRes.rows.filter((r) => r.price_approved === true);
+    const approvedPlanCodes = new Set(approvedRows.map((r) => r.plan_code));
+    const incompleteApprovedSet =
+      approvedRows.length > 0 &&
+      ["starter", "pro", "premium"].some((code) => !approvedPlanCodes.has(code));
+    const approvedViolations = [...v1Violations, ...invalidPriceRows];
     const planVersionsCheck = {
-      status: missingPlans.length === 0 && approvedViolations.length === 0 ? "PASS" : "FAIL",
+      status:
+        missingPlans.length === 0 &&
+        approvedViolations.length === 0 &&
+        !incompleteApprovedSet
+          ? "PASS"
+          : "FAIL",
       rowCount: pvRes.rows.length,
+      approvedVersionsCount: approvedRows.length,
       missingPlans,
+      incompleteApprovedSet,
       approvedViolations,
     };
 

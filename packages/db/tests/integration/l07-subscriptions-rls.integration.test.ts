@@ -134,19 +134,28 @@ describe("L07 PostgreSQL 16 — FORCE RLS abonnements/cycles/événements, catal
     }
   });
 
-  it("catalogue plans & plan_versions : 3 offres V4.2 présentes, price_amount NULL (DEC-076) et lecture seule pour ros_app", async () => {
+  it("catalogue plans & plan_versions : v1 historique NULL + v2 officielle approuvée (15 000 / 39 000 / 79 000 XOF) et lecture seule pour ros_app", async () => {
     const rows = await withTenantTransaction(appPool, restA, async (client) => {
       const res = await client.query<{
+        version: number;
         code: string;
         price_amount: number | null;
         price_approved: boolean;
-      }>(`SELECT plan_code AS code, price_amount, price_approved FROM plan_versions ORDER BY plan_code ASC`);
+        currency: string;
+      }>(
+        `SELECT version, plan_code AS code, price_amount, price_approved, currency
+         FROM plan_versions
+         ORDER BY version ASC, plan_code ASC`,
+      );
       return res.rows;
     });
     expect(rows).toEqual([
-      { code: "premium", price_amount: null, price_approved: false },
-      { code: "pro", price_amount: null, price_approved: false },
-      { code: "starter", price_amount: null, price_approved: false },
+      { version: 1, code: "premium", price_amount: null, price_approved: false, currency: "XOF" },
+      { version: 1, code: "pro", price_amount: null, price_approved: false, currency: "XOF" },
+      { version: 1, code: "starter", price_amount: null, price_approved: false, currency: "XOF" },
+      { version: 2, code: "premium", price_amount: 79000, price_approved: true, currency: "XOF" },
+      { version: 2, code: "pro", price_amount: 39000, price_approved: true, currency: "XOF" },
+      { version: 2, code: "starter", price_amount: 15000, price_approved: true, currency: "XOF" },
     ]);
 
     await expect(

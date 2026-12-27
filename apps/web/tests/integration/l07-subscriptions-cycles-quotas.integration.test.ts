@@ -248,11 +248,18 @@ describe("L07 Intégration PG16 — Abonnements, essai 14j/org, grâce 72h, DEC-
     expect(subDraft.subscription).toBeNull();
     expect(subDraft.organization.trialAlreadyClaimed).toBe(false);
     expect(subDraft.readiness.isConfiguredForActivation).toBe(false);
-    // DEC-076 : aucun tarif hypothétique publié
-    for (const p of subDraft.plansCatalog) {
-      expect(p.priceAmount).toBeNull();
-      expect(p.priceApproved).toBe(false);
-    }
+    // DEC-076 : catalogue v2 officiel approuvé (15 000 / 39 000 / 79 000 XOF)
+    const catalogByCode = Object.fromEntries(
+      subDraft.plansCatalog.map((p: { code: string; priceAmount: number | null; priceApproved: boolean; currency: string }) => [
+        p.code,
+        { priceAmount: p.priceAmount, priceApproved: p.priceApproved, currency: p.currency },
+      ]),
+    );
+    expect(catalogByCode).toEqual({
+      starter: { priceAmount: 15000, priceApproved: true, currency: "XOF" },
+      pro: { priceAmount: 39000, priceApproved: true, currency: "XOF" },
+      premium: { priceAmount: 79000, priceApproved: true, currency: "XOF" },
+    });
 
     const actEarly = await activatePost(
       req(`/api/v1/restaurants/${r1.id}/activate`, { method: "POST", cookie: ownerA.cookie, body: {} }),

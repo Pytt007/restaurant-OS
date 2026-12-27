@@ -28,6 +28,22 @@ export const PLAN_VERSION_IDS_V1: Readonly<Record<PlanCode, string>> = {
   premium: "11000000-0000-4000-8000-000000000003",
 } as const;
 
+export const PLAN_VERSION_IDS_V2: Readonly<Record<PlanCode, string>> = {
+  starter: "12000000-0000-4000-8000-000000000001",
+  pro: "12000000-0000-4000-8000-000000000002",
+  premium: "12000000-0000-4000-8000-000000000003",
+} as const;
+
+/**
+ * Grille tarifaire mensuelle officielle approuvée par le propriétaire (DEC-076 / Migration 0017).
+ * Unité : Franc CFA (XOF) entier par mois.
+ */
+export const OFFICIAL_MONTHLY_PRICES_XOF: Readonly<Record<PlanCode, number>> = {
+  starter: 15000,
+  pro: 39000,
+  premium: 79000,
+} as const;
+
 /**
  * Matrice des transitions officielles d'abonnement (05_Machines_a_etats.md §3).
  */

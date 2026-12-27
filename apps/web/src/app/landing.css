@@ -656,6 +656,14 @@
   margin: 0 0 8px;
 }
 
+.ros-price-period {
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0;
+  opacity: 0.72;
+  margin-left: 2px;
+}
+
 .ros-plan-description {
   font-size: 13px;
   color: var(--ros-text-muted);

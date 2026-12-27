@@ -536,8 +536,9 @@ export function SubscriptionOverview({
               Matrice officielle des formules
             </h2>
             <p className="mt-0.5 text-xs text-[var(--ros-text-muted)]">
-              Les tarifs commerciaux seront publiés uniquement après validation officielle. Aucun
-              paiement en ligne n&apos;est requis à cette étape.
+              {overview.plansCatalog.some((p) => p.priceApproved && p.priceAmount !== null)
+                ? "Tarifs mensuels officiels en FCFA (XOF). Aucun débit automatique sans votre validation explicite."
+                : "Les tarifs commerciaux seront publiés uniquement après validation officielle. Aucun paiement en ligne n'est requis à cette étape."}
             </p>
           </div>
           <NeutralBadge>Catalogue officiel</NeutralBadge>
@@ -567,9 +568,9 @@ export function SubscriptionOverview({
                     <span className="mr-2">{plan.label}</span>
                     {isCurrent ? <StatusBadge variant="success">Actuelle</StatusBadge> : null}
                   </td>
-                  <td className="py-3 pr-3 text-xs text-[var(--ros-text-muted)]">
+                  <td className="py-3 pr-3 text-xs font-medium text-[var(--ros-ink)]">
                     {plan.priceApproved && plan.priceAmount !== null
-                      ? `${plan.priceAmount} ${plan.currency}`
+                      ? `${plan.priceAmount.toLocaleString("fr-FR")} FCFA/mois`
                       : "Sur validation commerciale"}
                   </td>
                   <td className="py-3 pr-3 text-xs text-[var(--ros-ink)]">

@@ -14,9 +14,12 @@ import {
 } from "@/components/marketing/LandingIcons";
 import { LandingInteractivePreview } from "@/components/marketing/LandingInteractivePreview";
 import { LandingScrollReveal } from "@/components/marketing/LandingScrollReveal";
+import { resolvePublicPricingConfig } from "@/lib/pricing-config";
 import type { Metadata } from "next";
 import Link from "next/link";
 import "./landing.css";
+
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: {
@@ -30,12 +33,13 @@ export const metadata: Metadata = {
  * Site vitrine commercial Restaurant OS (Refonte Obsidian & Ambre — textes clarifiés).
  *
  * Garde-fous impératifs V4.2 préservés :
- * - DEC-076 : aucun tarif hypothétique publié (aucun montant FCFA affiché — « Sur demande »).
+ * - DEC-076 : tarifs officiels publiés uniquement lorsque PRICING_PUBLIC_ENABLED=true (« Sur demande » sinon).
  * - DEC-075 : aucune promesse hors V1 (ni caisse, ni gestion de stocks, ni acompte client).
  * - DEC-013 : essai Pro 14 jours démarrant uniquement après configuration et activation, sans carte.
  * - DEC-009, DEC-039 & DEC-081 : matrice exacte Starter / Pro / Premium + portabilité propriétaire.
  */
 export default function CommercialHomePage() {
+  const pricing = resolvePublicPricingConfig();
   return (
     <div className="ros-landing-root">
       <LandingScrollReveal />
@@ -181,16 +185,12 @@ export default function CommercialHomePage() {
               </div>
             </section>
 
-            {/* Section Offres — Matrice exacte V4.2 formulée clairement, tarifs masqués DEC-076 */}
+            {/* Section Offres — Matrice exacte V4.2, tarifs officiels pilotés par PRICING_PUBLIC_ENABLED (DEC-076) */}
             <section className="ros-pricing" id="offres" aria-labelledby="pricing-title">
               <div className="ros-section-head" data-ros-reveal="">
                 <p className="ros-eyebrow">À chaque restaurant, sa formule</p>
                 <h2 id="pricing-title">Des offres simples. Une ambition commune.</h2>
-                <p>
-                  Les trois formules permettent à vos clients de réserver sans créer de compte et
-                  vous garantissent de pouvoir importer ou récupérer l&apos;ensemble de vos données
-                  à tout moment. Tarifs en cours de validation (non publiés).
-                </p>
+                <p>{pricing.sectionSubtitle}</p>
               </div>
 
               <div className="ros-plans">
@@ -205,7 +205,18 @@ export default function CommercialHomePage() {
                     <h3>Starter</h3>
                     <span className="ros-plan-tag light">Essentiel</span>
                   </div>
-                  <p className="ros-price">Sur demande</p>
+                  <p className="ros-price">
+                    {pricing.pricingPublicEnabled ? (
+                      <>
+                        {pricing.plans.starter.formattedAmount}
+                        <span className="ros-price-period">
+                          {pricing.plans.starter.cadenceLabel}
+                        </span>
+                      </>
+                    ) : (
+                      pricing.plans.starter.fullLabel
+                    )}
+                  </p>
                   <p className="ros-plan-description">
                     L&apos;essentiel pour recevoir vos réservations en ligne sans stress.
                   </p>
@@ -247,7 +258,16 @@ export default function CommercialHomePage() {
                     <h3>Pro</h3>
                     <span className="ros-plan-tag">Essai 14 j après activation</span>
                   </div>
-                  <p className="ros-price">Sur demande</p>
+                  <p className="ros-price">
+                    {pricing.pricingPublicEnabled ? (
+                      <>
+                        {pricing.plans.pro.formattedAmount}
+                        <span className="ros-price-period">{pricing.plans.pro.cadenceLabel}</span>
+                      </>
+                    ) : (
+                      pricing.plans.pro.fullLabel
+                    )}
+                  </p>
                   <p className="ros-plan-description">
                     Pour coordonner votre équipe, visualiser votre salle en 2D et réserver depuis
                     votre site.
@@ -288,7 +308,18 @@ export default function CommercialHomePage() {
                     <h3>Premium</h3>
                     <span className="ros-plan-tag light">Contrôle avancé</span>
                   </div>
-                  <p className="ros-price">Sur demande</p>
+                  <p className="ros-price">
+                    {pricing.pricingPublicEnabled ? (
+                      <>
+                        {pricing.plans.premium.formattedAmount}
+                        <span className="ros-price-period">
+                          {pricing.plans.premium.cadenceLabel}
+                        </span>
+                      </>
+                    ) : (
+                      pricing.plans.premium.fullLabel
+                    )}
+                  </p>
                   <p className="ros-plan-description">
                     Pour piloter finement votre activité, vos accès d&apos;équipe et vos rapports.
                   </p>

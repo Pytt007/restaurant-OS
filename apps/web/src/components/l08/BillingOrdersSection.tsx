@@ -238,7 +238,9 @@ export function BillingOrdersSection({
               Formule applicable : <strong>{effectivePlanCode.toUpperCase()}</strong> · Montant
               catalogue approuvé :{" "}
               <strong>
-                {activeCatalogPlan?.priceAmount} {activeCatalogPlan?.currency}
+                {activeCatalogPlan?.priceAmount !== null && activeCatalogPlan?.priceAmount !== undefined
+                  ? `${activeCatalogPlan.priceAmount.toLocaleString("fr-FR")} FCFA (${activeCatalogPlan.currency})`
+                  : "—"}
               </strong>{" "}
               (unité contractuelle serveur, simulateur local).
             </p>

@@ -189,20 +189,20 @@ export function BillingOrdersSection({
         </AlertBanner>
       ) : null}
 
-      {/* Bloc d'initialisation de commande (simulateur local Jèko uniquement) */}
+      {/* Bloc d'initialisation de commande (Jèko Mobile Money) */}
       <Card className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="text-base font-semibold text-[var(--ros-ink)]">
-              Commandes d&apos;abonnement &amp; simulateur local Jèko
+              Commandes d&apos;abonnement &amp; paiement Jèko
             </h2>
             <p className="mt-0.5 text-xs text-[var(--ros-text-muted)]">
-              Environnement local exclusivement : aucun appel externe, aucun prélèvement ni
-              transaction financière réelle.
+              Paiement sécurisé en FCFA (XOF) via Jèko : votre cycle est activé automatiquement
+              dès confirmation serveur du règlement.
             </p>
           </div>
           <div className="flex items-center gap-2">
-            <NeutralBadge>Simulateur local</NeutralBadge>
+            <NeutralBadge>Paiement sécurisé Jèko</NeutralBadge>
             <ActionButton variant="secondary" disabled={loading} onClick={onRefresh}>
               {loading ? "Synchronisation..." : "Rafraîchir"}
             </ActionButton>
@@ -242,7 +242,7 @@ export function BillingOrdersSection({
                   ? `${activeCatalogPlan.priceAmount.toLocaleString("fr-FR")} FCFA (${activeCatalogPlan.currency})`
                   : "—"}
               </strong>{" "}
-              (unité contractuelle serveur, simulateur local).
+              par cycle mensuel.
             </p>
             <label className="flex items-start gap-2 text-[var(--ros-ink)]">
               <input
@@ -252,8 +252,8 @@ export function BillingOrdersSection({
                 className="mt-0.5"
               />
               <span>
-                Je confirme le montant, la devise XOF et la période de cycle calculés par le serveur
-                (mode simulateur local, sans débit réel).
+                Je confirme le montant, la devise XOF et la période de cycle mensuel affichés
+                ci-dessus.
               </span>
             </label>
             <div>
@@ -264,7 +264,7 @@ export function BillingOrdersSection({
               >
                 {submitting
                   ? "Initialisation en cours..."
-                  : "Créer une commande de renouvellement (simulateur)"}
+                  : "Payer mon renouvellement via Jèko"}
               </ActionButton>
             </div>
           </div>
@@ -324,7 +324,7 @@ export function BillingOrdersSection({
                       {ord.targetCycleKey}
                     </td>
                     <td className="py-2.5 pr-3 text-xs font-medium text-[var(--ros-ink)]">
-                      {ord.amountMinor} {ord.currency}
+                      {ord.amountMinor.toLocaleString("fr-FR")} FCFA
                     </td>
                     <td className="py-2.5 pr-3">
                       <StatusBadge variant={orderStateVariant(ord.state)}>
@@ -338,13 +338,24 @@ export function BillingOrdersSection({
                     </td>
                     <td className="py-2.5 text-xs">
                       {ord.state === "pending" || ord.state === "created" ? (
-                        <ActionButton
-                          variant="secondary"
-                          disabled={submitting}
-                          onClick={() => onCancelOrder(ord.id)}
-                        >
-                          Annuler
-                        </ActionButton>
+                        <div className="flex flex-wrap items-center gap-2">
+                          {latestAttempt?.provider === "jeko" &&
+                          latestAttempt.checkoutUrl.startsWith("https://") ? (
+                            <a
+                              href={latestAttempt.checkoutUrl}
+                              className="inline-flex items-center rounded-[var(--ros-radius-btn)] bg-[var(--ros-action-primary-bg)] px-2.5 py-1.5 text-xs font-semibold text-white hover:opacity-90"
+                            >
+                              Payer via Jèko
+                            </a>
+                          ) : null}
+                          <ActionButton
+                            variant="secondary"
+                            disabled={submitting}
+                            onClick={() => onCancelOrder(ord.id)}
+                          >
+                            Annuler
+                          </ActionButton>
+                        </div>
                       ) : (
                         <span className="text-[var(--ros-text-muted)]">—</span>
                       )}
@@ -402,7 +413,7 @@ export function BillingOrdersSection({
                     {doc.fneReference ?? "En attente FNE"}
                   </td>
                   <td className="py-2.5 pr-3 text-xs font-medium text-[var(--ros-ink)]">
-                    {doc.amountMinor} {doc.currency}
+                    {doc.amountMinor.toLocaleString("fr-FR")} FCFA
                   </td>
                   <td className="py-2.5 pr-3">
                     <StatusBadge variant={docStatusVariant(doc.status)}>

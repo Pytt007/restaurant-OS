@@ -71,6 +71,16 @@ export function usePlanChanges(
           targetPlanCode,
           clientAcknowledged: true,
         });
+        const isLiveCheckout =
+          res.attempt.provider === "jeko" &&
+          res.attempt.checkoutUrl.startsWith("https://");
+        if (isLiveCheckout && typeof window !== "undefined") {
+          setFeedback(
+            `Commande d'upgrade ${res.order.orderReference} créée. Redirection vers la page de paiement sécurisée Jèko...`,
+          );
+          window.location.assign(res.attempt.checkoutUrl);
+          return;
+        }
         setFeedback(
           `Commande d'upgrade ${res.order.orderReference} créée en attente serveur (${res.attempt.providerRef}). Aucune activation avant webhook vérifié.`,
         );
@@ -182,6 +192,16 @@ export function usePlanChanges(
           financialResolutionId,
           clientAcknowledged: true,
         });
+        const isLiveCheckout =
+          res.attempt.provider === "jeko" &&
+          res.attempt.checkoutUrl.startsWith("https://");
+        if (isLiveCheckout && typeof window !== "undefined") {
+          setFeedback(
+            `Commande de reprise ${res.order.orderReference} créée. Redirection vers la page de paiement sécurisée Jèko...`,
+          );
+          window.location.assign(res.attempt.checkoutUrl);
+          return;
+        }
         setFeedback(
           `Commande de reprise ${res.order.orderReference} initialisée en attente de confirmation webhook.`,
         );

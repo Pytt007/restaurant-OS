@@ -80,8 +80,18 @@ export function useBillingOrders(
           ...(planCode ? { planCode } : {}),
           clientAcknowledged: true,
         });
+        const isLiveCheckout =
+          created.attempt.provider === "jeko" &&
+          created.attempt.checkoutUrl.startsWith("https://");
+        if (isLiveCheckout && typeof window !== "undefined") {
+          setFeedback(
+            `Commande ${created.order.orderReference} créée. Redirection vers la page de paiement sécurisée Jèko...`,
+          );
+          window.location.assign(created.attempt.checkoutUrl);
+          return created;
+        }
         setFeedback(
-          `Commande ${created.order.orderReference} initialisée en attente (simulateur local Jèko). Aucune activation n'intervient avant webhook signé et vérification serveur.`,
+          `Commande ${created.order.orderReference} initialisée en attente. Aucune activation n'intervient avant confirmation serveur.`,
         );
         await refresh();
         onSubscriptionChanged?.();

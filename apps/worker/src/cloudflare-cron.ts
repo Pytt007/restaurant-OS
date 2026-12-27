@@ -1,9 +1,15 @@
 import { createLogger } from "@ros/observability";
 
+export interface ServiceFetcherLike {
+  fetch(input: string, init?: RequestInit): Promise<Response>;
+}
+
 export interface CloudflareCronWorkerEnv {
   readonly APP_ENV?: string;
   readonly APP_URL?: string;
   readonly CRON_SHARED_SECRET?: string;
+  /** Cloudflare Service Binding vers le Worker Web (évite le routage boucle 404 entre workers.dev). */
+  readonly WEB_APP?: ServiceFetcherLike;
 }
 
 export interface ScheduledControllerLike {
@@ -57,7 +63,11 @@ export async function runCloudflareCronSweep(
     };
   }
 
-  const fetchFn = options?.fetchImpl ?? ((input, init) => fetch(input, init));
+  const fetchFn: (input: string, init?: RequestInit) => Promise<Response> =
+    options?.fetchImpl ??
+    (env.WEB_APP
+      ? (input, init) => env.WEB_APP!.fetch(input, init)
+      : (input, init) => fetch(input, init));
   const maxPages = Math.max(1, Math.min(MAX_PAGES_PER_SWEEP, options?.maxPages ?? MAX_PAGES_PER_SWEEP));
 
   let afterRestaurantId: string | undefined;

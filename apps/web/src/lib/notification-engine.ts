@@ -1559,3 +1559,36 @@ export async function loadNotificationsOverviewInTx(
     simulatorAllowed: isLocalEmailSimulatorAllowed(),
   };
 }
+
+/**
+ * Expédie immédiatement les e-mails déjà arrivés à échéance (ex. confirmation de réservation)
+ * hors transaction PostgreSQL lorsque Brevo live est activé (Staging / Production).
+ * - Aucun effet en `local` / `test` (`EMAIL_PROVIDER=fake`) afin de préserver le contrôle déterministe.
+ * - Best-effort : en cas d'indisponibilité temporaire, la tâche reste dans `notification_outbox`
+ *   et sera reprise automatiquement par le Cron Worker Cloudflare.
+ */
+export async function flushLiveEmailOutboxBestEffort(
+  pool: Pool,
+  restaurantId: string,
+  limit = 5,
+): Promise<void> {
+  if (process.env.EMAIL_PROVIDER?.trim().toLowerCase() !== "brevo") {
+    return;
+  }
+  try {
+    await processDueNotificationOutbox(pool, {
+      restaurantId,
+      limit,
+      mode: "process_due",
+      nowUtc: new Date(),
+      workerLeaseOwner: "inline-post-commit",
+    });
+  } catch (err) {
+    logger.warn("Expédition inline Brevo différée au Cron Worker", {
+      context: {
+        restaurantId,
+        message: err instanceof Error ? err.message : String(err),
+      },
+    });
+  }
+}

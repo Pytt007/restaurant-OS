@@ -6,6 +6,7 @@ import {
   parseJsonBody,
 } from "@/lib/api-response";
 import { withAppPool } from "@/lib/db-request";
+import { flushLiveEmailOutboxBestEffort } from "@/lib/notification-engine";
 import {
   createReservationInTransaction,
   hashRequestPayload,
@@ -136,6 +137,10 @@ export async function POST(
           preferredZoneId: parsed.data.preferredZoneId,
         });
       });
+
+      if (!result.idempotentReplay) {
+        await flushLiveEmailOutboxBestEffort(pool, resolved.id);
+      }
 
       // Réponse publique minimisée : jamais d'IDs internes de tables exposés au client
       const { reservation, privateToken, privateLink } = result.data;

@@ -1,7 +1,7 @@
 {
   "name": "restaurant-os-cron-local",
   "main": "src/cloudflare-cron.ts",
-  "compatibility_date": "2026-12-26",
+  "compatibility_date": "2026-12-27",
   "compatibility_flags": ["nodejs_compat"],
   "observability": {
     "enabled": true,
@@ -32,6 +32,12 @@
       "triggers": {
         "crons": ["*/15 * * * *"]
       },
+      "services": [
+        {
+          "binding": "WEB_APP",
+          "service": "restaurant-os-web-staging"
+        }
+      ],
       "vars": {
         "APP_ENV": "staging",
         "APP_URL": "https://restaurant-os-web-staging.cyborgaagence.workers.dev"
@@ -50,6 +56,12 @@
       "triggers": {
         "crons": ["*/15 * * * *"]
       },
+      "services": [
+        {
+          "binding": "WEB_APP",
+          "service": "restaurant-os-web-prod"
+        }
+      ],
       "vars": {
         "APP_ENV": "production",
         "APP_URL": "https://restaurant-os-web-prod.cyborgaagence.workers.dev"

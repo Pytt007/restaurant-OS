@@ -172,4 +172,37 @@ describe("@ros/worker — Lot 0 & Lot 10 outbox local", () => {
       { afterRestaurantId: "11111111-1111-4111-8111-111111111111" },
     ]);
   });
+
+  it("utilise en priorité le Service Binding Cloudflare WEB_APP lorsqu'il est présent", async () => {
+    const calledUrls: string[] = [];
+    const sweep = await runCloudflareCronSweep({
+      APP_ENV: "production",
+      APP_URL: "https://prod.restaurant-os.example",
+      CRON_SHARED_SECRET: "synthetic-cron-secret-with-at-least-32-chars",
+      WEB_APP: {
+        fetch: async (url) => {
+          calledUrls.push(url);
+          return new Response(
+            JSON.stringify({
+              data: {
+                restaurantCount: 1,
+                expiredReservationsCount: 0,
+                purgedExportsCount: 0,
+                subscriptionsSyncedCount: 1,
+                notificationsProcessedCount: 2,
+                hasMore: false,
+                nextCursor: null,
+              },
+            }),
+            { status: 200, headers: { "content-type": "application/json" } },
+          );
+        },
+      },
+    });
+
+    expect(calledUrls).toEqual(["https://prod.restaurant-os.example/api/internal/cron/maintenance"]);
+    expect(sweep.status).toBe("ok");
+    expect(sweep.totalNotificationsProcessed).toBe(2);
+    expect(sweep.lastHttpStatus).toBe(200);
+  });
 });

@@ -7,6 +7,7 @@ import {
 } from "@/lib/api-response";
 import { getAuthenticatedContext } from "@/lib/auth";
 import { withAppPool } from "@/lib/db-request";
+import { flushLiveEmailOutboxBestEffort } from "@/lib/notification-engine";
 import { actorHasPermission, resolveTenantActor } from "@/lib/rbac";
 import {
   cleanupExpiredPendingReservationsInTx,
@@ -506,6 +507,10 @@ export async function POST(
       }
       if (outcome.kind === "forbidden") {
         return apiError(403, "FORBIDDEN", "Permission reservation:create requise.", requestId);
+      }
+
+      if (!outcome.created.idempotentReplay) {
+        await flushLiveEmailOutboxBestEffort(pool, restaurantId);
       }
 
       return apiSuccess(

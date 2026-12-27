@@ -202,7 +202,13 @@ export function NotificationsConsole({
               <h2 className="text-base font-semibold text-[var(--ros-ink)]">
                 Paramètres des canaux
               </h2>
-              <NeutralBadge>Mode local déterministe</NeutralBadge>
+              {data.channels.email.providerMode === "brevo" ? (
+                <StatusBadge variant="success">Brevo actif</StatusBadge>
+              ) : data.channels.email.providerMode === "local_email_simulator" ? (
+                <NeutralBadge>Mode local déterministe</NeutralBadge>
+              ) : (
+                <NeutralBadge>E-mail inactif</NeutralBadge>
+              )}
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="rounded-[var(--ros-radius-control)] border border-[var(--ros-border)] bg-[var(--ros-bg)] p-4">

@@ -29,6 +29,8 @@ import { useCallback, useEffect, useState } from "react";
 
 export type CalendarViewMode = "day" | "week";
 
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
 export function useCalendarReservations(restaurantId: string | null, defaultTimeZone = "Africa/Abidjan") {
   const [date, setDate] = useState<string>(() => utcToLocalDateString(new Date(), defaultTimeZone));
   const [viewMode, setViewMode] = useState<CalendarViewMode>("day");
@@ -49,11 +51,12 @@ export function useCalendarReservations(restaurantId: string | null, defaultTime
   const [detail, setDetail] = useState<ReservationDetailPayload | null>(null);
   const [detailLoading, setDetailLoading] = useState<boolean>(false);
 
-  const weekStart = getWeekStartMonday(date);
+  const safeDate = ISO_DATE_RE.test(date) ? date : utcToLocalDateString(new Date(), defaultTimeZone);
+  const weekStart = getWeekStartMonday(safeDate);
   const weekEnd = addDaysToLocalDate(weekStart, 6);
 
   const refresh = useCallback(async () => {
-    if (!restaurantId) return;
+    if (!restaurantId || !ISO_DATE_RE.test(date)) return;
     setLoading(true);
     try {
       const [resPayload, tablesPayload, schedPayload] = await Promise.all([
@@ -115,9 +118,14 @@ export function useCalendarReservations(restaurantId: string | null, defaultTime
   const stepDate = useCallback(
     (direction: -1 | 1) => {
       const delta = viewMode === "week" ? direction * 7 : direction;
-      setDate((prev) => addDaysToLocalDate(prev, delta));
+      setDate((prev) =>
+        addDaysToLocalDate(
+          ISO_DATE_RE.test(prev) ? prev : utcToLocalDateString(new Date(), defaultTimeZone),
+          delta,
+        ),
+      );
     },
-    [viewMode],
+    [viewMode, defaultTimeZone],
   );
 
   const goToday = useCallback(() => {

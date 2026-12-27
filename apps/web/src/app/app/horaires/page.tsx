@@ -509,7 +509,9 @@ export default function HorairesPage() {
         </AlertBanner>
       ) : null}
 
-      {feedback ? <AlertBanner variant={feedback.type}>{feedback.message}</AlertBanner> : null}
+      {feedback?.type === "danger" ? (
+        <AlertBanner variant="danger">{feedback.message}</AlertBanner>
+      ) : null}
 
       {/* 1. Démarrage rapide en 1 clic */}
       {canWrite ? (

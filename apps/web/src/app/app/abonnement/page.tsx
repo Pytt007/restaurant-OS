@@ -47,7 +47,7 @@ export default function AbonnementPage() {
 
   const planChanges = usePlanChanges(
     restaurantId,
-    Boolean(overview?.permissions.canChangeBilling),
+    Boolean(overview?.permissions.canChangeBilling && overview?.subscription),
     () => {
       void refresh();
       void billing.refresh();

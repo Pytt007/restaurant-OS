@@ -276,7 +276,9 @@ export default function SallePage() {
       />
 
       {meError ? <AlertBanner variant="danger">{meError}</AlertBanner> : null}
-      {feedback ? <AlertBanner variant={feedback.type}>{feedback.message}</AlertBanner> : null}
+      {feedback?.type === "danger" ? (
+        <AlertBanner variant="danger">{feedback.message}</AlertBanner>
+      ) : null}
       {feedback ? (
         <FloatingFeedbackToast
           variant={feedback.type}

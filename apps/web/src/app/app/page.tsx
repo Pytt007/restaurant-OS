@@ -381,10 +381,11 @@ export default function AppWorkspacePage() {
         <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h1 className="text-2xl font-semibold text-[var(--ros-ink)]">
-              Contexte établissement &amp; Sécurité
+              Profil &amp; sécurité
             </h1>
             <p className="mt-1 text-sm text-[var(--ros-text-muted)]">
-              Gestion de votre identité, du restaurant actif et de la double authentification TOTP.
+              Gérez votre établissement actif, votre lien de réservation et la double
+              authentification.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -457,6 +458,16 @@ export default function AppWorkspacePage() {
                       >
                         Statut : {restaurantStatusLabelFr(activeRestaurant.status)}
                       </StatusBadge>
+                      {activeRestaurant.status === "active" ? (
+                        <a
+                          href={`/r/${activeRestaurant.slug}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className={getActionButtonClassName("secondary", "min-h-[32px] px-3 py-1 text-xs")}
+                        >
+                          Page de réservation (/r/{activeRestaurant.slug}) ↗
+                        </a>
+                      ) : null}
                     </div>
                     <FieldInput
                       id="edit-resto-name"

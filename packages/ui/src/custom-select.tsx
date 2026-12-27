@@ -398,7 +398,7 @@ export function FieldSelect({
                             : "text-[var(--ros-ink)] hover:bg-[var(--ros-bg)]"
                     }`}
                   >
-                    <span className="truncate">{opt.label}</span>
+                    <span className="break-words leading-snug">{opt.label}</span>
                     {isSelected ? (
                       <svg
                         viewBox="0 0 16 16"

@@ -363,7 +363,7 @@ export function SubscriptionOverview({
           detail={
             sub?.scheduledPlanCode
               ? `Descente programmée : ${planLabel(sub.scheduledPlanCode)} au prochain cycle`
-              : "Appliquée côté serveur sur toutes les API"
+              : "Active sur votre établissement"
           }
           badge={<NeutralBadge>{eff.effectivePlanCode.toUpperCase()}</NeutralBadge>}
         />
@@ -410,10 +410,10 @@ export function SubscriptionOverview({
         <Card className="flex flex-col gap-4">
           <div>
             <h2 className="text-base font-semibold text-[var(--ros-ink)]">
-              Consommation &amp; garde-fous serveur
+              Votre utilisation
             </h2>
             <p className="mt-0.5 text-xs text-[var(--ros-text-muted)]">
-              Toutes les limites ci-dessous sont vérifiées automatiquement côté serveur.
+              Suivi en temps réel de votre formule actuelle.
             </p>
           </div>
 

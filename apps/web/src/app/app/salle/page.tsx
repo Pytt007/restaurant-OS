@@ -55,6 +55,7 @@ export default function SallePage() {
     addTable,
     editTable,
     toggleTable,
+    quickSetupFloorPlan,
     saveZoneLayout,
     addCombination,
     addBlock,
@@ -74,8 +75,7 @@ export default function SallePage() {
   const [tableLabel, setTableLabel] = useState("");
   const [tableMin, setTableMin] = useState("1");
   const [tableMax, setTableMax] = useState("4");
-  const [tablePosX, setTablePosX] = useState("100");
-  const [tablePosY, setTablePosY] = useState("100");
+  const [autoOpenedSetup, setAutoOpenedSetup] = useState(false);
   // Édition d'une table existante
   const [editingTableId, setEditingTableId] = useState<string | null>(null);
   const [editTableZoneId, setEditTableZoneId] = useState("");
@@ -98,6 +98,10 @@ export default function SallePage() {
 
   useEffect(() => {
     if (!data) return;
+    if (!autoOpenedSetup && (data.zones.length === 0 || data.tables.length === 0)) {
+      setShowAdvancedSettings(true);
+      setAutoOpenedSetup(true);
+    }
     if (data.zones.length > 0 && !tableZoneId) {
       setTableZoneId(data.zones[0]!.id);
     }
@@ -107,7 +111,7 @@ export default function SallePage() {
     if (data.tables.length > 0 && !selectedTableId) {
       setSelectedTableId(data.tables[0]!.id);
     }
-  }, [data, tableZoneId, blockTableId, selectedTableId]);
+  }, [data, autoOpenedSetup, tableZoneId, blockTableId, selectedTableId]);
 
   async function handleCreateZone(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -126,8 +130,9 @@ export default function SallePage() {
       isActive: true,
     };
     if (data?.entitlements.floorPlan2D) {
-      body.posX = Number(tablePosX) || 0;
-      body.posY = Number(tablePosY) || 0;
+      const idx = data.tables.length;
+      body.posX = 80 + (idx % 4) * 150;
+      body.posY = 80 + Math.floor(idx / 4) * 120;
       body.width = 110;
       body.height = 74;
       body.rotation = 0;
@@ -304,6 +309,41 @@ export default function SallePage() {
 
       {data ? (
         <>
+          {/* Démarrage rapide en 1 clic si la salle est encore vide */}
+          {data.tables.length === 0 &&
+          data.permissions.canWriteTables &&
+          (data.zones.length > 0 || data.permissions.canWriteZones) ? (
+            <Card className="border-[var(--ros-brand-accent)]/35 bg-gradient-to-br from-[#FFFDF7] to-[#FFFFFF]">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <p className="text-[11px] font-bold tracking-wider text-[var(--ros-brand-primary)] uppercase">
+                    Gain de temps
+                  </p>
+                  <h2 className="mt-0.5 text-base font-semibold text-[var(--ros-ink)]">
+                    Démarrer votre salle en 1 clic
+                  </h2>
+                  <p className="mt-0.5 text-xs text-[var(--ros-text-muted)]">
+                    Crée automatiquement{" "}
+                    {data.zones.length === 0 ? "« Salle principale » et " : ""}6 tables prêtes à
+                    l&apos;emploi (T01 à T06, de 2 à 6 places), modifiables ensuite.
+                  </p>
+                </div>
+                <ActionButton
+                  variant="accent"
+                  disabled={busy}
+                  onClick={() =>
+                    void quickSetupFloorPlan(
+                      data.zones[0]?.id ?? null,
+                      Boolean(data.entitlements.floorPlan2D),
+                    )
+                  }
+                >
+                  {busy ? "Création en cours..." : "Créer 6 tables en 1 clic"}
+                </ActionButton>
+              </div>
+            </Card>
+          ) : null}
+
           {/* Sélecteur de fenêtre opérationnelle L06 (visible en Mode Exploitation) */}
           {workspaceMode !== "edition" ? (
             <Card>
@@ -495,31 +535,6 @@ export default function SallePage() {
                   value={tableMax}
                   onChange={(e) => setTableMax(e.target.value)}
                 />
-
-                {data.entitlements.floorPlan2D ? (
-                  <div className="grid grid-cols-2 gap-2">
-                    <FieldInput
-                      id="table-x"
-                      label="Position horizontale"
-                      type="number"
-                      min={FLOORPLAN_COORD_MIN}
-                      max={FLOORPLAN_COORD_MAX}
-                      step={10}
-                      value={tablePosX}
-                      onChange={(e) => setTablePosX(e.target.value)}
-                    />
-                    <FieldInput
-                      id="table-y"
-                      label="Position verticale"
-                      type="number"
-                      min={FLOORPLAN_COORD_MIN}
-                      max={FLOORPLAN_COORD_MAX}
-                      step={10}
-                      value={tablePosY}
-                      onChange={(e) => setTablePosY(e.target.value)}
-                    />
-                  </div>
-                ) : null}
 
                 <ActionButton type="submit" disabled={busy}>
                   + Ajouter table

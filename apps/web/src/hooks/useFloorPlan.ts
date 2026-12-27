@@ -161,10 +161,59 @@ export function useFloorPlan(restaurantId: string | null, defaultTimeZone = "Afr
       restaurantId
         ? runMutation(
             () => updateDiningTable(restaurantId, tableId, { posX, posY }),
-            "Coordonnées 2D de la table enregistrées côté serveur.",
+            "Position de la table enregistrée.",
           )
         : Promise.resolve(false),
     [restaurantId, runMutation],
+  );
+
+  const quickSetupFloorPlan = useCallback(
+    (existingZoneId: string | null, withFloorPlan2D: boolean) =>
+      restaurantId
+        ? runMutation(async () => {
+            let zoneId = existingZoneId;
+            if (!zoneId) {
+              const created = (await createZone(restaurantId, "Salle principale")) as {
+                id?: string;
+                zone?: { id?: string };
+              };
+              zoneId = created?.id ?? created?.zone?.id ?? null;
+              if (!zoneId) {
+                const reloaded = await fetchTablesFloor(restaurantId, { date });
+                zoneId = reloaded.zones[0]?.id ?? null;
+              }
+            }
+            if (!zoneId) {
+              throw new Error("Impossible de créer la zone principale.");
+            }
+            const starterTables = [
+              { label: "T01", minCapacity: 1, maxCapacity: 2, posX: 80, posY: 80 },
+              { label: "T02", minCapacity: 1, maxCapacity: 2, posX: 250, posY: 80 },
+              { label: "T03", minCapacity: 2, maxCapacity: 4, posX: 420, posY: 80 },
+              { label: "T04", minCapacity: 2, maxCapacity: 4, posX: 80, posY: 220 },
+              { label: "T05", minCapacity: 2, maxCapacity: 6, posX: 250, posY: 220 },
+              { label: "T06", minCapacity: 2, maxCapacity: 6, posX: 420, posY: 220 },
+            ];
+            for (const t of starterTables) {
+              const body: Record<string, unknown> = {
+                zoneId,
+                label: t.label,
+                minCapacity: t.minCapacity,
+                maxCapacity: t.maxCapacity,
+                isActive: true,
+              };
+              if (withFloorPlan2D) {
+                body.posX = t.posX;
+                body.posY = t.posY;
+                body.width = 110;
+                body.height = 74;
+                body.rotation = 0;
+              }
+              await createDiningTable(restaurantId, body);
+            }
+          }, "Salle principale et 6 tables créées avec succès !")
+        : Promise.resolve(false),
+    [restaurantId, date, runMutation],
   );
 
   const removeTable = useCallback(
@@ -265,7 +314,7 @@ export function useFloorPlan(restaurantId: string | null, defaultTimeZone = "Afr
             expectedVersion: reservation.version,
             tableId: targetTableId,
           }),
-        `Réservation ${reservation.publicReference} réaffectée vers ${targetTableLabel} (validation serveur).`,
+        `Réservation ${reservation.publicReference} placée sur ${targetTableLabel}.`,
       );
     },
     [restaurantId, runMutation],
@@ -290,6 +339,7 @@ export function useFloorPlan(restaurantId: string | null, defaultTimeZone = "Afr
     toggleTable,
     editTable,
     updateTablePosition,
+    quickSetupFloorPlan,
     removeTable,
     saveZoneLayout,
     addCombination,

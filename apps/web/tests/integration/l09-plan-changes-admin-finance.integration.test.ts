@@ -402,7 +402,21 @@ describe("L09 Intégration PG16 — Upgrades (PLAN-011/012), Downgrades programm
       client.release();
     }
 
-    // 2. DEC-076 : sans tarif approuvé -> 422 BUSINESS_RULE
+    // 2. DEC-076 : si la dernière version du plan cible n'est pas approuvée -> 422 BUSINESS_RULE
+    const unapprovedProVerId = randomUUID();
+    const unapprovedClient = await migratorPool.connect();
+    try {
+      await unapprovedClient.query(
+        `INSERT INTO plan_versions (id, plan_id, plan_code, version, entitlements, price_amount, currency, price_approved)
+         SELECT $1, '10000000-0000-4000-8000-000000000002'::uuid, 'pro', 98, entitlements, NULL, 'XOF', false
+         FROM plan_versions WHERE plan_code = 'pro' AND version = 1`,
+        [unapprovedProVerId],
+      );
+      testPlanVersionIds.push(unapprovedProVerId);
+    } finally {
+      unapprovedClient.release();
+    }
+
     const unapprovedRes = await createUpgradeOrderPost(
       req(`/api/v1/restaurants/${restaurantId}/subscription/upgrade-order`, {
         method: "POST",

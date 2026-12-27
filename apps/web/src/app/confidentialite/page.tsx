@@ -1,20 +1,24 @@
 import type { Metadata } from "next";
 import { LegalPageLayout } from "@/components/marketing/LegalPageLayout";
+import { getLegalEntityConfig } from "@/lib/legal-config";
+
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Politique de confidentialité",
   description:
-    "Politique de confidentialité provisoire de Restaurant OS conforme à la loi ivoirienne n° 2013-450 (ARTCI).",
+    "Politique de confidentialité de Restaurant OS conforme à la loi ivoirienne n° 2013-450 (ARTCI).",
 };
 
 export default function ConfidentialitePage() {
+  const legal = getLegalEntityConfig();
   return (
     <LegalPageLayout
       activeSlug="confidentialite"
       eyebrow="Protection des données personnelles"
       title="Politique de confidentialité"
       subtitle="Principes de collecte, d'isolation, de conservation et d'exercice des droits relatifs aux données personnelles sur Restaurant OS."
-      lastUpdated="Décembre 2026 (version pré-commercialisation)"
+      lastUpdated={legal.lastUpdated}
     >
       <section>
         <h2>1. Cadre réglementaire visé (Loi n° 2013-450 / ARTCI)</h2>

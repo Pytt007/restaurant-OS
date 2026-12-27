@@ -115,7 +115,7 @@ export function LegalPageLayout({
           </h1>
           <p className="mt-2 text-sm text-[var(--ros-text-muted)]">{subtitle}</p>
           <p className="mt-3 text-xs text-[var(--ros-text-muted)]">
-            Dernière mise à jour du gabarit : {lastUpdated}
+            {legalCfg.isPublished ? `Dernière mise à jour : ${lastUpdated}` : `Dernière mise à jour du gabarit : ${lastUpdated}`}
           </p>
 
           <div className="mt-8 flex flex-col gap-7 text-sm leading-relaxed text-[var(--ros-ink)] [&_h2]:text-base [&_h2]:font-bold [&_h2]:text-[var(--ros-ink)] [&_p]:mt-2 [&_ul]:mt-2 [&_ul]:list-disc [&_ul]:space-y-1.5 [&_ul]:pl-5">
@@ -124,7 +124,10 @@ export function LegalPageLayout({
         </main>
 
         <footer className="mt-8 flex flex-wrap items-center justify-between gap-4 border-t border-[var(--ros-border)] pt-5 text-xs text-[var(--ros-text-muted)]">
-          <span>© 2026 Restaurant OS · Plateforme de réservation et gestion de salle.</span>
+          <span>
+            © 2026 Restaurant OS{legalCfg.companyName ? ` — ${legalCfg.companyName}` : ""} ·
+            Plateforme de réservation et gestion de salle.
+          </span>
           <div className="flex flex-wrap items-center gap-4">
             <Link href="/" className="hover:text-[var(--ros-ink)]">
               Accueil

@@ -1,20 +1,26 @@
 import type { Metadata } from "next";
 import { LegalPageLayout } from "@/components/marketing/LegalPageLayout";
+import { getLegalEntityConfig } from "@/lib/legal-config";
+import { resolvePublicPricingConfig } from "@/lib/pricing-config";
+
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Conditions générales d'utilisation",
   description:
-    "Conditions générales d'utilisation provisoires de Restaurant OS : périmètre V1, accès, sécurité, formules Starter/Pro/Premium et portabilité des données.",
+    "Conditions générales d'utilisation de Restaurant OS : périmètre V1, accès, sécurité, formules Starter/Pro/Premium et portabilité des données.",
 };
 
 export default function CguPage() {
+  const legal = getLegalEntityConfig();
+  const pricing = resolvePublicPricingConfig();
   return (
     <LegalPageLayout
       activeSlug="cgu"
       eyebrow="Cadre contractuel"
       title="Conditions générales d'utilisation (CGU)"
       subtitle="Règles d'accès et d'utilisation de la plateforme SaaS Restaurant OS pour les établissements et leurs collaborateurs."
-      lastUpdated="Décembre 2026 (version pré-commercialisation)"
+      lastUpdated={legal.lastUpdated}
     >
       <section>
         <h2>1. Objet et périmètre exact du service (V1)</h2>
@@ -58,12 +64,21 @@ export default function CguPage() {
           L&apos;activation d&apos;un premier établissement au sein d&apos;une organisation ouvre un
           essai Pro de 14 jours sans carte bancaire préalable.
         </p>
-        <p>
-          <strong>Tarifs sur demande :</strong> la grille tarifaire officielle et les conditions
-          générales de vente (CGV) feront l&apos;objet d&apos;une publication et d&apos;une
-          approbation formelle avant toute commercialisation active (Gate EXT-04). Aucun paiement
-          réel ni facturation FNE n&apos;est actif durant la phase pré-commerciale.
-        </p>
+        {pricing.pricingPublicEnabled ? (
+          <p>
+            <strong>Tarification mensuelle officielle :</strong> la grille tarifaire mensuelle
+            applicable aux trois formules est affichée publiquement sur la page d&apos;accueil ainsi
+            que dans l&apos;espace Abonnement de chaque établissement. Aucun prélèvement automatique
+            n&apos;est effectué sans validation explicite du propriétaire.
+          </p>
+        ) : (
+          <p>
+            <strong>Tarifs sur demande :</strong> la grille tarifaire officielle et les conditions
+            générales de vente (CGV) feront l&apos;objet d&apos;une publication et d&apos;une
+            approbation formelle avant toute commercialisation active (Gate EXT-04). Aucun paiement
+            réel ni facturation FNE n&apos;est actif durant la phase pré-commerciale.
+          </p>
+        )}
       </section>
 
       <section>

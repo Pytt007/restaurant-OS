@@ -2,10 +2,12 @@ import type { Metadata } from "next";
 import { LegalPageLayout } from "@/components/marketing/LegalPageLayout";
 import { getLegalEntityConfig } from "@/lib/legal-config";
 
+export const dynamic = "force-dynamic";
+
 export const metadata: Metadata = {
   title: "Mentions légales",
   description:
-    "Mentions légales provisoires de la plateforme Restaurant OS (éditeur, hébergement cible, propriété intellectuelle).",
+    "Mentions légales officielles de la plateforme Restaurant OS : éditeur, siège social, immatriculation RCCM, hébergement et propriété intellectuelle.",
 };
 
 export default function MentionsLegalesPage() {
@@ -72,20 +74,20 @@ export default function MentionsLegalesPage() {
       </section>
 
       <section>
-        <h2>2. Hébergement et infrastructure technique cible</h2>
+        <h2>2. Hébergement et infrastructure technique</h2>
         <p>
-          L&apos;architecture logicielle de Restaurant OS est conçue pour fonctionner sur une
-          infrastructure cloud isolée par établissement (PostgreSQL avec Row-Level Security stricte
-          et exécution edge/workers) :
+          La plateforme Restaurant OS fonctionne sur une infrastructure cloud isolée par
+          établissement (PostgreSQL managé avec Row-Level Security stricte et exécution edge
+          Cloudflare Workers) :
         </p>
         <ul>
           <li>
-            <strong>Exécution applicative &amp; stockage objet temporaire :</strong> infrastructure
-            cloud cible en cours de contractualisation (Gate EXT-05).
+            <strong>Exécution applicative &amp; réseau :</strong> Cloudflare Workers (TLS strict,
+            isolation réseau et contrôle de débit).
           </li>
           <li>
-            <strong>Base de données relationnelle :</strong> PostgreSQL 16 managé avec sauvegardes
-            et chiffrement au repos et en transit (TLS).
+            <strong>Base de données relationnelle :</strong> PostgreSQL managé avec sauvegardes et
+            chiffrement au repos et en transit (TLS).
           </li>
         </ul>
       </section>

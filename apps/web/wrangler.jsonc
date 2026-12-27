@@ -40,7 +40,13 @@
         "BREVO_SENDER_EMAIL": "cyborgaagence@gmail.com",
         "BREVO_SENDER_NAME": "Restaurant OS",
         "OBJECT_STORAGE_PROVIDER": "local",
-        "REAUTH_FRESHNESS_SECONDS": "900"
+        "REAUTH_FRESHNESS_SECONDS": "900",
+        "LEGAL_PUBLISHED": "true",
+        "LEGAL_COMPANY_NAME": "CYBORGA AGENCY SARL (SARLU — Capital social : 1 000 000 F CFA)",
+        "LEGAL_ADDRESS": "Cocody, Akouédo face au marché, Lot n° 283, Îlot n° 28 — 08 BP 1610 Abidjan 08, Côte d'Ivoire",
+        "LEGAL_RCCM_NCC": "RCCM CI-ABJ-03-2022-B13-06118 (Tribunal de Commerce d'Abidjan, 07/07/2022)",
+        "LEGAL_DIRECTOR_NAME": "ZAKPA Nesmond Guy Silvere (Gérant)",
+        "LEGAL_CONTACT_EMAIL": "cyborgaagence@gmail.com"
       },
       // Stockage exports Staging : "local" = stockage transactionnel dans PostgreSQL (export_artifacts.archive_bytes, 0 carte requise).
       // Pour basculer sur Cloudflare R2 après activation dans le Dashboard : passer OBJECT_STORAGE_PROVIDER à "r2" et décommenter :
@@ -73,7 +79,13 @@
         "PAYMENT_PROVIDER": "fake",
         "EMAIL_PROVIDER": "fake",
         "OBJECT_STORAGE_PROVIDER": "r2",
-        "REAUTH_FRESHNESS_SECONDS": "900"
+        "REAUTH_FRESHNESS_SECONDS": "900",
+        "LEGAL_PUBLISHED": "true",
+        "LEGAL_COMPANY_NAME": "CYBORGA AGENCY SARL (SARLU — Capital social : 1 000 000 F CFA)",
+        "LEGAL_ADDRESS": "Cocody, Akouédo face au marché, Lot n° 283, Îlot n° 28 — 08 BP 1610 Abidjan 08, Côte d'Ivoire",
+        "LEGAL_RCCM_NCC": "RCCM CI-ABJ-03-2022-B13-06118 (Tribunal de Commerce d'Abidjan, 07/07/2022)",
+        "LEGAL_DIRECTOR_NAME": "ZAKPA Nesmond Guy Silvere (Gérant)",
+        "LEGAL_CONTACT_EMAIL": "cyborgaagence@gmail.com"
       }
       // À compléter avant go-live production (cf. docs/compliance/L14_COMPLIANCE_AND_EXTERNAL_GATES.md) :
       // 1. Définir APP_URL et BETTER_AUTH_URL sur le domaine HTTPS final

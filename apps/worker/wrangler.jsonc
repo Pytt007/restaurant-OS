@@ -51,8 +51,8 @@
         "crons": ["*/15 * * * *"]
       },
       "vars": {
-        "APP_ENV": "production"
-        // Définir APP_URL sur le domaine HTTPS de production avant déploiement
+        "APP_ENV": "production",
+        "APP_URL": "https://restaurant-os-web-prod.cyborgaagence.workers.dev"
       }
     }
   }

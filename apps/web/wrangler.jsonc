@@ -76,14 +76,18 @@
       "vars": {
         "APP_ENV": "production",
         "NODE_ENV": "production",
+        "APP_URL": "https://restaurant-os-web-prod.cyborgaagence.workers.dev",
+        "BETTER_AUTH_URL": "https://restaurant-os-web-prod.cyborgaagence.workers.dev",
         "APP_DEFAULT_TIMEZONE": "Africa/Abidjan",
         "LOG_LEVEL": "info",
         "PRICING_PUBLIC_ENABLED": "true",
         "REAL_PAYMENTS_ENABLED": "false",
         "WHATSAPP_ENABLED": "false",
         "PAYMENT_PROVIDER": "fake",
-        "EMAIL_PROVIDER": "fake",
-        "OBJECT_STORAGE_PROVIDER": "r2",
+        "EMAIL_PROVIDER": "brevo",
+        "BREVO_SENDER_EMAIL": "cyborgaagence@gmail.com",
+        "BREVO_SENDER_NAME": "Restaurant OS",
+        "OBJECT_STORAGE_PROVIDER": "local",
         "REAUTH_FRESHNESS_SECONDS": "900",
         "LEGAL_PUBLISHED": "true",
         "LEGAL_COMPANY_NAME": "CYBORGA AGENCY SARL (SARLU — Capital social : 1 000 000 F CFA)",
@@ -96,13 +100,16 @@
         "FNE_TAX_REGIME": "TEE",
         "FNE_ESTABLISHMENT": "CYBORGA AGENCY SARL",
         "FNE_POINT_OF_SALE": "Siège Abidjan"
-      }
-      // À compléter avant go-live production (cf. docs/compliance/L14_COMPLIANCE_AND_EXTERNAL_GATES.md) :
-      // 1. Définir APP_URL et BETTER_AUTH_URL sur le domaine HTTPS final
-      // 2. Activer EMAIL_PROVIDER="brevo" + BREVO_SENDER_EMAIL + BREVO_SENDER_NAME (et secrets BREVO_API_KEY + BREVO_API_BASE_URL)
-      // 3. Décommenter les bindings Cloudflare Production :
+      },
+      // Stockage exports Production : "local" = stockage transactionnel dans PostgreSQL (export_artifacts.archive_bytes, 0 carte requise).
+      // Pour basculer sur Cloudflare R2 après activation dans le Dashboard : passer OBJECT_STORAGE_PROVIDER à "r2" et décommenter :
       // "r2_buckets": [{ "binding": "ROS_PORTABILITY_BUCKET", "bucket_name": "restaurant-os-prod-portability" }],
-      // "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "<HYPERDRIVE_PROD_ID>" }]
+      "hyperdrive": [
+        {
+          "binding": "HYPERDRIVE",
+          "id": "4748e298126f43e0875b4077f33964f4"
+        }
+      ]
     }
   }
 }

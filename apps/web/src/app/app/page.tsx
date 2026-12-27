@@ -2,6 +2,7 @@
 
 import { AppShellL02 } from "@/components/AppShellL02";
 import { FloatingFeedbackToast } from "@/components/FloatingFeedbackToast";
+import { TotpQrCard } from "@/components/TotpQrCard";
 import {
   clearCachedMeSession,
   getCachedMeSession,
@@ -522,26 +523,13 @@ export default function AppWorkspacePage() {
             {totpSetup ? (
               <div className="mt-4 flex flex-col gap-3">
                 <AlertBanner variant="pending" title="Configuration TOTP en attente">
-                  Ajoutez l&apos;URI dans votre application TOTP puis saisissez un code à 6 chiffres
-                  pour finaliser l&apos;activation.
+                  Scannez le QR Code ci-dessous dans votre application d&apos;authentification puis
+                  saisissez un code à 6 chiffres pour finaliser l&apos;activation.
                 </AlertBanner>
-                <div className="rounded-[var(--ros-radius-control)] border border-[var(--ros-border)] bg-[var(--ros-bg)] p-3">
-                  <p className="text-xs font-medium text-[var(--ros-text-muted)]">URI TOTP</p>
-                  <code className="mt-1 block break-all text-xs text-[var(--ros-ink)]">
-                    {totpSetup.totpURI}
-                  </code>
-                </div>
-
-                <div className="rounded-[var(--ros-radius-control)] border border-[var(--ros-border)] bg-[var(--ros-bg)] p-3">
-                  <p className="text-xs font-medium text-[var(--ros-text-muted)]">
-                    Codes de secours (usage unique — sauvegardez-les maintenant)
-                  </p>
-                  <ul className="mt-2 grid grid-cols-2 gap-1.5 font-mono text-xs text-[var(--ros-ink)]">
-                    {totpSetup.backupCodes.map((code) => (
-                      <li key={code}>{code}</li>
-                    ))}
-                  </ul>
-                </div>
+                <TotpQrCard
+                  totpURI={totpSetup.totpURI}
+                  backupCodes={totpSetup.backupCodes}
+                />
 
                 {!me.user.twoFactorEnabled ? (
                   <form onSubmit={handleVerifyTotp} className="flex flex-col gap-3">

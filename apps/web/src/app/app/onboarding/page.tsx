@@ -13,7 +13,9 @@ import {
   FieldInput,
   FieldSelect,
   getActionButtonClassName,
+  LoadingSkeleton,
   NeutralBadge,
+  PageHeader,
   StatusBadge,
 } from "@ros/ui";
 import Link from "next/link";
@@ -21,11 +23,11 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 
 const COMMON_TIMEZONES = [
-  "Africa/Abidjan",
-  "Africa/Dakar",
-  "Africa/Accra",
-  "Africa/Lagos",
-  "Europe/Paris",
+  { value: "Africa/Abidjan", label: "Abidjan (GMT+0) — Africa/Abidjan" },
+  { value: "Africa/Dakar", label: "Dakar (GMT+0) — Africa/Dakar" },
+  { value: "Africa/Accra", label: "Accra (GMT+0) — Africa/Accra" },
+  { value: "Africa/Lagos", label: "Lagos (GMT+1) — Africa/Lagos" },
+  { value: "Europe/Paris", label: "Paris (CET/CEST) — Europe/Paris" },
 ] as const;
 
 export default function OnboardingPage() {
@@ -129,32 +131,44 @@ export default function OnboardingPage() {
 
   if (loading) {
     return (
-      <div className="flex w-full flex-col gap-4 py-4">
-        <p className="text-sm text-[var(--ros-text-muted)]">Chargement de votre espace...</p>
+      <div className="flex w-full flex-col gap-5 py-2" aria-label="Chargement de votre espace">
+        <div className="flex flex-col gap-2">
+          <LoadingSkeleton className="h-4 w-40" />
+          <LoadingSkeleton className="h-8 w-80 max-w-full" />
+        </div>
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          <Card className="flex flex-col gap-3">
+            <LoadingSkeleton className="h-5 w-36" />
+            <LoadingSkeleton className="h-11 w-full" />
+            <LoadingSkeleton className="h-10 w-44" />
+          </Card>
+          <Card className="flex flex-col gap-3">
+            <LoadingSkeleton className="h-5 w-36" />
+            <LoadingSkeleton className="h-11 w-full" />
+            <LoadingSkeleton className="h-11 w-full" />
+            <LoadingSkeleton className="h-10 w-44" />
+          </Card>
+        </div>
       </div>
     );
   }
 
   return (
     <div className="flex w-full flex-col gap-6">
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <div className="mb-2 flex flex-wrap items-center gap-2">
+      <PageHeader
+        eyebrow="Restaurant OS / Configuration initiale"
+        title="Créer votre organisation & établissement"
+        description="Un seul essai Pro de 14 jours est accordé par organisation et démarre uniquement lorsque vous activez votre établissement."
+        actions={
+          <>
             <NeutralBadge>Configuration initiale</NeutralBadge>
             <StatusBadge variant="pending">Brouillon (essai non démarré)</StatusBadge>
-          </div>
-          <h1 className="text-2xl font-semibold text-[var(--ros-ink)]">
-            Configuration initiale organisation &amp; restaurant
-          </h1>
-          <p className="mt-1 text-sm text-[var(--ros-text-muted)]">
-            Un seul essai Pro de 14 jours est accordé par organisation et ne commence
-            qu&apos;après activation explicite de l&apos;établissement.
-          </p>
-        </div>
-        <Link href="/app" className={getActionButtonClassName("secondary")}>
-          Retour à l&apos;espace
-        </Link>
-      </header>
+            <Link href="/app" className={getActionButtonClassName("secondary")}>
+              Retour à l&apos;espace
+            </Link>
+          </>
+        }
+      />
 
       {error ? <AlertBanner variant="danger">{error}</AlertBanner> : null}
       {success ? <AlertBanner variant="success">{success}</AlertBanner> : null}
@@ -178,8 +192,13 @@ export default function OnboardingPage() {
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <Card>
-          <h2 className="text-base font-semibold text-[var(--ros-ink)]">1. Organisation</h2>
-          <p className="mt-1 text-xs text-[var(--ros-text-muted)]">
+          <div className="flex items-center gap-2.5">
+            <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--ros-action-primary-bg)] text-xs font-bold text-[var(--ros-action-primary-text)]">
+              1
+            </span>
+            <h2 className="text-base font-semibold text-[var(--ros-ink)]">Organisation</h2>
+          </div>
+          <p className="mt-1.5 text-xs text-[var(--ros-text-muted)]">
             Regroupe un ou plusieurs établissements sous une même entité.
           </p>
 
@@ -219,8 +238,13 @@ export default function OnboardingPage() {
         </Card>
 
         <Card>
-          <h2 className="text-base font-semibold text-[var(--ros-ink)]">2. Restaurant</h2>
-          <p className="mt-1 text-xs text-[var(--ros-text-muted)]">
+          <div className="flex items-center gap-2.5">
+            <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--ros-action-primary-bg)] text-xs font-bold text-[var(--ros-action-primary-text)]">
+              2
+            </span>
+            <h2 className="text-base font-semibold text-[var(--ros-ink)]">Restaurant</h2>
+          </div>
+          <p className="mt-1.5 text-xs text-[var(--ros-text-muted)]">
             Créé en statut brouillon avec le fuseau horaire du restaurant.
           </p>
 
@@ -246,13 +270,13 @@ export default function OnboardingPage() {
 
             <FieldSelect
               id="resto-tz"
-              label="Fuseau horaire (IANA)"
+              label="Fuseau horaire"
               value={timezone}
               onChange={(e) => setTimezone(e.target.value)}
             >
               {COMMON_TIMEZONES.map((tz) => (
-                <option key={tz} value={tz}>
-                  {tz}
+                <option key={tz.value} value={tz.value}>
+                  {tz.label}
                 </option>
               ))}
             </FieldSelect>

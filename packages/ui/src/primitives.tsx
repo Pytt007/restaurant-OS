@@ -4,10 +4,12 @@ import type {
   HTMLAttributes,
   InputHTMLAttributes,
   ReactNode,
-  SelectHTMLAttributes,
 } from "react";
 import { AnimatedCounter } from "./animated-counter";
+import { FieldSelect, type FieldSelectProps } from "./custom-select";
 import type { ActionVariant, BusinessStatusVariant } from "./tokens";
+
+export { FieldSelect, type FieldSelectProps };
 
 export interface CardProps extends HTMLAttributes<HTMLDivElement> {
   children: ReactNode;
@@ -132,65 +134,11 @@ export function FieldInput({ id, label, hint, error, className = "", ...props }:
         id={id}
         aria-invalid={error ? true : undefined}
         aria-describedby={error ? `${id}-error` : hint ? `${id}-hint` : undefined}
-        className={`min-h-[42px] w-full rounded-[var(--ros-radius-control)] border bg-[var(--ros-surface)] px-3.5 py-2 text-sm text-[var(--ros-ink)] transition-[border-color,box-shadow,background-color] duration-150 placeholder:text-[var(--ros-text-muted)] hover:border-[#D4D4D8] ${
+        className={`min-h-[42px] w-full rounded-[var(--ros-radius-control)] border bg-[var(--ros-surface)] px-3.5 py-2 text-sm text-[var(--ros-ink)] shadow-[0_1px_2px_rgba(17,17,17,0.03)] transition-[border-color,box-shadow,background-color] duration-150 placeholder:text-[var(--ros-text-muted)]/75 hover:border-[#C8C8D0] focus:border-[var(--ros-brand-primary)] focus:ring-2 focus:ring-[var(--ros-brand-primary)]/15 focus:outline-none disabled:cursor-not-allowed disabled:bg-[var(--ros-bg)] disabled:text-[var(--ros-text-muted)] ${
           error ? "border-[var(--ros-danger)]" : "border-[var(--ros-border)]"
         } ${className}`.trim()}
         {...props}
       />
-      {hint && !error ? (
-        <p id={`${id}-hint`} className="text-xs text-[var(--ros-text-muted)]">
-          {hint}
-        </p>
-      ) : null}
-      {error ? (
-        <p id={`${id}-error`} role="alert" className="text-xs font-medium text-[var(--ros-danger)]">
-          {error}
-        </p>
-      ) : null}
-    </div>
-  );
-}
-
-export interface FieldSelectProps extends SelectHTMLAttributes<HTMLSelectElement> {
-  id: string;
-  label: string;
-  labelSize?: "xs" | "sm";
-  hint?: string;
-  error?: string;
-  children: ReactNode;
-}
-
-/** Champ `<select>` standardisé. */
-export function FieldSelect({
-  id,
-  label,
-  labelSize = "xs",
-  hint,
-  error,
-  className = "",
-  children,
-  ...props
-}: FieldSelectProps) {
-  const labelClass =
-    labelSize === "sm"
-      ? "text-sm font-semibold text-[var(--ros-ink)]"
-      : "text-xs font-semibold text-[var(--ros-ink)]";
-  return (
-    <div className="flex flex-col gap-1.5">
-      <label htmlFor={id} className={labelClass}>
-        {label}
-      </label>
-      <select
-        id={id}
-        aria-invalid={error ? true : undefined}
-        aria-describedby={error ? `${id}-error` : hint ? `${id}-hint` : undefined}
-        className={`min-h-[42px] w-full max-w-full rounded-[var(--ros-radius-control)] border bg-[var(--ros-surface)] px-3 py-2 text-sm text-[var(--ros-ink)] transition-[border-color,box-shadow,background-color] duration-150 hover:border-[#D4D4D8] ${
-          error ? "border-[var(--ros-danger)]" : "border-[var(--ros-border)]"
-        } ${className}`.trim()}
-        {...props}
-      >
-        {children}
-      </select>
       {hint && !error ? (
         <p id={`${id}-hint`} className="text-xs text-[var(--ros-text-muted)]">
           {hint}

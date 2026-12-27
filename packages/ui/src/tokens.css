@@ -169,6 +169,127 @@ body {
   outline-offset: 3px;
 }
 
+/* Contrôles de formulaire modernes Obsidian & Ambre (zéro rendu OS daté sur cases, radios, dates/heures) */
+input[type="checkbox"]:not(.ros-raw-input) {
+  appearance: none;
+  -webkit-appearance: none;
+  display: inline-grid;
+  place-content: center;
+  width: 18px;
+  height: 18px;
+  min-width: 18px;
+  min-height: 18px;
+  border-radius: 6px;
+  border: 1.5px solid #cfcfd6;
+  background-color: var(--ros-surface);
+  cursor: pointer;
+  flex-shrink: 0;
+  vertical-align: middle;
+  transition:
+    background-color 140ms var(--ros-ease-standard),
+    border-color 140ms var(--ros-ease-standard),
+    box-shadow 140ms var(--ros-ease-standard),
+    transform 120ms var(--ros-ease-out);
+}
+
+input[type="checkbox"]:not(.ros-raw-input):hover:not(:disabled) {
+  border-color: var(--ros-brand-primary);
+  background-color: var(--ros-brand-cream);
+}
+
+input[type="checkbox"]:not(.ros-raw-input):checked {
+  border-color: var(--ros-action-primary-bg);
+  background-color: var(--ros-action-primary-bg);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14' fill='none'%3E%3Cpath d='M2.8 7.4L5.6 10.2L11.2 4' stroke='%23FBBF24' stroke-width='2.1' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: 12px 12px;
+}
+
+input[type="checkbox"]:not(.ros-raw-input):active:not(:disabled) {
+  transform: scale(0.94);
+}
+
+input[type="checkbox"]:not(.ros-raw-input):disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+input[type="radio"]:not(.ros-raw-input) {
+  appearance: none;
+  -webkit-appearance: none;
+  display: inline-grid;
+  place-content: center;
+  width: 18px;
+  height: 18px;
+  min-width: 18px;
+  min-height: 18px;
+  border-radius: 9999px;
+  border: 1.5px solid #cfcfd6;
+  background-color: var(--ros-surface);
+  cursor: pointer;
+  flex-shrink: 0;
+  vertical-align: middle;
+  transition:
+    border-color 140ms var(--ros-ease-standard),
+    background-color 140ms var(--ros-ease-standard),
+    box-shadow 140ms var(--ros-ease-standard);
+}
+
+input[type="radio"]:not(.ros-raw-input):hover:not(:disabled) {
+  border-color: var(--ros-brand-primary);
+}
+
+input[type="radio"]:not(.ros-raw-input):checked {
+  border-color: var(--ros-action-primary-bg);
+  background-color: var(--ros-action-primary-bg);
+  box-shadow: inset 0 0 0 4px var(--ros-action-primary-bg);
+  background-image: radial-gradient(circle, var(--ros-brand-gold) 0%, var(--ros-brand-gold) 38%, transparent 42%);
+}
+
+input[type="date"],
+input[type="time"],
+input[type="datetime-local"] {
+  color-scheme: light;
+  font-variant-numeric: tabular-nums;
+}
+
+input[type="date"]::-webkit-calendar-picker-indicator,
+input[type="time"]::-webkit-calendar-picker-indicator,
+input[type="datetime-local"]::-webkit-calendar-picker-indicator {
+  cursor: pointer;
+  opacity: 0.65;
+  border-radius: 6px;
+  padding: 3px;
+  transition: opacity 140ms var(--ros-ease-standard), background-color 140ms var(--ros-ease-standard);
+}
+
+input[type="date"]::-webkit-calendar-picker-indicator:hover,
+input[type="time"]::-webkit-calendar-picker-indicator:hover,
+input[type="datetime-local"]::-webkit-calendar-picker-indicator:hover {
+  opacity: 1;
+  background-color: var(--ros-brand-cream);
+}
+
+.ros-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: #d4d4d8 transparent;
+}
+
+.ros-scrollbar::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.ros-scrollbar::-webkit-scrollbar-thumb {
+  background-color: #d4d4d8;
+  border-radius: 9999px;
+}
+
+.ros-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
 /* Préférences d'affichage locales optionnelles (compact & confidentialité) */
 body.ros-compact [data-ros-card="true"] {
   padding: 14px;

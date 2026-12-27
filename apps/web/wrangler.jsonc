@@ -46,7 +46,12 @@
         "LEGAL_ADDRESS": "Cocody, Akouédo face au marché, Lot n° 283, Îlot n° 28 — 08 BP 1610 Abidjan 08, Côte d'Ivoire",
         "LEGAL_RCCM_NCC": "RCCM CI-ABJ-03-2022-B13-06118 · IDU CI-2022-0028698 X (CEPICI) · Centre des Impôts SAID RIVIERA 2",
         "LEGAL_DIRECTOR_NAME": "ZAKPA Nesmond Guy Silvere (Gérant)",
-        "LEGAL_CONTACT_EMAIL": "cyborgaagence@gmail.com"
+        "LEGAL_CONTACT_EMAIL": "cyborgaagence@gmail.com",
+        "FNE_ENABLED": "true",
+        "FNE_MODE": "portal_manual",
+        "FNE_TAX_REGIME": "TEE",
+        "FNE_ESTABLISHMENT": "CYBORGA AGENCY SARL",
+        "FNE_POINT_OF_SALE": "Siège Abidjan"
       },
       // Stockage exports Staging : "local" = stockage transactionnel dans PostgreSQL (export_artifacts.archive_bytes, 0 carte requise).
       // Pour basculer sur Cloudflare R2 après activation dans le Dashboard : passer OBJECT_STORAGE_PROVIDER à "r2" et décommenter :
@@ -85,7 +90,12 @@
         "LEGAL_ADDRESS": "Cocody, Akouédo face au marché, Lot n° 283, Îlot n° 28 — 08 BP 1610 Abidjan 08, Côte d'Ivoire",
         "LEGAL_RCCM_NCC": "RCCM CI-ABJ-03-2022-B13-06118 · IDU CI-2022-0028698 X (CEPICI) · Centre des Impôts SAID RIVIERA 2",
         "LEGAL_DIRECTOR_NAME": "ZAKPA Nesmond Guy Silvere (Gérant)",
-        "LEGAL_CONTACT_EMAIL": "cyborgaagence@gmail.com"
+        "LEGAL_CONTACT_EMAIL": "cyborgaagence@gmail.com",
+        "FNE_ENABLED": "true",
+        "FNE_MODE": "portal_manual",
+        "FNE_TAX_REGIME": "TEE",
+        "FNE_ESTABLISHMENT": "CYBORGA AGENCY SARL",
+        "FNE_POINT_OF_SALE": "Siège Abidjan"
       }
       // À compléter avant go-live production (cf. docs/compliance/L14_COMPLIANCE_AND_EXTERNAL_GATES.md) :
       // 1. Définir APP_URL et BETTER_AUTH_URL sur le domaine HTTPS final

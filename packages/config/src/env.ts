@@ -33,6 +33,17 @@ export const serverEnvSchema = z
     JEKO_WEBHOOK_SECRET: z.string().min(1).optional(),
     JEKO_DEFAULT_PAYMENT_METHOD: z.enum(["wave", "orange", "mtn", "moov", "djamo"]).optional(),
     JEKO_AMOUNT_MULTIPLIER: z.enum(["1", "100"]).optional(),
+    FNE_ENABLED: booleanString,
+    FNE_MODE: z.enum(["disabled", "portal_manual", "dgi_api"]).default("disabled"),
+    FNE_API_BASE_URL: z.string().url().optional(),
+    FNE_API_KEY: z.string().min(1).optional(),
+    FNE_ISSUER_NCC: z
+      .string()
+      .regex(/^[0-9]{7}[A-Z]$/, "Le NCC DGI doit comporter 7 chiffres suivis d'une lettre majuscule.")
+      .optional(),
+    FNE_POINT_OF_SALE: z.string().min(1).max(80).optional(),
+    FNE_ESTABLISHMENT: z.string().min(1).max(120).optional(),
+    FNE_TAX_REGIME: z.enum(["TEE", "RME", "RSI", "RNI"]).default("TEE"),
     EMAIL_PROVIDER: z.enum(["fake", "brevo"]).default("fake"),
     BREVO_API_KEY: z.string().min(1).optional(),
     BREVO_API_BASE_URL: z.string().url().optional(),
@@ -121,6 +132,29 @@ export const serverEnvSchema = z
           });
         }
       }
+      if (env.FNE_ENABLED && env.FNE_MODE === "dgi_api") {
+        if (!env.FNE_API_BASE_URL?.trim().startsWith("https://")) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ["FNE_API_BASE_URL"],
+            message: "FNE_API_BASE_URL (HTTPS) est obligatoire lorsque FNE_MODE=dgi_api.",
+          });
+        }
+        if (!env.FNE_API_KEY?.trim()) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ["FNE_API_KEY"],
+            message: "FNE_API_KEY est obligatoire lorsque FNE_MODE=dgi_api.",
+          });
+        }
+        if (!env.FNE_ISSUER_NCC?.trim()) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ["FNE_ISSUER_NCC"],
+            message: "FNE_ISSUER_NCC (8 caractères DGI) est obligatoire lorsque FNE_MODE=dgi_api.",
+          });
+        }
+      }
       if (env.EMAIL_PROVIDER === "brevo") {
         if (!env.BREVO_API_KEY?.trim()) {
           ctx.addIssue({
@@ -147,6 +181,29 @@ export const serverEnvSchema = z
     }
 
     if (env.APP_ENV === "local" || env.APP_ENV === "test") {
+      if (env.FNE_ENABLED && env.FNE_MODE === "dgi_api") {
+        if (!env.FNE_API_BASE_URL?.trim().startsWith("https://")) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ["FNE_API_BASE_URL"],
+            message: "FNE_API_BASE_URL (HTTPS) est obligatoire lorsque FNE_MODE=dgi_api.",
+          });
+        }
+        if (!env.FNE_API_KEY?.trim()) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ["FNE_API_KEY"],
+            message: "FNE_API_KEY est obligatoire lorsque FNE_MODE=dgi_api.",
+          });
+        }
+        if (!env.FNE_ISSUER_NCC?.trim()) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ["FNE_ISSUER_NCC"],
+            message: "FNE_ISSUER_NCC (8 caractères DGI) est obligatoire lorsque FNE_MODE=dgi_api.",
+          });
+        }
+      }
       if (env.EMAIL_PROVIDER === "brevo") {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
@@ -173,6 +230,13 @@ export const serverEnvSchema = z
           code: z.ZodIssueCode.custom,
           path: ["PAYMENT_PROVIDER_MODE"],
           message: "PAYMENT_PROVIDER_MODE=jeko_live est interdit en local/test.",
+        });
+      }
+      if (env.FNE_MODE === "dgi_api") {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["FNE_MODE"],
+          message: "FNE_MODE=dgi_api est interdit en environnement local/test.",
         });
       }
     }

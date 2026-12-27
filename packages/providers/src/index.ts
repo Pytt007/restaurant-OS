@@ -4,6 +4,7 @@ import path from "node:path";
 
 export * from "./brevo";
 export * from "./email-simulator";
+export * from "./fne-dgi";
 export * from "./jeko";
 export * from "./jeko-live";
 export * from "./r2-storage";

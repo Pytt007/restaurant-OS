@@ -1,5 +1,6 @@
 "use client";
 
+import { BrandLogo } from "@/components/BrandLogo";
 import { clearCachedMeSession } from "@/hooks/useMeSession";
 import { formatAuthErrorFr, type AuthErrorPayload } from "@/lib/auth-errors";
 import { sanitizeRelativeNextPath } from "@/lib/invitation-client";
@@ -57,28 +58,8 @@ export default function InscriptionPage() {
   return (
     <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center px-4 py-10">
       <div className="ros-anim-header mb-5 flex items-center justify-between gap-3">
-        <Link
-          href="/"
-          className="inline-flex items-center gap-2.5 text-lg font-extrabold tracking-tight text-[var(--ros-ink)]"
-        >
-          <span
-            aria-hidden="true"
-            className="grid h-8 w-8 place-items-center rounded-[10px] bg-[var(--ros-brand-accent)] text-[#111111]"
-          >
-            <svg
-              width="18"
-              height="18"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.8"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <path d="M3 18h18M4 15a8 8 0 0 1 16 0H4ZM12 5V3M10 3h4" />
-            </svg>
-          </span>
-          Restaurant<span className="text-[var(--ros-brand-primary)]">OS</span>
+        <Link href="/" aria-label="DJI'DÈDI, accueil" className="inline-flex items-center">
+          <BrandLogo variant="full" tone="dark" height={24} />
         </Link>
         <Link
           href={

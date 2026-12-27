@@ -175,7 +175,7 @@ export default function CalendrierPage() {
   return (
     <AppShellL02 me={me}>
       <PageHeader
-        eyebrow="Restaurant OS / Exploitation"
+        eyebrow="DJI'DÈDI / Exploitation"
         title="Calendrier des réservations"
         description={`Organisez votre service et ajustez vos tables sans conflit (${timeZone}).`}
         actions={

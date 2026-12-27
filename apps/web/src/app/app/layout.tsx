@@ -4,8 +4,8 @@ import type { ReactNode } from "react";
 
 export const metadata: Metadata = {
   title: {
-    default: "Espace restaurateur — Restaurant OS",
-    template: "%s — Restaurant OS",
+    default: "Espace restaurateur — DJI'DÈDI",
+    template: "%s — DJI'DÈDI",
   },
 };
 

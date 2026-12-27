@@ -1,8 +1,9 @@
 "use client";
 
+import { BrandLogo } from "@/components/BrandLogo";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { ArrowCircleIcon, ClocheIcon, MenuBurgerIcon } from "./LandingIcons";
+import { ArrowCircleIcon, MenuBurgerIcon } from "./LandingIcons";
 
 export function LandingHeader() {
   const [menuOpen, setMenuOpen] = useState(false);
@@ -32,11 +33,8 @@ export function LandingHeader() {
   return (
     <header ref={headerRef} className="ros-topbar">
       <div className="ros-logo-area">
-        <Link href="/" className="ros-brand" aria-label="Restaurant OS, accueil">
-          <span className="ros-brandmark">
-            <ClocheIcon className="h-6 w-6" />
-          </span>
-          Restaurant<span><em>OS</em></span>
+        <Link href="/" className="ros-brand" aria-label="DJI'DÈDI, accueil">
+          <BrandLogo variant="full" tone="dark" height={28} />
         </Link>
       </div>
 

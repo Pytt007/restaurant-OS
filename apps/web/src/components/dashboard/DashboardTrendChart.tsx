@@ -138,8 +138,8 @@ export function DashboardTrendChart({
           >
             <defs>
               <linearGradient id="ros-trend-area" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#F59E0B" stopOpacity="0.28" />
-                <stop offset="100%" stopColor="#F59E0B" stopOpacity="0" />
+                <stop offset="0%" stopColor="#FF8604" stopOpacity="0.28" />
+                <stop offset="100%" stopColor="#FF8604" stopOpacity="0" />
               </linearGradient>
             </defs>
 
@@ -222,7 +222,7 @@ export function DashboardTrendChart({
                       cx={pt.x}
                       cy={pt.y}
                       r={9}
-                      fill="#F59E0B"
+                      fill="#FF8604"
                       fillOpacity={0.18}
                       className="transition-opacity duration-150"
                     />
@@ -231,8 +231,8 @@ export function DashboardTrendChart({
                     cx={pt.x}
                     cy={pt.y}
                     r={highlighted ? 4.8 : pt.val > 0 ? 3.2 : 2.2}
-                    fill={highlighted ? "#181818" : "#F59E0B"}
-                    stroke={highlighted ? "#FBBF24" : "#FFFFFF"}
+                    fill={highlighted ? "#181818" : "#FF8604"}
+                    stroke={highlighted ? "#FFA33A" : "#FFFFFF"}
                     strokeWidth={highlighted ? 2 : 1.5}
                     className="transition-all duration-150"
                   />
@@ -281,7 +281,7 @@ export function DashboardTrendChart({
                     textAnchor="middle"
                     fontSize="10"
                     fontWeight="700"
-                    fill="#FBBF24"
+                    fill="#FFA33A"
                     className="ros-sensitive tabular-nums"
                   >
                     {tooltipLabel}

@@ -71,7 +71,7 @@ export default function NotificationsPage() {
         loading ? (
           <div className="flex flex-col gap-4" aria-label="Chargement des notifications et rappels">
             <PageHeader
-              eyebrow="Restaurant OS / Exploitation"
+              eyebrow="DJI'DÈDI / Exploitation"
               title="Notifications & rappels"
               description="Consultez la file locale d'expédition et l'état des rappels automatiques."
             />

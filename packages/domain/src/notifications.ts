@@ -688,8 +688,8 @@ function resolveBadgeColors(tone: EmailBadgeTone): { bg: string; color: string }
  * compatibles Gmail, Outlook, Apple Mail et mobile, avec échappement XSS strict.
  */
 export function renderBrandedEmailHtml(opts: BrandedEmailHtmlOptions): string {
-  const title = opts.brandTitle.trim() || "Restaurant OS";
-  const monogram = escapeEmailHtml(title.charAt(0).toUpperCase() || "R");
+  const title = opts.brandTitle.trim() || "DJI'DÈDI";
+  const monogram = escapeEmailHtml(title.charAt(0).toUpperCase() || "D");
   const safeTitle = escapeEmailHtml(title);
   const safeSubtitle = escapeEmailHtml(opts.brandSubtitle);
   const badgeColors = resolveBadgeColors(opts.badgeTone);
@@ -697,9 +697,9 @@ export function renderBrandedEmailHtml(opts: BrandedEmailHtmlOptions): string {
   const safeHeadline = escapeEmailHtml(opts.headline);
   const safePreheader = opts.preheader ? escapeEmailHtml(opts.preheader) : "";
   const safeCtaUrl = safeHttpUrl(opts.ctaUrl);
-  const ctaBg = opts.ctaStyle === "obsidian" ? "#181411" : "#B45309";
-  const ticketBg = opts.ticketTone === "muted" ? "#FAF9F7" : "#FFFBF2";
-  const ticketBorder = opts.ticketTone === "muted" ? "#E7E5E4" : "#F2DFBD";
+  const ctaBg = opts.ctaStyle === "obsidian" ? "#181411" : "#D96B00";
+  const ticketBg = opts.ticketTone === "muted" ? "#FAF9F7" : "#FFF8F0";
+  const ticketBorder = opts.ticketTone === "muted" ? "#E7E5E4" : "#F5DCC2";
 
   const introHtml = opts.introLines
     .filter((line) => line.trim().length > 0)
@@ -775,7 +775,7 @@ export function renderBrandedEmailHtml(opts: BrandedEmailHtmlOptions): string {
 
   const footerRightHtml = opts.footerRight
     ? escapeEmailHtml(opts.footerRight)
-    : "Propuls&eacute; par <strong style=\"color:#57534E;\">Restaurant OS</strong>";
+    : "Propuls&eacute; par <strong style=\"color:#181411;\">DJI<span style=\"color:#FF8604;\">'</span>D&Egrave;DI</strong>";
 
   return `<!DOCTYPE html>
 <html lang="fr">
@@ -802,7 +802,7 @@ export function renderBrandedEmailHtml(opts: BrandedEmailHtmlOptions): string {
                   <td valign="middle">
                     <table role="presentation" cellpadding="0" cellspacing="0">
                       <tr>
-                        <td width="38" height="38" align="center" valign="middle" style="width:38px;height:38px;border-radius:9px;background-color:#B45309;color:#FFFFFF;font-size:17px;font-weight:800;line-height:38px;">
+                        <td width="38" height="38" align="center" valign="middle" style="width:38px;height:38px;border-radius:9px;background-color:#FF8604;color:#111111;font-size:17px;font-weight:800;line-height:38px;">
                           ${monogram}
                         </td>
                         <td style="padding-left:12px;" valign="middle">
@@ -819,9 +819,9 @@ export function renderBrandedEmailHtml(opts: BrandedEmailHtmlOptions): string {
               </table>
             </td>
           </tr>
-          <!-- Liseré Ambre -->
+          <!-- Liseré Orange DJI' -->
           <tr>
-            <td style="height:3px;background-color:#F59E0B;font-size:0;line-height:0;">&nbsp;</td>
+            <td style="height:3px;background-color:#FF8604;font-size:0;line-height:0;">&nbsp;</td>
           </tr>
           <!-- Corps -->
           <tr>
@@ -861,7 +861,7 @@ export function renderBrandedEmailHtml(opts: BrandedEmailHtmlOptions): string {
 export function renderNotificationTemplate(
   input: NotificationTemplateInput,
 ): RenderedNotificationTemplate {
-  const resto = input.restaurantName.trim() || "Restaurant OS";
+  const resto = input.restaurantName.trim() || "DJI'DÈDI";
   const ref = input.reference ? ` (${input.reference})` : "";
   const formattedStart = formatEmailSlot(input.serviceStartLabel, input.timezone);
   const formattedPrev = formatEmailSlot(input.previousServiceStartLabel, input.timezone);
@@ -1108,7 +1108,7 @@ export function renderNotificationTemplate(
         badgeTone: "amber",
         headline: `Rejoignez l'équipe ${resto}`,
         introLines: [
-          `Bonjour, vous êtes invité(e) à rejoindre l'espace de gestion de ${resto} sur Restaurant OS.`,
+          `Bonjour, vous êtes invité(e) à rejoindre l'espace de gestion de ${resto} sur DJI'DÈDI.`,
           "Cette invitation reste valable pendant 7 jours.",
         ],
         footerLeft: `${resto} · Espace équipe`,
@@ -1190,7 +1190,7 @@ export function renderNotificationTemplate(
       bodyCore = `Votre période d'essai Pro de 14 jours arrive bientôt à échéance. Sans règlement, les nouvelles réservations seront suspendues tout en gardant vos réservations existantes gérables.`;
       htmlOpts = {
         brandTitle: resto,
-        brandSubtitle: "Abonnement Restaurant OS",
+        brandSubtitle: "Abonnement DJI'DÈDI",
         badgeText: "Fin d'essai",
         badgeTone: "amber",
         headline: "Votre essai Pro se termine bientôt",
@@ -1208,7 +1208,7 @@ export function renderNotificationTemplate(
       bodyCore = `Votre cycle d'abonnement (${input.planCode ?? "abonnement"}) est arrivé à échéance. Vous disposez d'une période de grâce de 72 heures pour régulariser.`;
       htmlOpts = {
         brandTitle: resto,
-        brandSubtitle: "Abonnement Restaurant OS",
+        brandSubtitle: "Abonnement DJI'DÈDI",
         badgeText: "Grâce 72h",
         badgeTone: "amber",
         headline: "Régularisation d'abonnement requise",
@@ -1226,7 +1226,7 @@ export function renderNotificationTemplate(
       bodyCore = `La période de grâce est écoulée : la création de nouvelles réservations est bloquée jusqu'à régularisation, mais vos réservations existantes restent gérables.`;
       htmlOpts = {
         brandTitle: resto,
-        brandSubtitle: "Abonnement Restaurant OS",
+        brandSubtitle: "Abonnement DJI'DÈDI",
         badgeText: "Mode restreint",
         badgeTone: "danger",
         headline: "Nouvelles réservations suspendues",
@@ -1244,7 +1244,7 @@ export function renderNotificationTemplate(
       bodyCore = `Votre abonnement ${input.planCode ?? ""} pour ${resto} est actif suite à la confirmation serveur de votre règlement.`;
       htmlOpts = {
         brandTitle: resto,
-        brandSubtitle: "Abonnement Restaurant OS",
+        brandSubtitle: "Abonnement DJI'DÈDI",
         badgeText: "✓ Actif",
         badgeTone: "success",
         headline: "Votre abonnement est renouvelé !",

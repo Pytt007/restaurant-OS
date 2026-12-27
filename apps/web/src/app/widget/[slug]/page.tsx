@@ -92,7 +92,7 @@ export default async function PublicWidgetBookingPage({
             Disponibilités réelles · {ctx.timezone}
           </p>
         </div>
-        <NeutralBadge>Propulsé par Restaurant OS</NeutralBadge>
+        <NeutralBadge>Propulsé par DJI&apos;DÈDI</NeutralBadge>
       </header>
 
       <PublicBookingFlow

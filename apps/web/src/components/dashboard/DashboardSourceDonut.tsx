@@ -90,8 +90,8 @@ export function DashboardSourceDonut({
 
   const segments: readonly DonutSegment[] = useSources
     ? [
-        { label: "Page publique", count: sourceBreakdown?.public ?? 0, color: "#F59E0B" },
-        { label: "Widget", count: sourceBreakdown?.widget ?? 0, color: "#FBBF24" },
+        { label: "Page publique", count: sourceBreakdown?.public ?? 0, color: "#FF8604" },
+        { label: "Widget", count: sourceBreakdown?.widget ?? 0, color: "#FFA33A" },
         { label: "Équipe", count: sourceBreakdown?.staff ?? 0, color: "#1C1C1C" },
         { label: "Import", count: sourceBreakdown?.imported ?? 0, color: "#C6C6CC" },
       ]
@@ -99,9 +99,9 @@ export function DashboardSourceDonut({
         {
           label: "Confirmées & arrivées",
           count: kpis.confirmedCount + kpis.checkedInCount,
-          color: "#F59E0B",
+          color: "#FF8604",
         },
-        { label: "En attente", count: kpis.pendingCount, color: "#FBBF24" },
+        { label: "En attente", count: kpis.pendingCount, color: "#FFA33A" },
         {
           label: "Placées & clôturées",
           count: kpis.seatedCount + kpis.completedCount,

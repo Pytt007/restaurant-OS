@@ -42,8 +42,8 @@ export function DashboardSparkline({ id, values, dark = false }: DashboardSparkl
     >
       <defs>
         <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor={dark ? "#F59E0B" : "#F59E0B"} stopOpacity={dark ? 0.45 : 0.3} />
-          <stop offset="100%" stopColor="#F59E0B" stopOpacity={0} />
+          <stop offset="0%" stopColor={dark ? "#FF8604" : "#FF8604"} stopOpacity={dark ? 0.45 : 0.3} />
+          <stop offset="100%" stopColor="#FF8604" stopOpacity={0} />
         </linearGradient>
       </defs>
       <path d={areaPath} fill={`url(#${id})`} className="ros-anim-area-fade" />
@@ -51,7 +51,7 @@ export function DashboardSparkline({ id, values, dark = false }: DashboardSparkl
         d={linePath}
         pathLength={1}
         fill="none"
-        stroke={dark ? "#FBBF24" : "#E69B19"}
+        stroke={dark ? "#FFA33A" : "#D96B00"}
         strokeWidth={1.8}
         strokeLinecap="round"
         strokeLinejoin="round"

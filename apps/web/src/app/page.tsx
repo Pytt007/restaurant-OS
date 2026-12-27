@@ -1,3 +1,4 @@
+import { BrandLogo } from "@/components/BrandLogo";
 import { LandingHeader } from "@/components/marketing/LandingHeader";
 import {
   ArrowCircleIcon,
@@ -23,10 +24,10 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: {
-    absolute: "Restaurant OS — Réservations & gestion de salle",
+    absolute: "DJI'DÈDI — Réservations & gestion de salle",
   },
   description:
-    "Restaurant OS : centralisez vos réservations en ligne, votre plan de salle, votre équipe et votre fichier clients dans un seul espace simple.",
+    "DJI'DÈDI : centralisez vos réservations en ligne, votre plan de salle, votre équipe et votre fichier clients dans un seul espace simple.",
 };
 
 /**
@@ -113,7 +114,7 @@ export default function CommercialHomePage() {
                 </span>
                 <div>
                   <strong>L&apos;accueil mérite toute votre attention.</strong>
-                  <small>Restaurant OS veille sur vos créneaux et vos tables à chaque service.</small>
+                  <small>DJI&apos;DÈDI veille sur vos créneaux et vos tables à chaque service.</small>
                 </div>
               </div>
             </section>
@@ -155,7 +156,7 @@ export default function CommercialHomePage() {
                 <p>
                   Paramétrez vos horaires (y compris les services tardifs après minuit), vos espaces
                   et vos tables à votre rythme. L&apos;essai gratuit Pro de 14 jours ne démarre
-                  qu&apos;une fois votre restaurant activé, sans carte bancaire. Restaurant OS se
+                  qu&apos;une fois votre restaurant activé, sans carte bancaire. DJI&apos;DÈDI se
                   concentre uniquement sur les réservations et la salle : pas de logiciel de caisse,
                   pas de gestion de stocks et pas d&apos;acompte demandé aux clients.
                 </p>
@@ -165,7 +166,7 @@ export default function CommercialHomePage() {
                 </a>
               </div>
 
-              <div className="ros-metrics" aria-label="Repères opérationnels Restaurant OS">
+              <div className="ros-metrics" aria-label="Repères opérationnels DJI'DÈDI">
                 <div className="ros-metric" data-ros-reveal="" data-reveal-delay="1">
                   <strong>15 min</strong>
                   <span>Créneaux précis pour lisser vos arrivées</span>
@@ -444,7 +445,7 @@ export default function CommercialHomePage() {
                   <p className="ros-feature-content">
                     Suivez votre fréquentation réelle, créez et partagez des rapports en lecture
                     seule sur Premium, et importez ou exportez l&apos;intégralité de vos données en
-                    fichier ZIP dès la formule Starter. Périmètre transparent : Restaurant OS est
+                    fichier ZIP dès la formule Starter. Périmètre transparent : DJI&apos;DÈDI est
                     dédié aux réservations et à la salle (sans caisse, sans gestion de stocks et
                     sans acompte client).
                   </p>
@@ -476,13 +477,10 @@ export default function CommercialHomePage() {
           </main>
 
           <footer className="ros-footer">
-            <Link className="ros-brand" href="/">
-              <span className="ros-brandmark">
-                <ClocheIcon className="h-4 w-4" />
-              </span>
-              Restaurant <em>OS</em>
+            <Link className="ros-brand" href="/" aria-label="DJI'DÈDI, accueil">
+              <BrandLogo variant="full" tone="dark" height={24} />
             </Link>
-            <span>© 2026 Restaurant OS · Plateforme de réservation et gestion de salle.</span>
+            <span>© 2026 DJI&apos;DÈDI · Plateforme de réservation et gestion de salle.</span>
             <div className="ros-footer-links">
               <Link href="/connexion">Connexion</Link>
               <Link href="/inscription">Créer un compte</Link>

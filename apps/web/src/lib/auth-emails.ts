@@ -26,35 +26,35 @@ export async function sendAuthPasswordResetEmail(
   const logger = createLogger();
   const safeName = params.userName?.trim() || "Utilisateur";
 
-  const subject = "Réinitialisation de votre mot de passe — Restaurant OS";
+  const subject = "Réinitialisation de votre mot de passe — DJI'DÈDI";
   const textBody = [
     `Bonjour ${safeName},`,
     "",
-    "Une demande de réinitialisation de mot de passe a été effectuée pour votre compte Restaurant OS.",
+    "Une demande de réinitialisation de mot de passe a été effectuée pour votre compte DJI'DÈDI.",
     "Cliquez sur le lien ci-dessous pour choisir un nouveau mot de passe (valable 1 heure) :",
     params.resetUrl,
     "",
     "Si vous n'êtes pas à l'origine de cette demande, vous pouvez ignorer cet e-mail en toute sécurité : votre mot de passe actuel reste inchangé.",
     "",
-    "— L'équipe Restaurant OS",
+    "— L'équipe DJI'DÈDI",
   ].join("\n");
 
   const htmlBody = renderBrandedEmailHtml({
-    brandTitle: "Restaurant OS",
+    brandTitle: "DJI'DÈDI",
     brandSubtitle: "Sécurité du compte",
     badgeText: "Mot de passe",
     badgeTone: "amber",
     headline: "Réinitialisez votre mot de passe",
     introLines: [
       `Bonjour ${safeName},`,
-      "Une demande de réinitialisation de mot de passe a été effectuée pour votre compte Restaurant OS. Cliquez sur le bouton ci-dessous pour choisir un nouveau mot de passe.",
+      "Une demande de réinitialisation de mot de passe a été effectuée pour votre compte DJI'DÈDI. Cliquez sur le bouton ci-dessous pour choisir un nouveau mot de passe.",
     ],
     ctaLabel: "Réinitialiser mon mot de passe →",
     ctaUrl: params.resetUrl,
     ctaStyle: "amber",
     note: "Ce lien privé est à usage unique et expire dans 1 heure. Si vous n'êtes pas à l'origine de cette demande, ignorez simplement cet e-mail.",
     footerLeft: "Sécurité du compte · Lien valable 1 heure",
-    preheader: "Choisissez un nouveau mot de passe pour votre compte Restaurant OS.",
+    preheader: "Choisissez un nouveau mot de passe pour votre compte DJI'DÈDI.",
   });
 
   const result = await provider.sendNotification({
@@ -99,35 +99,35 @@ export async function sendAuthVerificationEmail(
   const logger = createLogger();
   const safeName = params.userName?.trim() || "Utilisateur";
 
-  const subject = "Confirmez votre adresse e-mail — Restaurant OS";
+  const subject = "Confirmez votre adresse e-mail — DJI'DÈDI";
   const textBody = [
     `Bonjour ${safeName},`,
     "",
-    "Merci de confirmer votre adresse e-mail pour sécuriser votre compte Restaurant OS.",
+    "Merci de confirmer votre adresse e-mail pour sécuriser votre compte DJI'DÈDI.",
     "Cliquez sur le lien ci-dessous (valable 1 heure) :",
     params.verificationUrl,
     "",
-    "Si vous n'avez pas créé de compte Restaurant OS, vous pouvez ignorer cet e-mail.",
+    "Si vous n'avez pas créé de compte DJI'DÈDI, vous pouvez ignorer cet e-mail.",
     "",
-    "— L'équipe Restaurant OS",
+    "— L'équipe DJI'DÈDI",
   ].join("\n");
 
   const htmlBody = renderBrandedEmailHtml({
-    brandTitle: "Restaurant OS",
+    brandTitle: "DJI'DÈDI",
     brandSubtitle: "Activation du compte",
     badgeText: "Vérification",
     badgeTone: "success",
     headline: "Confirmez votre adresse e-mail",
     introLines: [
       `Bonjour ${safeName},`,
-      "Merci de confirmer votre adresse e-mail pour activer et sécuriser votre espace Restaurant OS.",
+      "Merci de confirmer votre adresse e-mail pour activer et sécuriser votre espace DJI'DÈDI.",
     ],
     ctaLabel: "Confirmer mon adresse e-mail →",
     ctaUrl: params.verificationUrl,
     ctaStyle: "amber",
-    note: "Ce lien privé expire dans 1 heure. Si vous n'avez pas créé de compte Restaurant OS, vous pouvez ignorer cet e-mail.",
-    footerLeft: "Bienvenue sur Restaurant OS",
-    preheader: "Confirmez votre adresse e-mail pour activer votre espace Restaurant OS.",
+    note: "Ce lien privé expire dans 1 heure. Si vous n'avez pas créé de compte DJI'DÈDI, vous pouvez ignorer cet e-mail.",
+    footerLeft: "Bienvenue sur DJI'DÈDI",
+    preheader: "Confirmez votre adresse e-mail pour activer votre espace DJI'DÈDI.",
   });
 
   const result = await provider.sendNotification({

@@ -49,21 +49,21 @@
 }
 
 :root {
-  /* Palette de marque Obsidian & Ambre */
-  --ros-brand-primary: #B45309;
-  --ros-brand-primary-hover: #92400E;
-  --ros-brand-accent: #F59E0B;
-  --ros-brand-gold: #FBBF24;
-  --ros-brand-cream: #FFF8EB;
+  /* Palette de marque DJI'DÈDI (Obsidian & Orange DJI' #FF8604) */
+  --ros-brand-primary: #D96B00;
+  --ros-brand-primary-hover: #B85600;
+  --ros-brand-accent: #FF8604;
+  --ros-brand-gold: #FFA33A;
+  --ros-brand-cream: #FFF6EB;
   --ros-brand-blue: #2563EB;
   --ros-brand-magenta: #C026D3;
-  --ros-brand-orange: #F59E0B;
+  --ros-brand-orange: #FF8604;
   --ros-on-primary: #FFFFFF;
 
-  /* Actions principales dashboard (Obsidian + Or) */
+  /* Actions principales dashboard (Obsidian + Orange DJI') */
   --ros-action-primary-bg: #181818;
-  --ros-action-primary-hover: #2C2A24;
-  --ros-action-primary-text: #FBBF24;
+  --ros-action-primary-hover: #2A241E;
+  --ros-action-primary-text: #FFA33A;
 
   /* Encadrement sombre du shell applicatif & vitrine */
   --ros-shell-bg: #0F0F10;
@@ -163,7 +163,7 @@ body {
   color: var(--ros-ink);
 }
 
-/* Focus clavier haute visibilité ambre profond (#B45309) */
+/* Focus clavier haute visibilité orange DJI' (#D96B00) */
 :where(a, button, [tabindex], input, select, textarea, summary):focus-visible {
   outline: 2px solid var(--ros-brand-primary);
   outline-offset: 3px;

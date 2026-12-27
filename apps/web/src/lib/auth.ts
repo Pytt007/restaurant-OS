@@ -72,7 +72,7 @@ export function createAuthForPool(pool: Pool, baseURL: string) {
     process.env.REQUIRE_EMAIL_VERIFICATION?.trim().toLowerCase() === "true";
 
   return betterAuth({
-    appName: "Restaurant OS",
+    appName: "DJI'DÈDI",
     baseURL,
     secret: resolveAuthSecret(),
     trustedOrigins,
@@ -117,7 +117,7 @@ export function createAuthForPool(pool: Pool, baseURL: string) {
     plugins: [
       bearer(),
       twoFactor({
-        issuer: "Restaurant OS",
+        issuer: "DJI'DÈDI",
         backupCodeOptions: {
           amount: 10,
           length: 10,

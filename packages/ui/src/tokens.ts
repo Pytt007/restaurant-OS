@@ -1,19 +1,19 @@
 export const ROS_TOKENS = {
   brand: {
-    primary: "#B45309",
-    primaryHover: "#92400E",
-    accent: "#F59E0B",
-    gold: "#FBBF24",
-    cream: "#FFF8EB",
+    primary: "#D96B00",
+    primaryHover: "#B85600",
+    accent: "#FF8604",
+    gold: "#FFA33A",
+    cream: "#FFF6EB",
     blue: "#2563EB",
     magenta: "#C026D3",
-    orange: "#F59E0B",
+    orange: "#FF8604",
     onPrimary: "#FFFFFF",
   },
   action: {
     primaryBg: "#181818",
-    primaryHover: "#2C2A24",
-    primaryText: "#FBBF24",
+    primaryHover: "#2A241E",
+    primaryText: "#FFA33A",
   },
   shell: {
     bg: "#0F0F10",

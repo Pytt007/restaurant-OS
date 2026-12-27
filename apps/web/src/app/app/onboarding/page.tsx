@@ -156,7 +156,7 @@ export default function OnboardingPage() {
   return (
     <div className="flex w-full flex-col gap-6">
       <PageHeader
-        eyebrow="Restaurant OS / Configuration initiale"
+        eyebrow="DJI'DÈDI / Configuration initiale"
         title="Créer votre organisation & établissement"
         description="Un seul essai Pro de 14 jours est accordé par organisation et démarre uniquement lorsque vous activez votre établissement."
         actions={

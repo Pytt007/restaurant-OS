@@ -11,6 +11,7 @@ export interface AppShellNavItem {
 }
 
 export interface AppShellProps {
+  brandLogo?: ReactNode;
   brandName?: string;
   brandSubtitle?: string;
   brandBadge?: ReactNode;
@@ -65,8 +66,9 @@ function BrandMarkBars() {
  *   (clavier, Escape, piège de focus Tab/Shift+Tab, blocage scroll, fermeture automatique après navigation).
  */
 export function AppShell({
-  brandName = "Restaurant",
-  brandSubtitle = "OS",
+  brandLogo,
+  brandName = "DJI'DÈDI",
+  brandSubtitle = "",
   brandBadge,
   navItems,
   activeHref,
@@ -257,15 +259,19 @@ export function AppShell({
             >
               <div className="flex min-h-[60px] shrink-0 items-center justify-between gap-2 border-b border-white/10 px-4 py-3">
                 <div className="flex min-w-0 items-center gap-2.5">
-                  <BrandMarkBars />
-                  <span className="truncate text-base font-extrabold tracking-tight text-white">
-                    {brandName}
-                    {brandSubtitle ? (
-                      <small className="ml-0.5 align-top text-[11px] font-bold text-[var(--ros-brand-accent)]">
-                        {brandSubtitle}
-                      </small>
-                    ) : null}
-                  </span>
+                  {brandLogo ?? (
+                    <>
+                      <BrandMarkBars />
+                      <span className="truncate text-base font-extrabold tracking-tight text-white">
+                        {brandName}
+                        {brandSubtitle ? (
+                          <small className="ml-0.5 align-top text-[11px] font-bold text-[var(--ros-brand-accent)]">
+                            {brandSubtitle}
+                          </small>
+                        ) : null}
+                      </span>
+                    </>
+                  )}
                 </div>
                 <button
                   ref={closeButtonRef}
@@ -306,15 +312,19 @@ export function AppShell({
         >
           <div className="flex flex-col gap-3 px-2">
             <div className="flex items-center gap-2.5">
-              <BrandMarkBars />
-              <span className="truncate text-[18px] font-extrabold tracking-tight text-white">
-                {brandName}
-                {brandSubtitle ? (
-                  <small className="ml-0.5 align-top text-[11px] font-bold text-[var(--ros-brand-accent)]">
-                    {brandSubtitle}
-                  </small>
-                ) : null}
-              </span>
+              {brandLogo ?? (
+                <>
+                  <BrandMarkBars />
+                  <span className="truncate text-[18px] font-extrabold tracking-tight text-white">
+                    {brandName}
+                    {brandSubtitle ? (
+                      <small className="ml-0.5 align-top text-[11px] font-bold text-[var(--ros-brand-accent)]">
+                        {brandSubtitle}
+                      </small>
+                    ) : null}
+                  </span>
+                </>
+              )}
             </div>
             {brandBadge ? <div>{brandBadge}</div> : null}
           </div>

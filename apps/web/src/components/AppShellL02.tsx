@@ -1,6 +1,7 @@
 "use client";
 
 import { NavIcon } from "@/components/AppNavIcons";
+import { BrandLogo } from "@/components/BrandLogo";
 import {
   clearCachedMeSession,
   setCachedMeSession,
@@ -28,7 +29,7 @@ const INITIAL_LOADING_ME: MeResponseData = {
   user: {
     id: "",
     email: "",
-    name: "Restaurant OS",
+    name: "DJI'DÈDI",
     twoFactorEnabled: false,
   },
   organizations: [],
@@ -298,8 +299,8 @@ function AppShellL02Inner({ me, children }: AppShellL02Props) {
     const matched = NAV_DEFINITIONS.find((item) => item.href === pathname);
     const sectionTitle = matched?.label ?? "Espace restaurateur";
     document.title = activeRestaurant
-      ? `${sectionTitle} — ${activeRestaurant.name} | Restaurant OS`
-      : `${sectionTitle} — Restaurant OS`;
+      ? `${sectionTitle} — ${activeRestaurant.name} | DJI'DÈDI`
+      : `${sectionTitle} — DJI'DÈDI`;
   }, [pathname, activeRestaurant]);
 
   // Synchronisation des préférences d'affichage locales (purement visuelles, localStorage)
@@ -473,13 +474,18 @@ function AppShellL02Inner({ me, children }: AppShellL02Props) {
 
   return (
     <AppShell
-      brandName="Restaurant"
-      brandSubtitle="OS"
+      brandLogo={
+        <Link href="/app/vue-ensemble" aria-label="DJI'DÈDI — Tableau de bord" className="inline-flex items-center py-0.5">
+          <BrandLogo variant="full" tone="light" height={24} />
+        </Link>
+      }
+      brandName="DJI'DÈDI"
+      brandSubtitle=""
       brandBadge={
         <div className="flex flex-wrap items-center gap-1.5">
           {activeRestaurant ? (
             <>
-              <span className="inline-flex items-center rounded-full border border-[#F59E0B]/30 bg-[#F59E0B]/10 px-2.5 py-0.5 text-[10px] font-bold tracking-wider text-[var(--ros-brand-gold)] uppercase">
+              <span className="inline-flex items-center rounded-full border border-[#FF8604]/35 bg-[#FF8604]/12 px-2.5 py-0.5 text-[10px] font-bold tracking-wider text-[var(--ros-brand-gold)] uppercase">
                 {activeRestaurant.currentPlanCode}
               </span>
               <span className="max-w-[130px] truncate text-xs font-medium text-[#D4D4D8]">
@@ -505,7 +511,7 @@ function AppShellL02Inner({ me, children }: AppShellL02Props) {
           {item.icon ? (
             <span
               className={`transition-transform duration-150 motion-safe:group-hover:translate-x-[1.5px] ${
-                isActive ? "drop-shadow-[0_0_6px_rgba(245,158,11,0.45)]" : "opacity-80"
+                isActive ? "drop-shadow-[0_0_6px_rgba(255,134,4,0.45)]" : "opacity-80"
               }`}
             >
               {item.icon}
@@ -536,7 +542,7 @@ function AppShellL02Inner({ me, children }: AppShellL02Props) {
           </form>
         ) : (
           <span className="text-xs font-semibold text-[#D4D4D8]">
-            {me.isSaasAdmin ? "Super Administration Restaurant OS" : "Configuration de votre espace"}
+            {me.isSaasAdmin ? "Super Administration DJI'DÈDI" : "Configuration de votre espace"}
           </span>
         )
       }
@@ -739,7 +745,7 @@ function AppShellL02Inner({ me, children }: AppShellL02Props) {
             </p>
             <Link
               href="/app/abonnement"
-              className="mt-3 flex min-h-[34px] w-full items-center justify-between rounded-full bg-[var(--ros-brand-gold)] px-3 py-1.5 text-[11px] font-bold text-[#181205] transition-colors hover:bg-[#FCD34D]"
+              className="mt-3 flex min-h-[34px] w-full items-center justify-between rounded-full bg-[var(--ros-brand-accent)] px-3 py-1.5 text-[11px] font-bold text-[#140B02] transition-colors hover:bg-[var(--ros-brand-gold)]"
             >
               <span>Gérer l&apos;abonnement</span>
               <NavIcon name="arrow" className="h-3.5 w-3.5" />
@@ -755,7 +761,7 @@ function AppShellL02Inner({ me, children }: AppShellL02Props) {
                 aria-hidden="true"
                 className="inline-block h-1.5 w-1.5 rounded-full bg-[var(--ros-brand-accent)]"
               />
-              Restaurant OS
+              DJI&apos;DÈDI
             </span>
             <button
               type="button"
@@ -777,7 +783,7 @@ function AppShellL02Inner({ me, children }: AppShellL02Props) {
             />
             {activeRestaurant
               ? `${activeRestaurant.name} · ${activeRestaurant.timezone} · Formule ${activeRestaurant.currentPlanCode.toUpperCase()}`
-              : "Restaurant OS · Espace sécurisé"}
+              : "DJI'DÈDI · Espace sécurisé"}
           </span>
           <Link
             href="/app"

@@ -58,7 +58,7 @@ export default function RapportsPage() {
         reports.loading ? (
           <div className="flex flex-col gap-4" aria-label="Chargement des rapports analytiques">
             <PageHeader
-              eyebrow="Restaurant OS / Analyses & conformité"
+              eyebrow="DJI'DÈDI / Analyses & conformité"
               title="Rapports & statistiques"
               description="Analysez vos performances de service et indicateurs d'occupation."
             />

@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: "Conditions générales d'utilisation",
   description:
-    "Conditions générales d'utilisation de Restaurant OS : périmètre V1, accès, sécurité, formules Starter/Pro/Premium et portabilité des données.",
+    "Conditions générales d'utilisation de DJI'DÈDI : périmètre V1, accès, sécurité, formules Starter/Pro/Premium et portabilité des données.",
 };
 
 export default function CguPage() {
@@ -19,18 +19,18 @@ export default function CguPage() {
       activeSlug="cgu"
       eyebrow="Cadre contractuel"
       title="Conditions générales d'utilisation (CGU)"
-      subtitle="Règles d'accès et d'utilisation de la plateforme SaaS Restaurant OS pour les établissements et leurs collaborateurs."
+      subtitle="Règles d'accès et d'utilisation de la plateforme SaaS DJI'DÈDI pour les établissements et leurs collaborateurs."
       lastUpdated={legal.lastUpdated}
     >
       <section>
         <h2>1. Objet et périmètre exact du service (V1)</h2>
         <p>
-          Restaurant OS fournit aux restaurants, maquis, bistros et hôtels-restaurants un outil en
+          DJI'DÈDI fournit aux restaurants, maquis, bistros et hôtels-restaurants un outil en
           ligne dédié exclusivement à la gestion des réservations, du plan de salle, des horaires de
           service, du fichier clients privé et de l&apos;organisation d&apos;équipe.
         </p>
         <p>
-          Conformément au périmètre V1 du service, Restaurant OS n&apos;inclut pas de logiciel de
+          Conformément au périmètre V1 du service, DJI'DÈDI n&apos;inclut pas de logiciel de
           caisse certifié, pas de gestion de stocks ni d&apos;encaissement d&apos;acompte auprès des
           convives finaux. Les convives réservent sans créer de compte et gèrent leur venue via un
           lien privé dédié.
@@ -59,7 +59,7 @@ export default function CguPage() {
       <section>
         <h2>3. Formules, essai et conditions tarifaires</h2>
         <p>
-          Restaurant OS est structuré autour de trois offres complémentaires :{" "}
+          DJI'DÈDI est structuré autour de trois offres complémentaires :{" "}
           <strong>Starter</strong>, <strong>Pro</strong> et <strong>Premium</strong>.
           L&apos;activation d&apos;un premier établissement au sein d&apos;une organisation ouvre un
           essai Pro de 14 jours sans carte bancaire préalable.

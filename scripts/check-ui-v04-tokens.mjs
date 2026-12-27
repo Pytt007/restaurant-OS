@@ -8,12 +8,12 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 
 const EXPECTED_TOKENS = {
-  "--ros-brand-primary": "#B45309",
-  "--ros-brand-primary-hover": "#92400E",
-  "--ros-brand-accent": "#F59E0B",
-  "--ros-brand-gold": "#FBBF24",
+  "--ros-brand-primary": "#D96B00",
+  "--ros-brand-primary-hover": "#B85600",
+  "--ros-brand-accent": "#FF8604",
+  "--ros-brand-gold": "#FFA33A",
   "--ros-action-primary-bg": "#181818",
-  "--ros-action-primary-text": "#FBBF24",
+  "--ros-action-primary-text": "#FFA33A",
   "--ros-shell-bg": "#0F0F10",
   "--ros-shell-frame": "#161617",
   "--ros-bg": "#F7F7F8",

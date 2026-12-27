@@ -80,7 +80,7 @@ describe("auth-emails — sécurité & échappement HTML (reset & vérification)
 
     expect(capturedHtml).toContain("<!DOCTYPE html>");
     expect(capturedHtml).toContain("#181411");
-    expect(capturedHtml).toContain("#F59E0B");
+    expect(capturedHtml).toContain("#FF8604");
     expect(capturedHtml).toContain("&lt;img src=x onerror=alert(1)&gt;");
     expect(capturedHtml).not.toContain("<img src=x");
   });

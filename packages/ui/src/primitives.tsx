@@ -265,7 +265,7 @@ export function StatCard({
           <span
             className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--ros-radius-icon)] sm:h-8 sm:w-8 ${
               isDark
-                ? "bg-[#F59E0B]/15 text-[var(--ros-brand-gold)]"
+                ? "bg-[#FF8604]/15 text-[var(--ros-brand-gold)]"
                 : "bg-[var(--ros-brand-cream)] text-[var(--ros-brand-primary)]"
             }`}
           >

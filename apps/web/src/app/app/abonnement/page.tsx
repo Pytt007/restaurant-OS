@@ -89,7 +89,7 @@ export default function AbonnementPage() {
         loading ? (
           <div className="flex flex-col gap-4" aria-label="Chargement des données d'abonnement">
             <PageHeader
-              eyebrow="Restaurant OS / Administration"
+              eyebrow="DJI'DÈDI / Administration"
               title="Abonnement & facturation"
               description="Consultez votre formule active, vos quotas et vos cycles d'abonnement."
             />

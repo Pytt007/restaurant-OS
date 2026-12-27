@@ -1,5 +1,6 @@
 "use client";
 
+import { BrandLogo } from "@/components/BrandLogo";
 import {
   ActionButton,
   AlertBanner,
@@ -175,7 +176,7 @@ export default function PrivateReservationManagePage() {
         tokenRef.current = rawToken;
         setDetail(json.data);
         setStatus("ready");
-        document.title = `Réservation ${json.data.reservationReference} — ${json.data.restaurantName} | Restaurant OS`;
+        document.title = `Réservation ${json.data.reservationReference} — ${json.data.restaurantName} | DJI'DÈDI`;
       } catch {
         setStatus("error");
         setErrorMessage("Erreur réseau. Veuillez réessayer.");
@@ -299,15 +300,8 @@ export default function PrivateReservationManagePage() {
   return (
     <main className="mx-auto flex min-h-screen max-w-3xl flex-col gap-6 px-4 py-6 sm:px-6 sm:py-8">
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--ros-border)] pb-4">
-        <Link
-          href="/"
-          className="inline-flex items-center gap-2 text-base font-semibold text-[var(--ros-ink)]"
-        >
-          <span
-            aria-hidden="true"
-            className="inline-block h-2.5 w-2.5 rounded-full bg-[var(--ros-brand-primary)]"
-          />
-          Restaurant OS
+        <Link href="/" aria-label="DJI'DÈDI, accueil" className="inline-flex items-center">
+          <BrandLogo variant="full" tone="dark" height={24} />
         </Link>
         <NeutralBadge>Accès lien privé sécurisé</NeutralBadge>
       </header>

@@ -1,7 +1,8 @@
 "use client";
 
+import { BrandLogo } from "@/components/BrandLogo";
 import { useRef, useState, type KeyboardEvent } from "react";
-import { CalendarCheckIcon, ClocheIcon, ForkKnifeIcon, GridIcon } from "./LandingIcons";
+import { CalendarCheckIcon, ForkKnifeIcon, GridIcon } from "./LandingIcons";
 
 type PreviewTabId = "dashboard" | "bookings" | "room";
 
@@ -73,11 +74,8 @@ export function LandingInteractivePreview() {
       data-ros-reveal=""
     >
       <div className="ros-demo-heading">
-        <a className="ros-brand" href="#accueil">
-          <span className="ros-brandmark">
-            <ClocheIcon className="h-4 w-4" />
-          </span>
-          Restaurant <em>OS</em>
+        <a className="ros-brand" href="#accueil" aria-label="DJI'DÈDI, retour en haut">
+          <BrandLogo variant="full" tone="light" height={22} />
         </a>
         <span className="ros-demo-label">
           <span className="ros-dot" />

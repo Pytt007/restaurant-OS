@@ -139,7 +139,7 @@ export default function LoginScreen() {
             <View style={styles.logoBadge}>
               <Ionicons name="restaurant" size={24} color={ROS_TOKENS.brandGold} />
             </View>
-            <Text style={styles.brandTitle}>Restaurant OS</Text>
+            <Text style={styles.brandTitle}>DJI&apos;DÈDI</Text>
             <Text style={styles.brandSubtitle}>Application Équipe & Salle</Text>
           </View>
 

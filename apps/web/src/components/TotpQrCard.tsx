@@ -70,7 +70,7 @@ export function TotpQrCard({ totpURI, backupCodes }: TotpQrCardProps) {
           {qrDataUrl ? (
             <img
               src={qrDataUrl}
-              alt="QR Code de configuration 2FA TOTP Restaurant OS"
+              alt="QR Code de configuration 2FA TOTP DJI'DÈDI"
               width={168}
               height={168}
               className="h-[168px] w-[168px] rounded-[6px]"

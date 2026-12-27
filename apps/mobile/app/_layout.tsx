@@ -27,7 +27,7 @@ function RootNavigator() {
     return (
       <View style={styles.splash}>
         <ActivityIndicator size="large" color={ROS_TOKENS.brandGold} />
-        <Text style={styles.splashText}>Restaurant OS Équipe</Text>
+        <Text style={styles.splashText}>DJI&apos;DÈDI Équipe</Text>
       </View>
     );
   }

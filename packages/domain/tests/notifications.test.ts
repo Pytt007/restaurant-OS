@@ -311,7 +311,7 @@ describe("@ros/domain — Lot 10 Notifications, Outbox & Rappel unique (NOTIF-00
       expect(rendered.textBody.length).toBeGreaterThan(10);
       expect(rendered.htmlBody).toContain("<!DOCTYPE html>");
       expect(rendered.htmlBody).toContain("#181411");
-      expect(rendered.htmlBody).toContain("#F59E0B");
+      expect(rendered.htmlBody).toContain("#FF8604");
       expect(rendered.redactedPreview).not.toContain(secretToken);
     }
   });

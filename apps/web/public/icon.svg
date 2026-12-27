@@ -1,6 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
   <rect width="64" height="64" rx="16" fill="#0F0F10"/>
-  <rect x="13" y="29" width="9" height="20" rx="4" fill="#F59E0B" transform="skewY(-14)"/>
-  <rect x="27.5" y="21" width="9" height="30" rx="4" fill="#FBBF24" transform="skewY(-14)"/>
-  <rect x="42" y="13" width="9" height="40" rx="4" fill="#FFB544" transform="skewY(-14)"/>
+  <!-- Stylized geometric DJI' mark matching the official logo -->
+  <path d="M8 22H22C27.5 22 31.2 26 31.2 32C31.2 38 27.5 42 22 42H8V29.5H12.2V37.8H21.8C25.1 37.8 27 35.4 27 32C27 28.6 25.1 26.2 21.8 26.2H8V22Z" fill="#FFFFFF"/>
+  <path d="M39.5 22H43.7V34.6C43.7 39 40.8 42 36.2 42H31.5V37.8H35.8C38.2 37.8 39.5 36.5 39.5 34.3V22Z" fill="#FFFFFF"/>
+  <rect x="46.5" y="22" width="4.2" height="20" fill="#FFFFFF"/>
+  <path d="M54.5 21.2H56.6C58.2 21.2 59.1 22.1 58.9 23.9C58.6 27.3 56.6 30.2 52.8 31.5C54 29.7 54.6 28.1 54.7 26.7H54.3C53 26.7 52.2 25.7 52.3 24.1C52.4 22.3 53.2 21.2 54.5 21.2Z" fill="#FF8604"/>
 </svg>

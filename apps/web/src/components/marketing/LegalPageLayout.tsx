@@ -1,7 +1,8 @@
+import { BrandLogo } from "@/components/BrandLogo";
 import { getLegalEntityConfig } from "@/lib/legal-config";
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { ArrowCircleIcon, ClocheIcon } from "./LandingIcons";
+import { ArrowCircleIcon } from "./LandingIcons";
 
 export type LegalPageSlug = "mentions-legales" | "cgu" | "confidentialite";
 
@@ -38,13 +39,8 @@ export function LegalPageLayout({
     <div className="min-h-screen bg-[var(--ros-bg)] text-[var(--ros-ink)]">
       <div className="mx-auto max-w-[1120px] px-4 py-6 sm:px-8 sm:py-8">
         <header className="flex flex-wrap items-center justify-between gap-4 rounded-[var(--ros-radius-card)] bg-[#0F0F10] px-5 py-4 text-white">
-          <Link href="/" className="inline-flex items-center gap-2.5 text-lg font-extrabold tracking-tight text-white">
-            <span className="inline-flex h-9 w-9 items-center justify-center rounded-[10px] bg-[var(--ros-brand-accent)] text-[#111111]">
-              <ClocheIcon className="h-5 w-5" />
-            </span>
-            <span>
-              Restaurant <em className="not-italic text-[var(--ros-brand-accent)]">OS</em>
-            </span>
+          <Link href="/" aria-label="DJI'DÈDI, accueil" className="inline-flex items-center">
+            <BrandLogo variant="full" tone="light" height={24} />
           </Link>
 
           <div className="flex flex-wrap items-center gap-2.5">
@@ -97,7 +93,7 @@ export function LegalPageLayout({
           <div
             role="note"
             aria-label="Statut provisoire pré-commercialisation"
-            className="mt-4 rounded-[var(--ros-radius-control)] border border-[var(--ros-brand-accent)]/40 bg-[#FFF8EB] px-4 py-3 text-xs leading-relaxed text-[#6E4500]"
+            className="mt-4 rounded-[var(--ros-radius-control)] border border-[var(--ros-brand-accent)]/40 bg-[#FFF6EB] px-4 py-3 text-xs leading-relaxed text-[#7C3A00]"
           >
             <strong className="font-semibold">Document provisoire (pré-commercialisation) :</strong>{" "}
             Gabarit structuré en attente de validation juridique et fiscale définitive (EXT-02,
@@ -107,7 +103,7 @@ export function LegalPageLayout({
         ) : null}
 
         <main className="mt-6 rounded-[var(--ros-radius-card)] border border-[var(--ros-border)] bg-[var(--ros-surface)] p-6 shadow-xs sm:p-10">
-          <p className="text-xs font-semibold tracking-wider text-[#9A5B00] uppercase">
+          <p className="text-xs font-semibold tracking-wider text-[var(--ros-brand-primary)] uppercase">
             {eyebrow}
           </p>
           <h1 className="mt-2 text-2xl font-extrabold tracking-tight text-[var(--ros-ink)] sm:text-3xl">
@@ -125,7 +121,7 @@ export function LegalPageLayout({
 
         <footer className="mt-8 flex flex-wrap items-center justify-between gap-4 border-t border-[var(--ros-border)] pt-5 text-xs text-[var(--ros-text-muted)]">
           <span>
-            © 2026 Restaurant OS{legalCfg.companyName ? ` — ${legalCfg.companyName}` : ""} ·
+            © 2026 DJI&apos;DÈDI{legalCfg.companyName ? ` — ${legalCfg.companyName}` : ""} ·
             Plateforme de réservation et gestion de salle.
           </span>
           <div className="flex flex-wrap items-center gap-4">

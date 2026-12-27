@@ -1,3 +1,4 @@
+import { BrandLogo } from "@/components/BrandLogo";
 import { PublicBookingFlow } from "@/components/PublicBookingFlow";
 import { loadPublicRestaurantBySlug } from "@/lib/widget-cors";
 import { AVAILABILITY_POLICY_V42, isWidgetEnabledForPlan } from "@ros/domain";
@@ -37,7 +38,7 @@ export default async function PublicRestaurantBookingPage({
       <main className="mx-auto flex min-h-screen max-w-3xl flex-col justify-center gap-6 px-4 py-12">
         <Card>
           <p className="text-xs font-semibold tracking-wider text-[var(--ros-brand-primary)] uppercase">
-            Restaurant OS
+            DJI&apos;DÈDI
           </p>
           <h1 className="mt-2 text-2xl font-semibold text-[var(--ros-ink)]">
             Établissement introuvable
@@ -47,7 +48,7 @@ export default async function PublicRestaurantBookingPage({
           </p>
           <div className="mt-5">
             <Link href="/" className={getActionButtonClassName("primary")}>
-              Retour à Restaurant OS
+              Retour à DJI&apos;DÈDI
             </Link>
           </div>
         </Card>
@@ -58,28 +59,8 @@ export default async function PublicRestaurantBookingPage({
   return (
     <main className="mx-auto flex min-h-screen max-w-6xl flex-col gap-6 px-4 py-6 sm:px-6 sm:py-8">
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--ros-border)] pb-4">
-        <Link
-          href="/"
-          className="inline-flex items-center gap-2 text-base font-extrabold tracking-tight text-[var(--ros-ink)]"
-        >
-          <span
-            aria-hidden="true"
-            className="grid h-7 w-7 place-items-center rounded-[8px] bg-[var(--ros-brand-accent)] text-[#111111]"
-          >
-            <svg
-              width="15"
-              height="15"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.8"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <path d="M3 18h18M4 15a8 8 0 0 1 16 0H4ZM12 5V3M10 3h4" />
-            </svg>
-          </span>
-          Restaurant<span className="text-[var(--ros-brand-primary)]">OS</span>
+        <Link href="/" aria-label="DJI'DÈDI, accueil" className="inline-flex items-center">
+          <BrandLogo variant="full" tone="dark" height={24} />
         </Link>
         <div className="flex flex-wrap items-center gap-2">
           <NeutralBadge>{ctx.timezone}</NeutralBadge>

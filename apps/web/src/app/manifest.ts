@@ -7,9 +7,9 @@ import type { MetadataRoute } from "next";
  */
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "Restaurant OS",
-    short_name: "Restaurant OS",
-    description: "Plateforme SaaS de réservation et gestion des restaurants",
+    name: "DJI'DÈDI",
+    short_name: "DJI'",
+    description: "Plateforme SaaS de réservation et gestion des restaurants — DJI'DÈDI",
     start_url: "/",
     display: "standalone",
     background_color: ROS_TOKENS.surface.bg,

@@ -200,7 +200,7 @@ export default function ReservationsPage() {
   return (
     <AppShellL02 me={me}>
       <PageHeader
-        eyebrow="Restaurant OS / Exploitation"
+        eyebrow="DJI'DÈDI / Exploitation"
         title="Réservations"
         description={`Suivi opérationnel, filtres, détail, historique et réaffectations (${timeZone}).`}
         actions={

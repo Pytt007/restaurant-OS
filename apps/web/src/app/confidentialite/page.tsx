@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: "Politique de confidentialité",
   description:
-    "Politique de confidentialité de Restaurant OS conforme à la loi ivoirienne n° 2013-450 (ARTCI).",
+    "Politique de confidentialité de DJI'DÈDI conforme à la loi ivoirienne n° 2013-450 (ARTCI).",
 };
 
 export default function ConfidentialitePage() {
@@ -17,13 +17,13 @@ export default function ConfidentialitePage() {
       activeSlug="confidentialite"
       eyebrow="Protection des données personnelles"
       title="Politique de confidentialité"
-      subtitle="Principes de collecte, d'isolation, de conservation et d'exercice des droits relatifs aux données personnelles sur Restaurant OS."
+      subtitle="Principes de collecte, d'isolation, de conservation et d'exercice des droits relatifs aux données personnelles sur DJI'DÈDI."
       lastUpdated={legal.lastUpdated}
     >
       <section>
         <h2>1. Cadre réglementaire visé (Loi n° 2013-450 / ARTCI)</h2>
         <p>
-          Le traitement des données personnelles sur Restaurant OS est conçu pour s&apos;inscrire
+          Le traitement des données personnelles sur DJI'DÈDI est conçu pour s&apos;inscrire
           dans le respect de la <strong>Loi n° 2013-450 du 19 juin 2013</strong> relative à la
           protection des données à caractère personnel en Côte d&apos;Ivoire (ARTCI). Les
           formalités déclaratives, la qualification juridique définitive des rôles et

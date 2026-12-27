@@ -24,12 +24,12 @@ import {
 } from "../src/index";
 
 describe("ROS_TOKENS & @ros/ui — Design System Obsidian & Ambre", () => {
-  it("conserve strictement la palette Obsidian/Ambre et les statuts métier distincts", () => {
-    expect(ROS_TOKENS.brand.primary).toBe("#B45309");
-    expect(ROS_TOKENS.brand.accent).toBe("#F59E0B");
-    expect(ROS_TOKENS.brand.gold).toBe("#FBBF24");
+  it("conserve strictement la palette DJI'DÈDI (Obsidian & Orange #FF8604) et les statuts métier distincts", () => {
+    expect(ROS_TOKENS.brand.primary).toBe("#D96B00");
+    expect(ROS_TOKENS.brand.accent).toBe("#FF8604");
+    expect(ROS_TOKENS.brand.gold).toBe("#FFA33A");
     expect(ROS_TOKENS.action.primaryBg).toBe("#181818");
-    expect(ROS_TOKENS.action.primaryText).toBe("#FBBF24");
+    expect(ROS_TOKENS.action.primaryText).toBe("#FFA33A");
     expect(ROS_TOKENS.shell.bg).toBe("#0F0F10");
     expect(ROS_TOKENS.surface.bg).toBe("#F7F7F8");
     expect(ROS_TOKENS.surface.ink).toBe("#111111");

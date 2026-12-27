@@ -247,7 +247,7 @@ export function PlanChangeSection({
                       disabled={submitting}
                       onClick={() => onStartRegularizationOrder(res.id)}
                     >
-                      Initier le paiement du nouveau cycle (simulateur local)
+                      Payer le nouveau cycle via Jèko
                     </ActionButton>
                   ) : null}
                 </div>

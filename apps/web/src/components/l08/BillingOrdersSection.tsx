@@ -52,9 +52,9 @@ function orderStateLabel(state: OrderStateDto): string {
     case "created":
       return "Créée";
     case "pending":
-      return "En attente serveur";
+      return "En attente de paiement";
     case "verified_paid":
-      return "Payée (vérifiée)";
+      return "Payée";
     case "failed":
       return "Échouée";
     case "expired":
@@ -62,7 +62,7 @@ function orderStateLabel(state: OrderStateDto): string {
     case "canceled":
       return "Annulée";
     case "under_review":
-      return "En rapprochement";
+      return "En vérification";
   }
 }
 
@@ -101,20 +101,19 @@ function purposeLabel(purpose: OrderPurposeDto): string {
 function docStatusLabel(status: BillingDocumentStatusDto): string {
   switch (status) {
     case "pending_fne_verification":
-      return "En attente conformité FNE";
+      return "Reçu confirmé";
     case "issued":
-      return "Émise (FNE)";
+      return "Facture certifiée";
     case "failed":
-      return "Échec émission";
+      return "Échec d'émission";
   }
 }
 
 function docStatusVariant(status: BillingDocumentStatusDto): BusinessStatusVariant {
   switch (status) {
     case "issued":
-      return "success";
     case "pending_fne_verification":
-      return "pending";
+      return "success";
     case "failed":
       return "danger";
   }
@@ -368,33 +367,32 @@ export function BillingOrdersSection({
         )}
       </Card>
 
-      {/* Registre des documents de facturation (08_Paiement §3 — aucune FNE fictive) */}
+      {/* Reçus de paiement & factures */}
       <Card className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h3 className="text-base font-semibold text-[var(--ros-ink)]">
-              Registre de facturation &amp; statut FNE ({ordersData?.billingDocuments.length ?? 0})
+              Reçus de paiement ({ordersData?.billingDocuments.length ?? 0})
             </h3>
             <p className="mt-0.5 text-xs text-[var(--ros-text-muted)]">
-              Un reçu interne de suivi ne constitue pas une Facture Normalisée Électronique (FNE
-              DGI) tant que le régime fiscal et l&apos;intégration FNE ne sont pas formellement
-              validés.
+              Retrouvez ici l&apos;historique de vos reçus confirmés après chaque règlement de votre
+              abonnement.
             </p>
           </div>
-          <NeutralBadge>Conformité FNE suivie</NeutralBadge>
+          <NeutralBadge>Historique des reçus</NeutralBadge>
         </div>
 
         {!ordersData || ordersData.billingDocuments.length === 0 ? (
           <EmptyState
-            title="Aucun document de facturation enregistré"
-            description="Un document interne en attente de référence FNE est généré uniquement après paiement vérifié côté serveur."
+            title="Aucun reçu de paiement pour le moment"
+            description="Un reçu est généré automatiquement après chaque règlement confirmé de votre abonnement."
           />
         ) : (
-          <DataTable ariaLabel="Documents de facturation et références FNE" minWidthClass="min-w-[600px]">
+          <DataTable ariaLabel="Reçus de paiement et factures" minWidthClass="min-w-[600px]">
             <thead>
               <tr className="border-b border-[var(--ros-border)] text-xs font-medium text-[var(--ros-text-muted)]">
-                <th scope="col" className="py-2 pr-3">Référence interne</th>
-                <th scope="col" className="py-2 pr-3">Référence FNE</th>
+                <th scope="col" className="py-2 pr-3">Référence</th>
+                <th scope="col" className="py-2 pr-3">N° facture</th>
                 <th scope="col" className="py-2 pr-3">Montant</th>
                 <th scope="col" className="py-2 pr-3">Statut</th>
                 <th scope="col" className="py-2">Date</th>
@@ -410,7 +408,7 @@ export function BillingOrdersSection({
                     {doc.documentReference}
                   </td>
                   <td className="py-2.5 pr-3 font-mono text-xs text-[var(--ros-text-muted)]">
-                    {doc.fneReference ?? "En attente FNE"}
+                    {doc.fneReference ?? "—"}
                   </td>
                   <td className="py-2.5 pr-3 text-xs font-medium text-[var(--ros-ink)]">
                     {doc.amountMinor.toLocaleString("fr-FR")} FCFA

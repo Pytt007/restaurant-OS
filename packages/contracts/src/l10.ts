@@ -23,6 +23,9 @@ export const notificationEventTypeSchema = z.enum([
   "subscription_grace_started",
   "subscription_restricted",
   "subscription_renewed",
+  "waitlist_joined",
+  "waitlist_notified",
+  "google_review_request",
 ]);
 
 export const notificationChannelSchema = z.enum(["email", "whatsapp"]);

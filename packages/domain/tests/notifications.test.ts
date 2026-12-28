@@ -399,4 +399,40 @@ describe("@ros/domain — Lot 10 Notifications, Outbox & Rappel unique (NOTIF-00
     expect(modifiedEn.subject).toContain("Updated time for your booking");
     expect(modifiedEn.htmlBody).toContain("Previous slot:");
   });
+
+  it("génère les e-mails Vague 1 (liste d'attente & avis Google post-visite) en FR et EN", () => {
+    const wlJoined = renderNotificationTemplate({
+      eventType: "waitlist_joined",
+      restaurantName: "Maquis Ébène",
+      reference: "WL-AB12CD34",
+      serviceStartLabel: "2026-12-30",
+      waitlistPreferredWindow: "Dîner · 20h00",
+      partySize: 4,
+    });
+    expect(wlJoined.subject).toContain("Inscription sur la liste d'attente");
+    expect(wlJoined.htmlBody).toContain("WL-AB12CD34");
+    expect(wlJoined.htmlBody).toContain("Dîner · 20h00");
+
+    const wlNotifiedEn = renderNotificationTemplate({
+      eventType: "waitlist_notified",
+      locale: "en",
+      restaurantName: "Maquis Ébène",
+      reference: "WL-AB12CD34",
+      serviceStartLabel: "2026-12-30",
+      partySize: 4,
+      publicBookingUrl: "https://app.djidedi.com/r/maquis-ebene",
+    });
+    expect(wlNotifiedEn.subject).toContain("A table just opened up!");
+    expect(wlNotifiedEn.htmlBody).toContain("Book my table now");
+
+    const reviewFr = renderNotificationTemplate({
+      eventType: "google_review_request",
+      restaurantName: "Maquis Ébène",
+      customerName: "Awa",
+      googleReviewUrl: "https://g.page/r/maquis-ebene/review",
+    });
+    expect(reviewFr.subject).toContain("Merci pour votre visite");
+    expect(reviewFr.htmlBody).toContain("https://g.page/r/maquis-ebene/review");
+    expect(reviewFr.htmlBody).toContain("Laisser un avis sur Google");
+  });
 });

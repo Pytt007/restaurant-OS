@@ -6,6 +6,7 @@ import type {
   AdminRestaurantsListData,
   AuditEventFamilyDto,
   CrmCustomerItemDto,
+  CrmCustomerTagDto,
   CrmCustomersListData,
   PremiumAuditListData,
   ReportConfigDto,
@@ -26,6 +27,7 @@ export async function fetchCrmCustomers(
   params?: {
     search?: string | undefined;
     period?: "all" | "30d" | "90d" | "365d" | undefined;
+    tag?: "all" | CrmCustomerTagDto | undefined;
     cursor?: string | undefined;
     limit?: number | undefined;
   },
@@ -33,6 +35,7 @@ export async function fetchCrmCustomers(
   const qs = new URLSearchParams();
   if (params?.search) qs.set("search", params.search);
   if (params?.period) qs.set("period", params.period);
+  if (params?.tag && params.tag !== "all") qs.set("tag", params.tag);
   if (params?.cursor) qs.set("cursor", params.cursor);
   if (params?.limit) qs.set("limit", String(params.limit));
   const query = qs.toString();
@@ -70,6 +73,8 @@ export async function createCrmCustomer(
     phoneE164?: string | null;
     email?: string | null;
     notesRedacted?: string | null;
+    tags?: CrmCustomerTagDto[];
+    dietaryNotes?: string | null;
   },
 ): Promise<{ customer: CrmCustomerItemDto }> {
   return apiRequest<{ customer: CrmCustomerItemDto }>(
@@ -86,6 +91,8 @@ export async function updateCrmCustomer(
     phoneE164?: string | null;
     email?: string | null;
     notesRedacted?: string | null;
+    tags?: CrmCustomerTagDto[];
+    dietaryNotes?: string | null;
   },
 ): Promise<{ customer: CrmCustomerItemDto }> {
   return apiRequest<{ customer: CrmCustomerItemDto }>(

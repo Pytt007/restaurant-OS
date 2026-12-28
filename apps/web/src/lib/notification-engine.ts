@@ -664,6 +664,102 @@ export async function enqueueReservationLifecycleNonBlockingInTx(
   }
 }
 
+/**
+ * Hook transactionnel NON-BLOQUANT (Vague 1) : programme automatiquement un e-mail unique
+ * de demande d'avis Google post-visite dès qu'une réservation passe en `completed`,
+ * si l'établissement a activé l'option et renseigné une URL HTTPS Google valide.
+ */
+export async function enqueueGoogleReviewRequestNonBlockingInTx(
+  client: PoolClient,
+  params: {
+    restaurantId: string;
+    restaurantName: string;
+    timezone: string;
+    reservationId: string;
+    publicReference: string;
+    source: ReservationSource;
+    customerName: string;
+    customerEmail: string | null;
+    nowUtc: Date;
+  },
+): Promise<void> {
+  if (params.source === "imported" || !params.customerEmail) {
+    return;
+  }
+
+  await client.query("SAVEPOINT sp_l16_google_review_hook");
+  try {
+    const colRes = await client.query<{ ok: boolean }>(
+      `SELECT EXISTS (
+         SELECT 1
+         FROM pg_attribute
+         WHERE attrelid = to_regclass('public.restaurants')
+           AND attname = 'google_review_enabled'
+           AND NOT attisdropped
+       ) AS ok`,
+    );
+    if (!colRes.rows[0]?.ok) {
+      await client.query("RELEASE SAVEPOINT sp_l16_google_review_hook");
+      return;
+    }
+
+    const cfgRes = await client.query<{
+      google_review_enabled: boolean;
+      google_review_url: string | null;
+      google_review_delay_hours: number;
+    }>(
+      `SELECT google_review_enabled, google_review_url, google_review_delay_hours
+       FROM restaurants
+       WHERE id = $1
+       LIMIT 1`,
+      [params.restaurantId],
+    );
+    const cfg = cfgRes.rows[0];
+    const reviewUrl = cfg?.google_review_url?.trim() || null;
+    if (!cfg?.google_review_enabled || !reviewUrl || !/^https:\/\/\S+$/i.test(reviewUrl)) {
+      await client.query("RELEASE SAVEPOINT sp_l16_google_review_hook");
+      return;
+    }
+
+    const delayHours = Math.max(0, Math.min(24, Number(cfg.google_review_delay_hours ?? 2)));
+    const dueAtUtc = new Date(params.nowUtc.getTime() + delayHours * 60 * 60 * 1000);
+    const eventKey = buildNotificationEventKey({
+      eventType: "google_review_request",
+      entityId: params.reservationId,
+    });
+
+    await enqueueNotificationOutboxInTx(client, {
+      restaurantId: params.restaurantId,
+      eventKey,
+      eventType: "google_review_request",
+      entityType: "reservation",
+      entityId: params.reservationId,
+      channel: "email",
+      recipientAddress: params.customerEmail,
+      dueAtUtc,
+      stopAfterAtUtc: null,
+      payload: {
+        restaurantName: params.restaurantName,
+        reference: params.publicReference,
+        customerName: params.customerName,
+        timezone: params.timezone,
+        googleReviewUrl: reviewUrl,
+      },
+    });
+
+    await client.query("RELEASE SAVEPOINT sp_l16_google_review_hook");
+  } catch (err) {
+    await client.query("ROLLBACK TO SAVEPOINT sp_l16_google_review_hook").catch(() => undefined);
+    logger.warn("Echec non-bloquant lors de la planification d'avis Google post-visite", {
+      context: {
+        restaurantId: params.restaurantId,
+        reservationId: params.reservationId,
+        errorName: err instanceof Error ? err.name : "UnknownError",
+      },
+    });
+  }
+}
+
 interface LeasedOutboxJob {
   id: string;
   eventKey: string;
@@ -1120,6 +1216,10 @@ export async function processDueNotificationOutbox(
       reference:
         liveContext.reservationRef ??
         (typeof job.payloadRedacted.reference === "string" ? job.payloadRedacted.reference : null),
+      customerName:
+        typeof job.payloadRedacted.customerName === "string"
+          ? job.payloadRedacted.customerName
+          : null,
       serviceStartLabel: liveContext.reservationStart
         ? liveContext.reservationStart.toISOString()
         : typeof job.payloadRedacted.serviceStartIso === "string"
@@ -1140,6 +1240,14 @@ export async function processDueNotificationOutbox(
         typeof job.payloadRedacted.planCode === "string" ? job.payloadRedacted.planCode : null,
       timezone: liveContext.timezone,
       publicBookingUrl,
+      googleReviewUrl:
+        typeof job.payloadRedacted.googleReviewUrl === "string"
+          ? job.payloadRedacted.googleReviewUrl
+          : null,
+      waitlistPreferredWindow:
+        typeof job.payloadRedacted.waitlistPreferredWindow === "string"
+          ? job.payloadRedacted.waitlistPreferredWindow
+          : null,
       hasSecurePrivateLink: Boolean(job.payloadRedacted.hasSecurePrivateLink),
     });
 

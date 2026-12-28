@@ -46,6 +46,9 @@ export const NOTIFICATION_EVENT_TYPES = [
   "subscription_grace_started",
   "subscription_restricted",
   "subscription_renewed",
+  "waitlist_joined",
+  "waitlist_notified",
+  "google_review_request",
 ] as const;
 
 export type NotificationEventType = (typeof NOTIFICATION_EVENT_TYPES)[number];
@@ -55,7 +58,8 @@ export type NotificationEntityType =
   | "invitation"
   | "ownership_transfer"
   | "subscription"
-  | "reminder_intent";
+  | "reminder_intent"
+  | "waitlist_entry";
 
 export type NotificationChannel = "email" | "whatsapp";
 
@@ -243,6 +247,21 @@ export function evaluatePreSendGuard(params: {
         attemptResultState: "skipped_canceled",
       };
     }
+  }
+
+  // Pour la demande d'avis Google post-visite, n'envoyer que si la réservation est bien `completed`
+  if (
+    params.eventType === "google_review_request" &&
+    params.reservationState &&
+    params.reservationState !== "completed"
+  ) {
+    return {
+      proceed: false,
+      reason: "reservation_canceled_or_invalid",
+      nextOutboxState: "canceled",
+      nextReminderState: "canceled",
+      attemptResultState: "skipped_canceled",
+    };
   }
 
   if (!params.recipientAddress || params.recipientAddress.trim().length < 3) {
@@ -527,6 +546,8 @@ export interface NotificationTemplateInput {
   planCode?: string | null;
   timezone?: string | null;
   publicBookingUrl?: string | null;
+  googleReviewUrl?: string | null;
+  waitlistPreferredWindow?: string | null;
   hasSecurePrivateLink?: boolean;
   /** Optionnel pour l'envoi temps réel uniquement ; JAMAIS copié dans `redactedPreview`. */
   securePrivateLink?: string | null;
@@ -1452,6 +1473,136 @@ export function renderNotificationTemplate(
           ? [{ label: isEn ? "Active plan" : "Formule active", value: input.planCode.toUpperCase() }]
           : [],
         footerLeft: isEn ? `${resto} · Subscription` : `${resto} · Abonnement`,
+        preheader: bodyCore,
+      };
+      break;
+    }
+    case "waitlist_joined": {
+      const prefWindow = input.waitlistPreferredWindow?.trim() || null;
+      const wlDetails: BrandedEmailDetailItem[] = [];
+      if (formattedStart) {
+        wlDetails.push({ label: "Date", value: formattedStart.dateLabel });
+      }
+      if (prefWindow) {
+        wlDetails.push({ label: isEn ? "Preferred slot" : "Créneau souhaité", value: prefWindow });
+      }
+      if (input.partySize) {
+        wlDetails.push({ label: isEn ? "Guests" : "Couverts", value: covers });
+      }
+      if (input.reference) {
+        wlDetails.push({ label: isEn ? "Reference" : "Référence", value: input.reference, monoPill: true });
+      }
+      subject = isEn
+        ? `[${resto}] You're on the waitlist${ref}`
+        : `[${resto}] Inscription sur la liste d'attente${ref}`;
+      bodyCore = isEn
+        ? `Your waitlist request${ref} at ${resto} for ${covers} (${slot}${prefWindow ? ` · ${prefWindow}` : ""}) is registered. We will notify you immediately if a table opens up.`
+        : `Votre inscription sur la liste d'attente${ref} chez ${resto} pour ${covers} (${slot}${prefWindow ? ` · ${prefWindow}` : ""}) est bien enregistrée. Nous vous préviendrons dès qu'une table se libère.`;
+      htmlOpts = {
+        brandTitle: resto,
+        brandSubtitle: isEn ? "Priority waitlist" : "Liste d'attente prioritaire",
+        badgeText: isEn ? "⏳ On waitlist" : "⏳ Liste d'attente",
+        badgeTone: "amber",
+        headline: isEn
+          ? "You are registered on the waitlist"
+          : "Vous êtes inscrit(e) sur la liste d'attente",
+        introLines: [
+          isEn
+            ? `Hello${input.customerName ? ` ${input.customerName}` : ""}, we have recorded your waitlist request at ${resto}. You will receive an alert as soon as a table matching your party opens up.`
+            : `Bonjour${input.customerName ? ` ${input.customerName}` : ""}, votre demande sur la liste d'attente de ${resto} est bien prise en compte. Vous serez alerté(e) en priorité dès qu'une table se libère.`,
+        ],
+        details: wlDetails,
+        footerLeft: `${resto}`,
+        preheader: bodyCore,
+      };
+      break;
+    }
+    case "waitlist_notified": {
+      const prefWindow = input.waitlistPreferredWindow?.trim() || null;
+      const wlDetails: BrandedEmailDetailItem[] = [];
+      if (formattedStart) {
+        wlDetails.push({ label: "Date", value: formattedStart.dateLabel });
+      }
+      if (prefWindow) {
+        wlDetails.push({ label: isEn ? "Requested slot" : "Créneau demandé", value: prefWindow });
+      }
+      if (input.partySize) {
+        wlDetails.push({ label: isEn ? "Guests" : "Couverts", value: covers });
+      }
+      if (input.reference) {
+        wlDetails.push({ label: isEn ? "Reference" : "Référence", value: input.reference, monoPill: true });
+      }
+      subject = isEn
+        ? `[${resto}] A table just opened up!${ref}`
+        : `[${resto}] Bonne nouvelle : une table s'est libérée !${ref}`;
+      bodyCore = isEn
+        ? `Good news! A table for ${covers} just opened up at ${resto} (${slot}). Book online now before the slot fills up.`
+        : `Bonne nouvelle ! Une table pour ${covers} vient de se libérer chez ${resto} (${slot}). Réservez vite votre créneau en ligne.`;
+      htmlOpts = {
+        brandTitle: resto,
+        brandSubtitle: isEn ? "Table available" : "Table disponible",
+        badgeText: isEn ? "✓ Table open" : "✓ Table libérée",
+        badgeTone: "success",
+        headline: isEn
+          ? "A table just opened up for you!"
+          : "Une table vient de se libérer pour vous !",
+        introLines: [
+          isEn
+            ? `Hello${input.customerName ? ` ${input.customerName}` : ""}, a table matching your waitlist request at ${resto} is now available.`
+            : `Bonjour${input.customerName ? ` ${input.customerName}` : ""}, une table correspondant à votre demande chez ${resto} vient de se libérer.`,
+        ],
+        details: wlDetails,
+        ctaLabel: bookingUrl
+          ? isEn
+            ? "Book my table now →"
+            : "Réserver ma table maintenant →"
+          : null,
+        ctaUrl: bookingUrl,
+        ctaStyle: "amber",
+        note: isEn
+          ? "Tables are confirmed on a first-come, first-served basis."
+          : "Les tables libérées sont attribuées aux premières confirmations enregistrées.",
+        footerLeft: `${resto}`,
+        preheader: bodyCore,
+      };
+      break;
+    }
+    case "google_review_request": {
+      const reviewUrl = safeHttpUrl(input.googleReviewUrl);
+      subject = isEn
+        ? `[${resto}] Thank you for dining with us! ★`
+        : `[${resto}] Merci pour votre visite ! ★`;
+      bodyCore = isEn
+        ? `Thank you for dining at ${resto}! Your feedback means a lot to our team.${reviewUrl ? ` Share your review on Google: ${reviewUrl}` : ""}`
+        : `Merci d'avoir partagé un moment chez ${resto} ! Votre avis compte énormément pour toute notre équipe.${reviewUrl ? ` Partagez votre avis sur Google : ${reviewUrl}` : ""}`;
+      htmlOpts = {
+        brandTitle: resto,
+        brandSubtitle: isEn ? "Guest experience" : "Votre expérience",
+        badgeText: isEn ? "★ Thank you" : "★ Merci",
+        badgeTone: "amber",
+        headline: isEn
+          ? `How was your experience at ${resto}?`
+          : `Comment s'est passée votre visite chez ${resto} ?`,
+        introLines: [
+          isEn
+            ? `Hello${input.customerName ? ` ${input.customerName}` : ""}, thank you for choosing ${resto}. It was a pleasure welcoming you!`
+            : `Bonjour${input.customerName ? ` ${input.customerName}` : ""}, toute l'équipe de ${resto} vous remercie chaleureusement pour votre visite !`,
+          isEn
+            ? "If you enjoyed your meal and our hospitality, leaving a quick review on Google takes less than 30 seconds and helps our team tremendously."
+            : "Si vous avez apprécié votre repas et notre accueil, un court avis sur Google prend moins de 30 secondes et aide énormément notre établissement.",
+        ],
+        ctaLabel: reviewUrl
+          ? isEn
+            ? "Leave a Google review ★"
+            : "Laisser un avis sur Google ★"
+          : bookingUrl
+            ? isEn
+              ? "Book again →"
+              : "Réserver à nouveau →"
+            : null,
+        ctaUrl: reviewUrl ?? bookingUrl,
+        ctaStyle: "amber",
+        footerLeft: isEn ? `Thank you · ${resto}` : `Merci de votre confiance · ${resto}`,
         preheader: bodyCore,
       };
       break;

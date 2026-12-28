@@ -8,7 +8,7 @@ import {
   updateCrmCustomer,
   type CrmCustomerDetailPayload,
 } from "@/lib/api-client-l12";
-import type { CrmCustomersListData } from "@ros/contracts";
+import type { CrmCustomerTagDto, CrmCustomersListData } from "@ros/contracts";
 import { useCallback, useEffect, useState } from "react";
 
 export function useCrmCustomers(restaurantId: string | null) {
@@ -16,6 +16,7 @@ export function useCrmCustomers(restaurantId: string | null) {
   const [selectedDetail, setSelectedDetail] = useState<CrmCustomerDetailPayload | null>(null);
   const [search, setSearch] = useState("");
   const [period, setPeriod] = useState<"all" | "30d" | "90d" | "365d">("all");
+  const [tag, setTag] = useState<"all" | CrmCustomerTagDto>("all");
   const [loading, setLoading] = useState(false);
   const [detailLoading, setDetailLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -32,6 +33,7 @@ export function useCrmCustomers(restaurantId: string | null) {
       const res = await fetchCrmCustomers(restaurantId, {
         search: search.trim() || undefined,
         period,
+        tag,
       });
       setData(res);
     } catch (err) {
@@ -48,7 +50,7 @@ export function useCrmCustomers(restaurantId: string | null) {
     } finally {
       setLoading(false);
     }
-  }, [restaurantId, search, period]);
+  }, [restaurantId, search, period, tag]);
 
   useEffect(() => {
     void refresh();
@@ -81,6 +83,8 @@ export function useCrmCustomers(restaurantId: string | null) {
       phoneE164?: string | null;
       email?: string | null;
       notesRedacted?: string | null;
+      tags?: CrmCustomerTagDto[];
+      dietaryNotes?: string | null;
     }) => {
       if (!restaurantId) return false;
       setSubmitting(true);
@@ -111,6 +115,8 @@ export function useCrmCustomers(restaurantId: string | null) {
         phoneE164?: string | null;
         email?: string | null;
         notesRedacted?: string | null;
+        tags?: CrmCustomerTagDto[];
+        dietaryNotes?: string | null;
       },
     ) => {
       if (!restaurantId) return false;
@@ -143,6 +149,8 @@ export function useCrmCustomers(restaurantId: string | null) {
     setSearch,
     period,
     setPeriod,
+    tag,
+    setTag,
     loading,
     detailLoading,
     submitting,

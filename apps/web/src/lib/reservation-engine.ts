@@ -4,6 +4,7 @@ import { recordAuditEventNonBlockingInTx } from "@/lib/audit-engine";
 import { loadRestaurantAvailabilitySnapshot } from "@/lib/availability-db";
 import {
   cancelPendingReservationRemindersInTx,
+  enqueueGoogleReviewRequestNonBlockingInTx,
   enqueueReservationLifecycleNonBlockingInTx,
   rescheduleReservationNotificationsNonBlockingInTx,
 } from "@/lib/notification-engine";
@@ -1236,6 +1237,21 @@ export async function transitionReservationInTransaction(
       customerEmail: updatedSummary.customer.email,
       eventType: mappedEventType,
       versionDiscriminator: `v${updatedSummary.version}`,
+      nowUtc,
+    });
+  }
+
+  // Vague 1 : relance automatique d'avis Google après repas terminé (`completed`)
+  if (params.targetState === "completed") {
+    await enqueueGoogleReviewRequestNonBlockingInTx(client, {
+      restaurantId: params.restaurantId,
+      restaurantName: restaurant.name,
+      timezone: restaurant.timezone,
+      reservationId: updatedSummary.id,
+      publicReference: updatedSummary.publicReference,
+      source: updatedSummary.source,
+      customerName: updatedSummary.customer.name,
+      customerEmail: updatedSummary.customer.email,
       nowUtc,
     });
   }

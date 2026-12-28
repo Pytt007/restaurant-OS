@@ -1,6 +1,7 @@
 "use client";
 
 import { FloatingFeedbackToast } from "@/components/FloatingFeedbackToast";
+import { PublicWaitlistCard } from "@/components/PublicWaitlistCard";
 import { RestaurantAvatar } from "@/components/RestaurantAvatar";
 import { getIntlLocale, useI18n } from "@/lib/i18n";
 import {
@@ -846,6 +847,16 @@ export function PublicBookingFlow({
                 ))}
               </div>
             )}
+          {withinWindow && !loadingSlots && filteredSlots.length > 0 && availableSlotsCount === 0 ? (
+            <div className="mt-3">
+              <AlertBanner variant="pending">
+                {tr(
+                  "Tous les créneaux en ligne sont complets pour cette sélection. Inscrivez-vous sur la liste d'attente ci-dessous pour être prévenu(e) en priorité.",
+                  "All online slots are currently full for this selection. Join the priority waitlist below to be alerted first if a table opens up.",
+                )}
+              </AlertBanner>
+            </div>
+          ) : null}
           </div>
 
           {/* Étape 3 : Coordonnées (e-mail facultatif) */}
@@ -1013,6 +1024,18 @@ export function PublicBookingFlow({
               </div>
             ) : null}
           </div>
+        ) : null}
+
+        {withinWindow && !loadingSlots && filteredSlots.length > 0 && (availableSlotsCount === 0 || filteredSlots.some((s) => !s.available)) ? (
+          <PublicWaitlistCard
+            restaurantSlug={restaurant.slug}
+            restaurantName={restaurant.name}
+            date={date}
+            partySize={partySize}
+            preferredServiceName={selectedServiceName}
+            source={source}
+            autoOpen={availableSlotsCount === 0}
+          />
         ) : null}
       </Card>
 

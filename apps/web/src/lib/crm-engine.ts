@@ -1,5 +1,10 @@
 import "server-only";
-import type { CrmCustomerItemDto, CrmCustomersListData } from "@ros/contracts";
+import {
+  CRM_CUSTOMER_TAG_CODES,
+  type CrmCustomerItemDto,
+  type CrmCustomerTagDto,
+  type CrmCustomersListData,
+} from "@ros/contracts";
 import type { PoolClient } from "@ros/db";
 import {
   canAccessAdvancedReportsAndExport,
@@ -48,6 +53,33 @@ function decodeCursor(cursor: string): { createdAt: string; id: string } | null 
   }
 }
 
+const ALLOWED_CRM_TAGS = new Set<string>(CRM_CUSTOMER_TAG_CODES);
+
+function sanitizeTags(raw: readonly string[] | null | undefined): CrmCustomerTagDto[] {
+  if (!Array.isArray(raw)) return [];
+  const out: CrmCustomerTagDto[] = [];
+  for (const item of raw) {
+    const t = String(item).trim();
+    if (ALLOWED_CRM_TAGS.has(t) && !out.includes(t as CrmCustomerTagDto)) {
+      out.push(t as CrmCustomerTagDto);
+    }
+  }
+  return out.slice(0, 10);
+}
+
+async function hasEnrichedCrmColumnsInTx(client: PoolClient): Promise<boolean> {
+  const res = await client.query<{ ok: boolean }>(
+    `SELECT EXISTS (
+       SELECT 1
+       FROM pg_attribute
+       WHERE attrelid = to_regclass('public.customers')
+         AND attname = 'tags'
+         AND NOT attisdropped
+     ) AS ok`,
+  );
+  return Boolean(res.rows[0]?.ok);
+}
+
 function mapCustomerRow(
   row: {
     id: string;
@@ -55,6 +87,8 @@ function mapCustomerRow(
     phone_e164: string | null;
     email_normalized: string | null;
     notes_redacted: string | null;
+    tags?: string[] | null;
+    dietary_notes?: string | null;
     last_visit_at: Date | null;
     completed_visits_count: number;
     total_reservations_count: number;
@@ -72,6 +106,8 @@ function mapCustomerRow(
     phoneE164: canSeeRawContact ? row.phone_e164 : null,
     emailNormalized: canSeeRawContact ? row.email_normalized : null,
     notesRedacted: row.notes_redacted,
+    tags: sanitizeTags(row.tags),
+    dietaryNotes: row.dietary_notes ?? null,
     lastVisitAt: row.last_visit_at ? new Date(row.last_visit_at).toISOString() : null,
     completedVisitsCount: Number(row.completed_visits_count ?? 0),
     totalReservationsCount: Number(row.total_reservations_count ?? 0),
@@ -88,6 +124,7 @@ export async function listCrmCustomersInTx(
     actor: TenantActor;
     search?: string | undefined;
     period: "all" | "30d" | "90d" | "365d";
+    tag?: "all" | CrmCustomerTagDto | undefined;
     cursor?: string | undefined;
     limit: number;
   },
@@ -118,6 +155,7 @@ export async function listCrmCustomersInTx(
     actorHasPermission(params.actor, "report:export") &&
     canAccessAdvancedReportsAndExport(effectivePlanCode);
 
+  const hasEnriched = await hasEnrichedCrmColumnsInTx(client);
   const conditions: string[] = [`c.restaurant_id = $1`];
   const values: unknown[] = [params.restaurantId];
   let idx = 2;
@@ -125,10 +163,22 @@ export async function listCrmCustomersInTx(
   if (params.search && params.search.trim().length > 0) {
     const q = `%${params.search.trim()}%`;
     conditions.push(
-      `(c.name ILIKE $${idx} OR COALESCE(c.phone_e164, '') ILIKE $${idx} OR COALESCE(c.email_normalized, '') ILIKE $${idx})`,
+      hasEnriched
+        ? `(c.name ILIKE $${idx} OR COALESCE(c.phone_e164, '') ILIKE $${idx} OR COALESCE(c.email_normalized, '') ILIKE $${idx} OR COALESCE(c.dietary_notes, '') ILIKE $${idx})`
+        : `(c.name ILIKE $${idx} OR COALESCE(c.phone_e164, '') ILIKE $${idx} OR COALESCE(c.email_normalized, '') ILIKE $${idx})`,
     );
     values.push(q);
     idx++;
+  }
+
+  if (params.tag && params.tag !== "all") {
+    if (hasEnriched) {
+      conditions.push(`$${idx}::text = ANY(c.tags)`);
+      values.push(params.tag);
+      idx++;
+    } else {
+      conditions.push(`false`);
+    }
   }
 
   if (params.period !== "all") {
@@ -155,12 +205,18 @@ export async function listCrmCustomersInTx(
   const fetchLimit = Math.min(Math.max(params.limit, 1), 100) + 1;
   values.push(fetchLimit);
 
+  const enrichedSelect = hasEnriched
+    ? `c.tags, c.dietary_notes,`
+    : `'{}'::text[] AS tags, NULL::text AS dietary_notes,`;
+
   const listRes = await client.query<{
     id: string;
     name: string;
     phone_e164: string | null;
     email_normalized: string | null;
     notes_redacted: string | null;
+    tags: string[] | null;
+    dietary_notes: string | null;
     last_visit_at: Date | null;
     completed_visits_count: number;
     total_reservations_count: number;
@@ -173,6 +229,7 @@ export async function listCrmCustomersInTx(
             c.phone_e164,
             c.email_normalized,
             c.notes_redacted,
+            ${enrichedSelect}
             stats.last_visit_at,
             COALESCE(stats.completed_visits_count, 0)::int AS completed_visits_count,
             COALESCE(stats.total_reservations_count, 0)::int AS total_reservations_count,
@@ -271,12 +328,19 @@ export async function getCrmCustomerInTx(
   }
   const canWrite = actorHasPermission(params.actor, "customer:write");
 
+  const hasEnriched = await hasEnrichedCrmColumnsInTx(client);
+  const enrichedSelect = hasEnriched
+    ? `c.tags, c.dietary_notes,`
+    : `'{}'::text[] AS tags, NULL::text AS dietary_notes,`;
+
   const res = await client.query<{
     id: string;
     name: string;
     phone_e164: string | null;
     email_normalized: string | null;
     notes_redacted: string | null;
+    tags: string[] | null;
+    dietary_notes: string | null;
     last_visit_at: Date | null;
     completed_visits_count: number;
     total_reservations_count: number;
@@ -289,6 +353,7 @@ export async function getCrmCustomerInTx(
             c.phone_e164,
             c.email_normalized,
             c.notes_redacted,
+            ${enrichedSelect}
             stats.last_visit_at,
             COALESCE(stats.completed_visits_count, 0)::int AS completed_visits_count,
             COALESCE(stats.total_reservations_count, 0)::int AS total_reservations_count,
@@ -354,6 +419,8 @@ export async function createCrmCustomerInTx(
     phoneE164?: string | null | undefined;
     email?: string | null | undefined;
     notesRedacted?: string | null | undefined;
+    tags?: readonly CrmCustomerTagDto[] | undefined;
+    dietaryNotes?: string | null | undefined;
     requestId: string;
   },
 ): Promise<CrmCustomerItemDto> {
@@ -406,25 +473,48 @@ export async function createCrmCustomerInTx(
     }
   }
 
+  const hasEnriched = await hasEnrichedCrmColumnsInTx(client);
+  const safeDietary = params.dietaryNotes?.trim() ? params.dietaryNotes.trim() : null;
+  let safeTags = sanitizeTags(params.tags);
+  if (safeDietary && !safeTags.includes("allergies")) {
+    safeTags = sanitizeTags([...safeTags, "allergies"]);
+  }
+
   const ins = await client.query<{
     id: string;
     name: string;
     phone_e164: string | null;
     email_normalized: string | null;
     notes_redacted: string | null;
+    tags?: string[] | null;
+    dietary_notes?: string | null;
     created_at: Date;
     updated_at: Date;
   }>(
-    `INSERT INTO customers (restaurant_id, name, phone_e164, email_normalized, notes_redacted)
-     VALUES ($1, $2, $3, $4, $5)
-     RETURNING id, name, phone_e164, email_normalized, notes_redacted, created_at, updated_at`,
-    [
-      params.restaurantId,
-      params.name.trim(),
-      phone,
-      email,
-      params.notesRedacted ? params.notesRedacted.trim() : null,
-    ],
+    hasEnriched
+      ? `INSERT INTO customers (restaurant_id, name, phone_e164, email_normalized, notes_redacted, tags, dietary_notes)
+         VALUES ($1, $2, $3, $4, $5, $6::text[], $7)
+         RETURNING id, name, phone_e164, email_normalized, notes_redacted, tags, dietary_notes, created_at, updated_at`
+      : `INSERT INTO customers (restaurant_id, name, phone_e164, email_normalized, notes_redacted)
+         VALUES ($1, $2, $3, $4, $5)
+         RETURNING id, name, phone_e164, email_normalized, notes_redacted, created_at, updated_at`,
+    hasEnriched
+      ? [
+          params.restaurantId,
+          params.name.trim(),
+          phone,
+          email,
+          params.notesRedacted ? params.notesRedacted.trim() : null,
+          safeTags,
+          safeDietary,
+        ]
+      : [
+          params.restaurantId,
+          params.name.trim(),
+          phone,
+          email,
+          params.notesRedacted ? params.notesRedacted.trim() : null,
+        ],
   );
   const created = ins.rows[0]!;
 
@@ -466,6 +556,8 @@ export async function updateCrmCustomerInTx(
     phoneE164?: string | null | undefined;
     email?: string | null | undefined;
     notesRedacted?: string | null | undefined;
+    tags?: readonly CrmCustomerTagDto[] | undefined;
+    dietaryNotes?: string | null | undefined;
     requestId: string;
   },
 ): Promise<CrmCustomerItemDto> {
@@ -473,17 +565,25 @@ export async function updateCrmCustomerInTx(
     throw new CrmEngineError(403, "FORBIDDEN", "Permission customer:write requise.");
   }
 
+  const hasEnriched = await hasEnrichedCrmColumnsInTx(client);
   const existingRes = await client.query<{
     id: string;
     name: string;
     phone_e164: string | null;
     email_normalized: string | null;
     notes_redacted: string | null;
+    tags?: string[] | null;
+    dietary_notes?: string | null;
   }>(
-    `SELECT id, name, phone_e164, email_normalized, notes_redacted
-     FROM customers
-     WHERE restaurant_id = $1 AND id = $2
-     FOR UPDATE`,
+    hasEnriched
+      ? `SELECT id, name, phone_e164, email_normalized, notes_redacted, tags, dietary_notes
+         FROM customers
+         WHERE restaurant_id = $1 AND id = $2
+         FOR UPDATE`
+      : `SELECT id, name, phone_e164, email_normalized, notes_redacted
+         FROM customers
+         WHERE restaurant_id = $1 AND id = $2
+         FOR UPDATE`,
     [params.restaurantId, params.customerId],
   );
   const existing = existingRes.rows[0];
@@ -539,16 +639,52 @@ export async function updateCrmCustomerInTx(
     }
   }
 
-  await client.query(
-    `UPDATE customers
-     SET name = $3,
-         phone_e164 = $4,
-         email_normalized = $5,
-         notes_redacted = $6,
-         updated_at = now()
-     WHERE restaurant_id = $1 AND id = $2`,
-    [params.restaurantId, params.customerId, nextName, nextPhone, nextEmail, nextNotes],
-  );
+  const nextDietary =
+    params.dietaryNotes !== undefined
+      ? params.dietaryNotes?.trim()
+        ? params.dietaryNotes.trim()
+        : null
+      : (existing.dietary_notes ?? null);
+  let nextTags =
+    params.tags !== undefined ? sanitizeTags(params.tags) : sanitizeTags(existing.tags);
+  if (params.dietaryNotes !== undefined && nextDietary && !nextTags.includes("allergies")) {
+    nextTags = sanitizeTags([...nextTags, "allergies"]);
+  }
+
+  if (hasEnriched) {
+    await client.query(
+      `UPDATE customers
+       SET name = $3,
+           phone_e164 = $4,
+           email_normalized = $5,
+           notes_redacted = $6,
+           tags = $7::text[],
+           dietary_notes = $8,
+           updated_at = now()
+       WHERE restaurant_id = $1 AND id = $2`,
+      [
+        params.restaurantId,
+        params.customerId,
+        nextName,
+        nextPhone,
+        nextEmail,
+        nextNotes,
+        nextTags,
+        nextDietary,
+      ],
+    );
+  } else {
+    await client.query(
+      `UPDATE customers
+       SET name = $3,
+           phone_e164 = $4,
+           email_normalized = $5,
+           notes_redacted = $6,
+           updated_at = now()
+       WHERE restaurant_id = $1 AND id = $2`,
+      [params.restaurantId, params.customerId, nextName, nextPhone, nextEmail, nextNotes],
+    );
+  }
 
   await recordAuditEventInTx(client, {
     restaurantId: params.restaurantId,

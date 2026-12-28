@@ -52,6 +52,9 @@ const EVENT_TYPE_LABELS: Record<string, string> = {
   subscription_grace_started: "Grâce 72h activée",
   subscription_restricted: "Abonnement restreint",
   subscription_renewed: "Renouvellement confirmé",
+  waitlist_joined: "Inscription liste d'attente",
+  waitlist_notified: "Table libérée (liste d'attente)",
+  google_review_request: "Demande d'avis Google",
 };
 
 function formatDateTime(iso: string, timeZone: string): string {

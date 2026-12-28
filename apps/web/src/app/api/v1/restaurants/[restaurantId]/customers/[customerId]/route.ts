@@ -108,6 +108,8 @@ export async function PATCH(
             phoneE164: parsed.data.phoneE164,
             email: parsed.data.email,
             notesRedacted: parsed.data.notesRedacted,
+            tags: parsed.data.tags,
+            dietaryNotes: parsed.data.dietaryNotes,
             requestId,
           });
         },

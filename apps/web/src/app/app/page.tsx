@@ -2,6 +2,7 @@
 
 import { AppShellL02 } from "@/components/AppShellL02";
 import { FloatingFeedbackToast } from "@/components/FloatingFeedbackToast";
+import { GoogleReviewSettingsCard } from "@/components/GoogleReviewSettingsCard";
 import { RestaurantLogoUploader } from "@/components/RestaurantLogoUploader";
 import { TotpQrCard } from "@/components/TotpQrCard";
 import {
@@ -500,16 +501,22 @@ export default function AppWorkspacePage() {
                 ) : null}
 
                 {activeRestaurant ? (
-                  <RestaurantLogoUploader
-                    restaurantId={activeRestaurant.id}
-                    restaurantName={activeRestaurant.name}
-                    logoUrl={activeRestaurant.logoUrl}
-                    canEdit={canEditRestaurant || canEditSettings}
-                    onChanged={async () => {
-                      clearCachedMeSession();
-                      await loadMe();
-                    }}
-                  />
+                  <>
+                    <RestaurantLogoUploader
+                      restaurantId={activeRestaurant.id}
+                      restaurantName={activeRestaurant.name}
+                      logoUrl={activeRestaurant.logoUrl}
+                      canEdit={canEditRestaurant || canEditSettings}
+                      onChanged={async () => {
+                        clearCachedMeSession();
+                        await loadMe();
+                      }}
+                    />
+                    <GoogleReviewSettingsCard
+                      restaurantId={activeRestaurant.id}
+                      canEdit={canEditRestaurant || canEditSettings}
+                    />
+                  </>
                 ) : null}
               </div>
             )}

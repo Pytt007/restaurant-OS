@@ -72,6 +72,7 @@ export default function ClientsPage() {
           selectedDetail={crm.selectedDetail}
           search={crm.search}
           period={crm.period}
+          tag={crm.tag}
           loading={crm.loading}
           detailLoading={crm.detailLoading}
           submitting={crm.submitting}
@@ -79,6 +80,7 @@ export default function ClientsPage() {
           feedback={crm.feedback}
           onSearchChange={crm.setSearch}
           onPeriodChange={crm.setPeriod}
+          onTagChange={crm.setTag}
           onRefresh={() => void crm.refresh()}
           onSelectCustomer={(id) => void crm.selectCustomer(id)}
           onCloseDetail={() => crm.setSelectedDetail(null)}

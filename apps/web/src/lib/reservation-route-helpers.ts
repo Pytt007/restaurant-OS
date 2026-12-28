@@ -9,6 +9,7 @@ import {
 } from "@/lib/api-response";
 import { getAuthenticatedContext } from "@/lib/auth";
 import { withAppPool } from "@/lib/db-request";
+import { flushLiveEmailOutboxBestEffort } from "@/lib/notification-engine";
 import { actorHasPermission, resolveTenantActor } from "@/lib/rbac";
 import {
   ReservationEngineError,
@@ -113,6 +114,7 @@ export async function handleStaffReservationTransition(
           requestId,
         );
       }
+      await flushLiveEmailOutboxBestEffort(pool, restaurantId);
       return apiSuccess(outcome.data, requestId);
     });
   } catch (error) {

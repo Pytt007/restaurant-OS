@@ -15,9 +15,22 @@ export type L12PlanCodeDto = z.infer<typeof l12PlanCodeSchema>;
 // 1. CRM CLIENTS (04_Contrats_API.md §D — customer:read / customer:write)
 // ==============================================================================
 
+export const CRM_CUSTOMER_TAG_CODES = [
+  "vip",
+  "regular",
+  "allergies",
+  "anniversary",
+  "corporate",
+  "watch_no_show",
+] as const;
+
+export const crmCustomerTagSchema = z.enum(CRM_CUSTOMER_TAG_CODES);
+export type CrmCustomerTagDto = z.infer<typeof crmCustomerTagSchema>;
+
 export const crmCustomersQuerySchema = z.object({
   search: z.string().trim().max(120).optional(),
   period: z.enum(["all", "30d", "90d", "365d"]).default("all"),
+  tag: z.union([z.literal("all"), crmCustomerTagSchema]).default("all"),
   cursor: z.string().trim().max(200).optional(),
   limit: z.coerce.number().int().min(1).max(100).default(30),
 });
@@ -37,6 +50,8 @@ export const createCrmCustomerBodySchema = z
     phoneE164: crmPhoneE164Schema.nullable().optional(),
     email: z.string().trim().email("Adresse e-mail invalide.").max(254).nullable().optional(),
     notesRedacted: z.string().trim().max(500).nullable().optional(),
+    tags: z.array(crmCustomerTagSchema).max(10).optional(),
+    dietaryNotes: z.string().trim().max(300).nullable().optional(),
   })
   .refine((val) => Boolean(val.phoneE164 || val.email), {
     message: "Fournissez au moins un téléphone international (+225…) ou un e-mail valide pour éviter toute fusion ambiguë.",
@@ -49,13 +64,17 @@ export const updateCrmCustomerBodySchema = z
     phoneE164: crmPhoneE164Schema.nullable().optional(),
     email: z.string().trim().email("Adresse e-mail invalide.").max(254).nullable().optional(),
     notesRedacted: z.string().trim().max(500).nullable().optional(),
+    tags: z.array(crmCustomerTagSchema).max(10).optional(),
+    dietaryNotes: z.string().trim().max(300).nullable().optional(),
   })
   .refine(
     (val) =>
       val.name !== undefined ||
       val.phoneE164 !== undefined ||
       val.email !== undefined ||
-      val.notesRedacted !== undefined,
+      val.notesRedacted !== undefined ||
+      val.tags !== undefined ||
+      val.dietaryNotes !== undefined,
     { message: "Au moins un champ à mettre à jour est requis." },
   );
 
@@ -67,6 +86,8 @@ export const crmCustomerItemSchema = z.object({
   phoneE164: z.string().nullable(),
   emailNormalized: z.string().nullable(),
   notesRedacted: z.string().nullable(),
+  tags: z.array(crmCustomerTagSchema).default([]),
+  dietaryNotes: z.string().nullable().default(null),
   lastVisitAt: z.string().datetime().nullable(),
   completedVisitsCount: z.number().int().nonnegative(),
   totalReservationsCount: z.number().int().nonnegative(),

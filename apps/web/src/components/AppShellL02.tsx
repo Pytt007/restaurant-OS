@@ -85,6 +85,16 @@ const NAV_DEFINITIONS: readonly AppNavDefinition[] = [
     requiredAnyPermissions: ["reservation:read"],
   },
   {
+    href: "/app/liste-attente",
+    label: "Liste d'attente",
+    labelEn: "Waitlist",
+    section: "Au quotidien",
+    sectionEn: "Daily operations",
+    iconName: "clock",
+    requiresRestaurant: true,
+    requiredAnyPermissions: ["reservation:read"],
+  },
+  {
     href: "/app/notifications",
     label: "Rappels & emails",
     labelEn: "Reminders & emails",

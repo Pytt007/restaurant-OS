@@ -38,6 +38,7 @@ export async function GET(
     const parsedQuery = crmCustomersQuerySchema.safeParse({
       search: url.searchParams.get("search") ?? undefined,
       period: url.searchParams.get("period") ?? undefined,
+      tag: url.searchParams.get("tag") ?? undefined,
       cursor: url.searchParams.get("cursor") ?? undefined,
       limit: url.searchParams.get("limit") ?? undefined,
     });
@@ -64,6 +65,7 @@ export async function GET(
             actor,
             search: parsedQuery.data.search,
             period: parsedQuery.data.period,
+            tag: parsedQuery.data.tag,
             cursor: parsedQuery.data.cursor,
             limit: parsedQuery.data.limit,
           });
@@ -125,6 +127,8 @@ export async function POST(
             phoneE164: parsed.data.phoneE164,
             email: parsed.data.email,
             notesRedacted: parsed.data.notesRedacted,
+            tags: parsed.data.tags,
+            dietaryNotes: parsed.data.dietaryNotes,
             requestId,
           });
         },

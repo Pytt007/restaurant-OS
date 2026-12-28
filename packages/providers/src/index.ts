@@ -5,9 +5,11 @@ import path from "node:path";
 export * from "./brevo";
 export * from "./email-simulator";
 export * from "./fne-dgi";
+export * from "./gemini-concierge";
 export * from "./jeko";
 export * from "./jeko-live";
 export * from "./r2-storage";
+export * from "./whatsapp-cloud";
 
 /** Horloge injectable (évite toute dépendance à l'horloge navigateur ou système non maîtrisée). */
 export interface ClockPort {

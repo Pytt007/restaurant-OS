@@ -264,3 +264,100 @@ export const staffManageDepositBodySchema = z.object({
 });
 export type StaffManageDepositBody = z.infer<typeof staffManageDepositBodySchema>;
 
+// ==============================================================================
+// VAGUE 3 — WHATSAPP OFFICIEL (META CLOUD API) & AGENT IA CONCIERGE 24H/24
+// ==============================================================================
+
+export const putWhatsAppAiSettingsBodySchema = z.object({
+  whatsappNotificationsEnabled: z.boolean(),
+  whatsappAiAgentEnabled: z.boolean(),
+  whatsappPhoneNumberId: z.string().trim().max(120).nullable().optional(),
+  whatsappDisplayPhone: z.string().trim().max(40).nullable().optional(),
+  /** Omis ou vide = conserver ; "__CLEAR__" = effacer. */
+  whatsappAccessToken: z.string().trim().max(600).nullable().optional(),
+  whatsappAppSecret: z.string().trim().max(300).nullable().optional(),
+  whatsappVerifyToken: z.string().trim().max(200).nullable().optional(),
+  whatsappAiCustomInstructions: z.string().trim().max(1200).nullable().optional(),
+  whatsappMonthlyMsgCap: z.coerce.number().int().min(50).max(50000).default(500),
+});
+export type PutWhatsAppAiSettingsBody = z.infer<typeof putWhatsAppAiSettingsBodySchema>;
+
+export const whatsAppAiSettingsDataSchema = z.object({
+  restaurantId: z.string().uuid(),
+  whatsappNotificationsEnabled: z.boolean(),
+  whatsappAiAgentEnabled: z.boolean(),
+  whatsappPhoneNumberIdMasked: z.string().nullable(),
+  whatsappDisplayPhone: z.string().nullable(),
+  hasAccessToken: z.boolean(),
+  hasAppSecret: z.boolean(),
+  hasVerifyToken: z.boolean(),
+  whatsappAiCustomInstructions: z.string().nullable(),
+  whatsappMonthlyMsgCap: z.number().int(),
+  usageThisMonth: z.object({
+    monthKey: z.string(),
+    outboundNotificationsCount: z.number().int().nonnegative(),
+    aiRepliesCount: z.number().int().nonnegative(),
+    totalUsed: z.number().int().nonnegative(),
+  }),
+  webhookUrl: z.string(),
+  geminiActive: z.boolean(),
+  migrationReady: z.boolean(),
+});
+export type WhatsAppAiSettingsData = z.infer<typeof whatsAppAiSettingsDataSchema>;
+
+export const whatsAppConversationSummarySchema = z.object({
+  id: z.string().uuid(),
+  guestPhoneE164: z.string(),
+  guestName: z.string().nullable(),
+  locale: z.enum(["fr", "en"]),
+  channelSource: z.enum(["whatsapp", "sandbox"]),
+  aiPausedByStaff: z.boolean(),
+  lastMessageAt: z.string().datetime(),
+  lastMessagePreview: z.string().nullable(),
+});
+export type WhatsAppConversationSummaryDto = z.infer<
+  typeof whatsAppConversationSummarySchema
+>;
+
+export const whatsAppMessageItemSchema = z.object({
+  id: z.string().uuid(),
+  conversationId: z.string().uuid(),
+  direction: z.enum(["inbound", "outbound"]),
+  senderKind: z.enum(["guest", "ai_agent", "staff", "system_notification"]),
+  bodyText: z.string(),
+  deliveryState: z.enum([
+    "received",
+    "queued",
+    "sent",
+    "delivered",
+    "failed",
+    "simulated",
+  ]),
+  linkedReservationId: z.string().uuid().nullable(),
+  createdAt: z.string().datetime(),
+});
+export type WhatsAppMessageItemDto = z.infer<typeof whatsAppMessageItemSchema>;
+
+export const simulateWhatsAppAiChatBodySchema = z.object({
+  message: z.string().trim().min(1, "Message requis.").max(1000),
+  guestName: z.string().trim().max(120).nullable().optional(),
+  guestPhone: z.string().trim().max(30).optional(),
+  resetConversation: z.boolean().optional(),
+});
+export type SimulateWhatsAppAiChatBody = z.infer<typeof simulateWhatsAppAiChatBodySchema>;
+
+export const staffWhatsAppConversationActionBodySchema = z.discriminatedUnion("action", [
+  z.object({
+    action: z.literal("toggle_ai_pause"),
+    paused: z.boolean(),
+  }),
+  z.object({
+    action: z.literal("send_staff_reply"),
+    message: z.string().trim().min(1).max(2000),
+  }),
+]);
+export type StaffWhatsAppConversationActionBody = z.infer<
+  typeof staffWhatsAppConversationActionBodySchema
+>;
+
+

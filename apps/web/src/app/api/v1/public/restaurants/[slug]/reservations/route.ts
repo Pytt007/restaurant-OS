@@ -7,6 +7,7 @@ import {
 } from "@/lib/api-response";
 import { withAppPool } from "@/lib/db-request";
 import { flushLiveEmailOutboxBestEffort } from "@/lib/notification-engine";
+import { sendOptInWhatsAppBookingNotificationBestEffort } from "@/lib/whatsapp-ai-engine";
 import {
   createReservationInTransaction,
   hashRequestPayload,
@@ -146,6 +147,21 @@ export async function POST(
 
       if (!result.idempotentReplay) {
         await flushLiveEmailOutboxBestEffort(pool, resolved.id);
+        if (parsed.data.phone) {
+          const resSummary = result.data.reservation;
+          const waText =
+            guestLocale === "en"
+              ? `Hello ${parsed.data.name}! Your booking at *${resolved.name}* (${resSummary.publicReference}) for ${resSummary.partySize} guests is ${resSummary.state === "confirmed" ? "confirmed" : "registered"}.`
+              : `Bonjour ${parsed.data.name} ! Votre réservation chez *${resolved.name}* (${resSummary.publicReference}) pour ${resSummary.partySize} personnes est ${resSummary.state === "confirmed" ? "confirmée" : "bien enregistrée"}.`;
+          await sendOptInWhatsAppBookingNotificationBestEffort(pool, {
+            restaurantId: resolved.id,
+            toPhoneE164: parsed.data.phone,
+            guestName: parsed.data.name,
+            locale: guestLocale,
+            bodyText: waText,
+            linkedReservationId: resSummary.id,
+          });
+        }
       }
 
       // Réponse publique minimisée : jamais d'IDs internes de tables exposés au client

@@ -50,6 +50,13 @@ export function NavIcon({ name, className }: { name: string; className?: string 
           <path d="M6 9a6 6 0 0 1 12 0v6l3 3H3l3-3V9Zm4 12h4" />
         </Icon>
       );
+    case "chat":
+      return (
+        <Icon className={className}>
+          <path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 8.7 8.7 0 0 1-3.8-.9L3 21l1.9-5A8.3 8.3 0 0 1 3 11.5a8.5 8.5 0 0 1 18 0Z" />
+          <path d="M8 11.5h.01M12 11.5h.01M16 11.5h.01" />
+        </Icon>
+      );
     case "table":
       return (
         <Icon className={className}>

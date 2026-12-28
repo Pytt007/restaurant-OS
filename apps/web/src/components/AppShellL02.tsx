@@ -95,6 +95,16 @@ const NAV_DEFINITIONS: readonly AppNavDefinition[] = [
     requiredAnyPermissions: ["reservation:read"],
   },
   {
+    href: "/app/whatsapp-ia",
+    label: "WhatsApp & Agent IA",
+    labelEn: "WhatsApp & AI Agent",
+    section: "Au quotidien",
+    sectionEn: "Daily operations",
+    iconName: "chat",
+    requiresRestaurant: true,
+    requiredAnyPermissions: ["reservation:read", "dashboard:read"],
+  },
+  {
     href: "/app/notifications",
     label: "Rappels & emails",
     labelEn: "Reminders & emails",

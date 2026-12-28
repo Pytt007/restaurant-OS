@@ -71,6 +71,9 @@ export interface PaymentInitRequest {
   orderReference?: string;
   amountMinor: number;
   currency: "XOF";
+  paymentMethod?: "wave" | "orange" | "mtn" | "moov" | "djamo";
+  successUrl?: string;
+  errorUrl?: string;
 }
 
 export interface PaymentInitResponse {

@@ -55,6 +55,7 @@ const EVENT_TYPE_LABELS: Record<string, string> = {
   waitlist_joined: "Inscription liste d'attente",
   waitlist_notified: "Table libérée (liste d'attente)",
   google_review_request: "Demande d'avis Google",
+  deposit_paid: "Reçu d'acompte Mobile Money",
 };
 
 function formatDateTime(iso: string, timeZone: string): string {

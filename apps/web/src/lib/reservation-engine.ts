@@ -3,6 +3,11 @@ import { createHash, randomBytes } from "node:crypto";
 import { recordAuditEventNonBlockingInTx } from "@/lib/audit-engine";
 import { loadRestaurantAvailabilitySnapshot } from "@/lib/availability-db";
 import {
+  computeRequiredDepositAmountXof,
+  ensurePendingDepositForNewReservationInTx,
+  loadPublicDepositPolicyInTx,
+} from "@/lib/deposit-policy-db";
+import {
   cancelPendingReservationRemindersInTx,
   enqueueGoogleReviewRequestNonBlockingInTx,
   enqueueReservationLifecycleNonBlockingInTx,
@@ -10,6 +15,7 @@ import {
 } from "@/lib/notification-engine";
 import { generateOpaqueToken, hashToken } from "@/lib/rbac";
 import { syncAndLoadRestaurantSubscriptionInTx } from "@/lib/subscription-engine";
+import type { ReservationDepositSummaryDto } from "@ros/contracts";
 import type { PoolClient } from "@ros/db";
 import {
   AVAILABILITY_POLICY_V42,
@@ -551,6 +557,7 @@ export interface CreateReservationResult {
     /** Jeton privé remis UNIQUEMENT à la création initiale (jamais stocké en clair en base). */
     privateToken?: string;
     privateLink?: string;
+    deposit?: ReservationDepositSummaryDto | null;
   };
 }
 
@@ -788,9 +795,16 @@ export async function createReservationInTransaction(
   // 7. Résolution/création prudente du client
   const customer = await resolveOrCreateCustomerInTx(client, params.restaurantId, params.customer);
 
-  // 8. Création de la réservation selon mode auto / manual (DEC-012, DEC-002, DEC-030)
+  // 8. Création de la réservation selon mode auto / manual + garantie acompte anti no-show (Vague 2)
+  const depositPolicy =
+    params.actorKind === "guest"
+      ? await loadPublicDepositPolicyInTx(client, params.restaurantId)
+      : null;
+  const requiredDepositXof = computeRequiredDepositAmountXof(depositPolicy, params.partySize);
   const initialState: ReservationState =
-    restaurant.confirmation_mode === "manual" ? "pending" : "confirmed";
+    restaurant.confirmation_mode === "manual" || requiredDepositXof > 0
+      ? "pending"
+      : "confirmed";
   const pendingExpiresAt =
     initialState === "pending"
       ? computePendingExpiresAt(nowUtc, restaurant.pending_ttl_minutes, serviceStart)
@@ -823,6 +837,14 @@ export async function createReservationInTransaction(
     ],
   );
   const reservationId = insertRes.rows[0]!.id;
+  const createdDeposit =
+    requiredDepositXof > 0
+      ? await ensurePendingDepositForNewReservationInTx(client, {
+          restaurantId: params.restaurantId,
+          reservationId,
+          amountXof: requiredDepositXof,
+        })
+      : null;
 
   // 9. Insertion atomique des allocations de tables sous contrainte GiST EXCLUDE (0 allocation partielle)
   try {
@@ -970,6 +992,7 @@ export async function createReservationInTransaction(
       reservation: summary,
       privateToken: rawToken,
       privateLink: `/reservations/${publicReference}#token=${rawToken}`,
+      ...(createdDeposit ? { deposit: createdDeposit } : {}),
     },
   };
 }

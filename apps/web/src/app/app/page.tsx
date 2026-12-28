@@ -1,6 +1,7 @@
 "use client";
 
 import { AppShellL02 } from "@/components/AppShellL02";
+import { DepositSettingsCard } from "@/components/DepositSettingsCard";
 import { FloatingFeedbackToast } from "@/components/FloatingFeedbackToast";
 import { GoogleReviewSettingsCard } from "@/components/GoogleReviewSettingsCard";
 import { RestaurantLogoUploader } from "@/components/RestaurantLogoUploader";
@@ -515,6 +516,11 @@ export default function AppWorkspacePage() {
                     <GoogleReviewSettingsCard
                       restaurantId={activeRestaurant.id}
                       canEdit={canEditRestaurant || canEditSettings}
+                    />
+                    <DepositSettingsCard
+                      restaurantId={activeRestaurant.id}
+                      canEditPolicy={canEditRestaurant || canEditSettings}
+                      isPrimaryOwner={Boolean(activeRestaurant.isPrimaryOwner)}
                     />
                   </>
                 ) : null}

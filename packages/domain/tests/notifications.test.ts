@@ -434,5 +434,21 @@ describe("@ros/domain — Lot 10 Notifications, Outbox & Rappel unique (NOTIF-00
     expect(reviewFr.subject).toContain("Merci pour votre visite");
     expect(reviewFr.htmlBody).toContain("https://g.page/r/maquis-ebene/review");
     expect(reviewFr.htmlBody).toContain("Laisser un avis sur Google");
+
+    const depositPaidFr = renderNotificationTemplate({
+      eventType: "deposit_paid",
+      restaurantName: "Maquis Ébène",
+      customerName: "Awa",
+      reference: "ROS-DEP001",
+      serviceStartLabel: "2026-12-31T20:00:00.000Z",
+      timezone: "Africa/Abidjan",
+      partySize: 8,
+      depositAmountXof: 40000,
+      depositReference: "DEP-88776655",
+      depositPaymentMethod: "wave",
+    });
+    expect(depositPaidFr.subject).toContain("40 000 FCFA");
+    expect(depositPaidFr.htmlBody).toContain("DEP-88776655");
+    expect(depositPaidFr.htmlBody).toContain("WAVE");
   });
 });

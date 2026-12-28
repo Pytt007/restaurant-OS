@@ -1,5 +1,9 @@
 import { apiError, apiSuccess, getRequestId } from "@/lib/api-response";
 import { withAppPool } from "@/lib/db-request";
+import {
+  isDepositSimulatorAvailable,
+  loadReservationDepositSummaryInTx,
+} from "@/lib/deposit-policy-db";
 import { hashToken } from "@/lib/rbac";
 import {
   buildRestaurantLogoPublicUrl,
@@ -124,6 +128,11 @@ export async function GET(
         const selfCancelAllowed =
           (row.state === "pending" || row.state === "confirmed") &&
           canSelfCancelReservation(nowUtc, new Date(row.service_start), row.self_cancel_cutoff_hours);
+        const deposit = await loadReservationDepositSummaryInTx(
+          client,
+          tokenRow.restaurant_id,
+          tokenRow.reservation_id,
+        );
 
         return {
           reservationReference: row.public_reference,
@@ -141,6 +150,8 @@ export async function GET(
           expiresAt: row.expires_at ? new Date(row.expires_at).toISOString() : null,
           selfCancelCutoffHours: Number(row.self_cancel_cutoff_hours),
           canSelfCancel: selfCancelAllowed,
+          deposit,
+          depositSimulatorAvailable: isDepositSimulatorAvailable(),
         };
       });
 

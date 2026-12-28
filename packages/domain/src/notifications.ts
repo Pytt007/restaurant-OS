@@ -49,6 +49,7 @@ export const NOTIFICATION_EVENT_TYPES = [
   "waitlist_joined",
   "waitlist_notified",
   "google_review_request",
+  "deposit_paid",
 ] as const;
 
 export type NotificationEventType = (typeof NOTIFICATION_EVENT_TYPES)[number];
@@ -59,7 +60,8 @@ export type NotificationEntityType =
   | "ownership_transfer"
   | "subscription"
   | "reminder_intent"
-  | "waitlist_entry";
+  | "waitlist_entry"
+  | "reservation_deposit";
 
 export type NotificationChannel = "email" | "whatsapp";
 
@@ -548,6 +550,9 @@ export interface NotificationTemplateInput {
   publicBookingUrl?: string | null;
   googleReviewUrl?: string | null;
   waitlistPreferredWindow?: string | null;
+  depositAmountXof?: number | null;
+  depositReference?: string | null;
+  depositPaymentMethod?: string | null;
   hasSecurePrivateLink?: boolean;
   /** Optionnel pour l'envoi temps réel uniquement ; JAMAIS copié dans `redactedPreview`. */
   securePrivateLink?: string | null;
@@ -1603,6 +1608,63 @@ export function renderNotificationTemplate(
         ctaUrl: reviewUrl ?? bookingUrl,
         ctaStyle: "amber",
         footerLeft: isEn ? `Thank you · ${resto}` : `Merci de votre confiance · ${resto}`,
+        preheader: bodyCore,
+      };
+      break;
+    }
+    case "deposit_paid": {
+      const amountFormatted =
+        typeof input.depositAmountXof === "number" && input.depositAmountXof > 0
+          ? `${String(Math.round(input.depositAmountXof)).replace(/\B(?=(\d{3})+(?!\d))/g, " ")} FCFA`
+          : "FCFA";
+      const methodUpper = (input.depositPaymentMethod ?? "Mobile Money").toUpperCase();
+      const depDetails: BrandedEmailDetailItem[] = [
+        ...reservationDetails,
+        {
+          label: isEn ? "Deposit paid" : "Acompte réglé",
+          value: amountFormatted,
+          subvalue: `(${methodUpper})`,
+        },
+      ];
+      if (input.depositReference) {
+        depDetails.push({
+          label: isEn ? "Receipt #" : "N° reçu acompte",
+          value: input.depositReference,
+          monoPill: true,
+        });
+      }
+      subject = isEn
+        ? `[${resto}] Deposit received & table confirmed (${amountFormatted})${ref}`
+        : `[${resto}] Acompte reçu & table confirmée (${amountFormatted})${ref}`;
+      bodyCore = isEn
+        ? `We have received your ${amountFormatted} Mobile Money deposit for your reservation${ref} at ${resto} (${covers}, ${slot}). Your table is confirmed!`
+        : `Votre acompte Mobile Money de ${amountFormatted} pour votre réservation${ref} chez ${resto} (${covers}, ${slot}) a bien été confirmé. Votre table est garantie !`;
+      htmlOpts = {
+        brandTitle: resto,
+        brandSubtitle: isEn ? "Deposit receipt & confirmation" : "Reçu d'acompte & confirmation",
+        badgeText: isEn ? "✓ Deposit paid" : "✓ Acompte payé",
+        badgeTone: "success",
+        headline: isEn
+          ? "Deposit received — your table is guaranteed!"
+          : "Acompte reçu — votre table est garantie !",
+        introLines: [
+          isEn
+            ? `Hello${input.customerName ? ` ${input.customerName}` : ""}, your ${amountFormatted} deposit at ${resto} has been verified. This amount will be deducted according to the restaurant's policy upon arrival.`
+            : `Bonjour${input.customerName ? ` ${input.customerName}` : ""}, votre acompte de ${amountFormatted} chez ${resto} a bien été validé. Ce montant sera pris en compte lors de votre venue.`,
+        ],
+        details: depDetails,
+        ctaLabel: manageUrl
+          ? isEn
+            ? "View my booking →"
+            : "Voir ma réservation →"
+          : bookingUrl
+            ? isEn
+              ? "Restaurant page →"
+              : "Page du restaurant →"
+            : null,
+        ctaUrl: manageUrl ?? bookingUrl,
+        ctaStyle: "amber",
+        footerLeft: arrivalFooter,
         preheader: bodyCore,
       };
       break;

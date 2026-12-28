@@ -129,6 +129,7 @@ export default async function PublicWidgetBookingPage({
           widgetEnabled: true,
           bookingHorizonDays: AVAILABILITY_POLICY_V42.bookingHorizonDays,
           minNoticeMinutes: AVAILABILITY_POLICY_V42.minNoticeMinutes,
+          depositPolicy: ctx.depositPolicy,
         }}
       />
     </main>

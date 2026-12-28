@@ -1248,6 +1248,18 @@ export async function processDueNotificationOutbox(
         typeof job.payloadRedacted.waitlistPreferredWindow === "string"
           ? job.payloadRedacted.waitlistPreferredWindow
           : null,
+      depositAmountXof:
+        typeof job.payloadRedacted.depositAmountXof === "number"
+          ? job.payloadRedacted.depositAmountXof
+          : null,
+      depositReference:
+        typeof job.payloadRedacted.depositReference === "string"
+          ? job.payloadRedacted.depositReference
+          : null,
+      depositPaymentMethod:
+        typeof job.payloadRedacted.depositPaymentMethod === "string"
+          ? job.payloadRedacted.depositPaymentMethod
+          : null,
       hasSecurePrivateLink: Boolean(job.payloadRedacted.hasSecurePrivateLink),
     });
 

@@ -1,9 +1,17 @@
 "use client";
 
 import { FloatingFeedbackToast } from "@/components/FloatingFeedbackToast";
+import {
+  formatDepositXof,
+  GuestDepositPaymentCard,
+} from "@/components/GuestDepositPaymentCard";
 import { PublicWaitlistCard } from "@/components/PublicWaitlistCard";
 import { RestaurantAvatar } from "@/components/RestaurantAvatar";
 import { getIntlLocale, useI18n } from "@/lib/i18n";
+import type {
+  PublicDepositPolicyDto,
+  ReservationDepositSummaryDto,
+} from "@ros/contracts";
 import {
   extractDetailedApiErrorMessage,
   PHONE_FIELD_HINT_FR,
@@ -34,6 +42,7 @@ export interface PublicRestaurantSummary {
   widgetEnabled: boolean;
   bookingHorizonDays: number;
   minNoticeMinutes: number;
+  depositPolicy?: PublicDepositPolicyDto | null | undefined;
 }
 
 interface PublicSlot {
@@ -55,6 +64,7 @@ interface BookingResult {
   durationMinutes: number;
   expiresAt: string | null;
   hasPrivateLink: boolean;
+  deposit: ReservationDepositSummaryDto | null;
 }
 
 function formatLocalDateInput(offsetDays: number): string {
@@ -358,6 +368,7 @@ export function PublicBookingFlow({
           durationMinutes: number;
           expiresAt: string | null;
           privateLink?: string;
+          deposit?: ReservationDepositSummaryDto | null;
         };
         error?: { code?: string; message?: string; details?: ApiValidationDetail[] };
       };
@@ -390,6 +401,7 @@ export function PublicBookingFlow({
         durationMinutes: json.data.durationMinutes,
         expiresAt: json.data.expiresAt,
         hasPrivateLink: Boolean(json.data.privateLink),
+        deposit: json.data.deposit ?? null,
       });
     } catch {
       setSubmitError("Erreur réseau. Veuillez réessayer dans un instant.");
@@ -577,6 +589,25 @@ export function PublicBookingFlow({
               ) : null}
             </dl>
           </div>
+
+          {bookingResult.deposit ? (
+            <GuestDepositPaymentCard
+              reservationReference={bookingResult.reservationReference}
+              deposit={bookingResult.deposit}
+              simulatorAvailable={Boolean(restaurant.depositPolicy?.simulatorAvailable)}
+              openInNewTab={source === "widget"}
+              getPrivateToken={() => {
+                const link = volatilePrivateLinkRef.current ?? "";
+                const m = /#token=([A-Za-z0-9_-]{16,256})/.exec(link);
+                return m?.[1] ?? null;
+              }}
+              onPaid={({ deposit, reservationState }) => {
+                setBookingResult((prev) =>
+                  prev ? { ...prev, deposit, state: reservationState } : prev,
+                );
+              }}
+            />
+          ) : null}
 
           {bookingResult.hasPrivateLink ? (
             <div className="mt-5 rounded-[var(--ros-radius-panel)] border border-[var(--ros-border)] bg-[var(--ros-surface)] p-4 print:hidden">
@@ -944,12 +975,30 @@ export function PublicBookingFlow({
               />
             </div>
 
-            <p className="mt-3 rounded-[var(--ros-radius-control)] border border-[var(--ros-border)] bg-[var(--ros-bg)] px-3.5 py-2.5 text-xs leading-relaxed text-[var(--ros-text-muted)]">
-              {tr(
-                "Vos données servent uniquement à la gestion de cette réservation. Aucun compte client n'est requis et aucun acompte n'est prélevé en ligne.",
-                "Your details are used solely to manage this booking. No customer account is required and no online deposit is charged.",
-              )}
-            </p>
+            {restaurant.depositPolicy?.enabled &&
+            partySize >= restaurant.depositPolicy.minPartySize ? (
+              <div className="mt-3 rounded-[var(--ros-radius-control)] border border-[var(--ros-brand-accent)]/45 bg-[var(--ros-brand-cream)] px-3.5 py-2.5 text-xs leading-relaxed text-[var(--ros-ink)]">
+                <strong>
+                  {tr("Garantie anti no-show :", "Anti no-show deposit:")}{" "}
+                  {formatDepositXof(
+                    restaurant.depositPolicy.mode === "per_guest"
+                      ? restaurant.depositPolicy.amountXof * partySize
+                      : restaurant.depositPolicy.amountXof,
+                  )}
+                </strong>{" "}
+                {tr(
+                  `à régler par Mobile Money (Wave, Orange Money, MTN, Moov, Djamo) juste après l'envoi pour confirmer votre table. Remboursable en cas d'annulation jusqu'à ${restaurant.depositPolicy.refundCutoffHours}h avant le service.`,
+                  `payable via Mobile Money (Wave, Orange Money, MTN, Moov, Djamo) right after submitting to confirm your table. Refundable if canceled up to ${restaurant.depositPolicy.refundCutoffHours}h before service.`,
+                )}
+              </div>
+            ) : (
+              <p className="mt-3 rounded-[var(--ros-radius-control)] border border-[var(--ros-border)] bg-[var(--ros-bg)] px-3.5 py-2.5 text-xs leading-relaxed text-[var(--ros-text-muted)]">
+                {tr(
+                  "Vos données servent uniquement à la gestion de cette réservation. Aucun compte client n'est requis et aucun acompte n'est prélevé en ligne.",
+                  "Your details are used solely to manage this booking. No customer account is required and no online deposit is charged.",
+                )}
+              </p>
+            )}
           </div>
 
           {submitError ? <AlertBanner variant="danger">{submitError}</AlertBanner> : null}

@@ -201,6 +201,17 @@ export class JekoLiveGateway implements JekoGatewayPort {
     const reference = (req.orderReference?.trim() || req.orderId).slice(0, 64);
     const amountCents = Math.round(req.amountMinor * this.amountMultiplier);
 
+    const chosenMethod =
+      req.paymentMethod && ALLOWED_METHODS.has(req.paymentMethod)
+        ? req.paymentMethod
+        : this.defaultPaymentMethod;
+    const successUrl =
+      req.successUrl?.trim() ||
+      `${this.appBaseUrl}/app/abonnement?checkout=return&orderId=${encodeURIComponent(req.orderId)}`;
+    const errorUrl =
+      req.errorUrl?.trim() ||
+      `${this.appBaseUrl}/app/abonnement?checkout=error&orderId=${encodeURIComponent(req.orderId)}`;
+
     const body = {
       storeId: this.storeId,
       amountCents,
@@ -209,9 +220,9 @@ export class JekoLiveGateway implements JekoGatewayPort {
       paymentDetails: {
         type: "redirect",
         data: {
-          paymentMethod: this.defaultPaymentMethod,
-          successUrl: `${this.appBaseUrl}/app/abonnement?checkout=return&orderId=${encodeURIComponent(req.orderId)}`,
-          errorUrl: `${this.appBaseUrl}/app/abonnement?checkout=error&orderId=${encodeURIComponent(req.orderId)}`,
+          paymentMethod: chosenMethod,
+          successUrl,
+          errorUrl,
         },
       },
     };

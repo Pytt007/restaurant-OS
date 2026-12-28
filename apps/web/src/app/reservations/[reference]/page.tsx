@@ -1,9 +1,11 @@
 "use client";
 
 import { BrandLogo } from "@/components/BrandLogo";
+import { GuestDepositPaymentCard } from "@/components/GuestDepositPaymentCard";
 import { PreferenceControls } from "@/components/PreferencesProvider";
 import { RestaurantAvatar } from "@/components/RestaurantAvatar";
 import { getIntlLocale, useI18n } from "@/lib/i18n";
+import type { ReservationDepositSummaryDto } from "@ros/contracts";
 import {
   ActionButton,
   AlertBanner,
@@ -32,6 +34,8 @@ interface PrivateReservationDetail {
   expiresAt: string | null;
   selfCancelCutoffHours: number;
   canSelfCancel: boolean;
+  deposit?: ReservationDepositSummaryDto | null;
+  depositSimulatorAvailable?: boolean;
 }
 
 function formatDateTimeInTz(
@@ -439,6 +443,20 @@ export default function PrivateReservationManagePage() {
                 </dd>
               </div>
             </dl>
+
+            {detail.deposit ? (
+              <GuestDepositPaymentCard
+                reservationReference={detail.reservationReference}
+                deposit={detail.deposit}
+                simulatorAvailable={Boolean(detail.depositSimulatorAvailable)}
+                getPrivateToken={() => tokenRef.current}
+                onPaid={({ deposit, reservationState }) => {
+                  setDetail((prev) =>
+                    prev ? { ...prev, deposit, state: reservationState } : prev,
+                  );
+                }}
+              />
+            ) : null}
 
             {detail.canSelfCancel ? (
               <div className="mt-5 border-t border-[var(--ros-border)] pt-5 print:hidden">

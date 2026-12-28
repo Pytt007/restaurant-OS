@@ -3,6 +3,7 @@
 import { AppShellL02 } from "@/components/AppShellL02";
 import { ConfirmCancelDialog } from "@/components/ConfirmCancelDialog";
 import { FloatingFeedbackToast } from "@/components/FloatingFeedbackToast";
+import { StaffReservationDepositCard } from "@/components/StaffReservationDepositCard";
 import { ReservationDetailPanel } from "@/components/l06/ReservationDetailPanel";
 import {
   formatLocalDateShort,
@@ -721,22 +722,35 @@ export default function ReservationsPage() {
             )}
           </Card>
 
-          <ReservationDetailPanel
-            key={detail?.reservation.id ?? "empty"}
-            detail={detail}
-            loading={detailLoading}
-            busy={busy}
-            timeZone={timeZone}
-            actorPermissions={actorPermissions}
-            zones={zones}
-            tables={tables}
-            onClose={selectedId ? closeDetail : undefined}
-            onTransition={handleTransition}
-            onReassign={handleReassign}
-            onUpdate={handleUpdate}
-            onLoadAvailability={loadAvailability}
-            onReschedule={handleReschedule}
-          />
+          <div>
+            <ReservationDetailPanel
+              key={detail?.reservation.id ?? "empty"}
+              detail={detail}
+              loading={detailLoading}
+              busy={busy}
+              timeZone={timeZone}
+              actorPermissions={actorPermissions}
+              zones={zones}
+              tables={tables}
+              onClose={selectedId ? closeDetail : undefined}
+              onTransition={handleTransition}
+              onReassign={handleReassign}
+              onUpdate={handleUpdate}
+              onLoadAvailability={loadAvailability}
+              onReschedule={handleReschedule}
+            />
+            {restaurantId && detail?.reservation.id ? (
+              <StaffReservationDepositCard
+                restaurantId={restaurantId}
+                reservationId={detail.reservation.id}
+                canManage={hasPerm("reservation:confirm")}
+                onReservationChanged={async () => {
+                  await refresh();
+                  await loadDetail(detail.reservation.id);
+                }}
+              />
+            ) : null}
+          </div>
         </div>
       ) : null}
 

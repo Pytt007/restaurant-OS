@@ -156,3 +156,111 @@ export const engagementSettingsDataSchema = z.object({
 });
 
 export type EngagementSettingsData = z.infer<typeof engagementSettingsDataSchema>;
+
+// ==============================================================================
+// VAGUE 2 — ACOMPTE ANTI NO-SHOW MOBILE MONEY (JÈKO : WAVE, ORANGE, MTN, MOOV, DJAMO)
+// ==============================================================================
+
+export const depositPaymentMethodSchema = z.enum([
+  "wave",
+  "orange",
+  "mtn",
+  "moov",
+  "djamo",
+]);
+export type DepositPaymentMethodDto = z.infer<typeof depositPaymentMethodSchema>;
+
+export const depositModeSchema = z.enum(["per_guest", "flat"]);
+export type DepositModeDto = z.infer<typeof depositModeSchema>;
+
+export const depositRefundCutoffHoursSchema = z.union([
+  z.literal(0),
+  z.literal(2),
+  z.literal(6),
+  z.literal(24),
+  z.literal(48),
+]);
+export type DepositRefundCutoffHoursDto = z.infer<typeof depositRefundCutoffHoursSchema>;
+
+export const depositStateSchema = z.enum([
+  "pending",
+  "paid",
+  "failed",
+  "expired",
+  "refunded",
+  "waived",
+]);
+export type DepositStateDto = z.infer<typeof depositStateSchema>;
+
+export const publicDepositPolicySchema = z.object({
+  enabled: z.boolean(),
+  minPartySize: z.number().int().min(1).max(50),
+  mode: depositModeSchema,
+  amountXof: z.number().int().min(500).max(500000),
+  refundCutoffHours: depositRefundCutoffHoursSchema,
+  simulatorAvailable: z.boolean().optional(),
+});
+export type PublicDepositPolicyDto = z.infer<typeof publicDepositPolicySchema>;
+
+export const reservationDepositSummarySchema = z.object({
+  id: z.string().uuid(),
+  depositReference: z.string(),
+  amountXof: z.number().int().positive(),
+  currency: z.literal("XOF"),
+  paymentMethod: depositPaymentMethodSchema,
+  provider: z.enum(["jeko_simulator", "jeko"]),
+  state: depositStateSchema,
+  checkoutUrl: z.string().nullable(),
+  paidAt: z.string().datetime().nullable(),
+  refundedAt: z.string().datetime().nullable(),
+});
+export type ReservationDepositSummaryDto = z.infer<typeof reservationDepositSummarySchema>;
+
+export const putDepositSettingsBodySchema = z.object({
+  depositEnabled: z.boolean(),
+  depositMinPartySize: z.coerce.number().int().min(1).max(50).default(6),
+  depositMode: depositModeSchema.default("per_guest"),
+  depositAmountXof: z.coerce.number().int().min(500).max(500000).default(5000),
+  depositRefundCutoffHours: depositRefundCutoffHoursSchema.default(24),
+  jekoStoreId: z.string().trim().max(120).nullable().optional(),
+  jekoApiKeyId: z.string().trim().max(120).nullable().optional(),
+  /** Omis ou vide = conserver la clé chiffrée existante ; "__CLEAR__" = effacer. */
+  jekoApiKey: z.string().trim().max(300).nullable().optional(),
+  /** Omis ou vide = conserver le secret webhook existant ; "__CLEAR__" = effacer. */
+  jekoWebhookSecret: z.string().trim().max(300).nullable().optional(),
+});
+export type PutDepositSettingsBody = z.infer<typeof putDepositSettingsBodySchema>;
+
+export const depositSettingsDataSchema = z.object({
+  restaurantId: z.string().uuid(),
+  depositEnabled: z.boolean(),
+  depositMinPartySize: z.number().int(),
+  depositMode: depositModeSchema,
+  depositAmountXof: z.number().int(),
+  depositRefundCutoffHours: depositRefundCutoffHoursSchema,
+  jekoStoreIdMasked: z.string().nullable(),
+  jekoApiKeyIdMasked: z.string().nullable(),
+  hasJekoApiKey: z.boolean(),
+  hasJekoWebhookSecret: z.boolean(),
+  webhookUrl: z.string(),
+  simulatorMode: z.boolean(),
+  migrationReady: z.boolean(),
+});
+export type DepositSettingsData = z.infer<typeof depositSettingsDataSchema>;
+
+export const initiateGuestDepositCheckoutBodySchema = z.object({
+  token: z.string().trim().min(16).max(256).optional(),
+  paymentMethod: depositPaymentMethodSchema.default("wave"),
+  simulateInstantPay: z.boolean().optional(),
+});
+export type InitiateGuestDepositCheckoutBody = z.infer<
+  typeof initiateGuestDepositCheckoutBodySchema
+>;
+
+export const staffManageDepositBodySchema = z.object({
+  action: z.enum(["mark_paid", "waive", "mark_refunded"]),
+  paymentMethod: depositPaymentMethodSchema.optional(),
+  notes: z.string().trim().max(300).nullable().optional(),
+});
+export type StaffManageDepositBody = z.infer<typeof staffManageDepositBodySchema>;
+

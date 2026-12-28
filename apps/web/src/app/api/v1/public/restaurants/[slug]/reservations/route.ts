@@ -149,7 +149,7 @@ export async function POST(
       }
 
       // Réponse publique minimisée : jamais d'IDs internes de tables exposés au client
-      const { reservation, privateToken, privateLink } = result.data;
+      const { reservation, privateToken, privateLink, deposit } = result.data;
       const response = apiSuccess(
         {
           reservationReference: reservation.publicReference,
@@ -163,6 +163,7 @@ export async function POST(
           idempotentReplay: result.idempotentReplay,
           ...(privateToken ? { privateToken } : {}),
           ...(privateLink ? { privateLink } : {}),
+          ...(deposit ? { deposit } : {}),
         },
         requestId,
         result.httpStatus,

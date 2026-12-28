@@ -97,6 +97,7 @@ export default async function PublicRestaurantBookingPage({
           widgetEnabled: isWidgetEnabledForPlan(ctx.planCode),
           bookingHorizonDays: AVAILABILITY_POLICY_V42.bookingHorizonDays,
           minNoticeMinutes: AVAILABILITY_POLICY_V42.minNoticeMinutes,
+          depositPolicy: ctx.depositPolicy,
         }}
       />
 

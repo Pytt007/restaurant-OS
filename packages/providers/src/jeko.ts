@@ -82,10 +82,15 @@ export class JekoLocalSimulator implements JekoGatewayPort {
       });
     }
 
+    const baseReturnUrl =
+      req.successUrl ??
+      `${this.appBaseUrl}/app/abonnement?checkout=return&orderId=${encodeURIComponent(req.orderId)}`;
+    const joiner = baseReturnUrl.includes("?") ? "&" : "?";
+
     return {
       providerRef,
       status: "pending",
-      checkoutUrl: `${this.appBaseUrl}/app/abonnement?checkout=return&orderId=${encodeURIComponent(req.orderId)}&providerRef=${encodeURIComponent(providerRef)}`,
+      checkoutUrl: `${baseReturnUrl}${joiner}providerRef=${encodeURIComponent(providerRef)}`,
     };
   }
 

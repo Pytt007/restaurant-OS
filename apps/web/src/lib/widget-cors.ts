@@ -1,11 +1,13 @@
 import "server-only";
 import { apiError } from "@/lib/api-response";
 import { withAppPool } from "@/lib/db-request";
+import { loadPublicDepositPolicyInTx } from "@/lib/deposit-policy-db";
 import {
   buildRestaurantLogoPublicUrl,
   isMissingLogoColumnError,
 } from "@/lib/restaurant-logo";
 import { syncAndLoadRestaurantSubscriptionInTx } from "@/lib/subscription-engine";
+import type { PublicDepositPolicyDto } from "@ros/contracts";
 import { withPublicSlugLookup, withTenantTransaction } from "@ros/db";
 import { isOriginAllowedForWidget, type PlanCode } from "@ros/domain";
 
@@ -23,6 +25,7 @@ export interface PublicWidgetContext {
   publicDescription: string | null;
   widgetAllowedOrigins: string[];
   logoUrl: string | null;
+  depositPolicy: PublicDepositPolicyDto | null;
 }
 
 export function isLocalhostOriginAllowedInEnv(): boolean {
@@ -126,15 +129,18 @@ export async function loadPublicRestaurantBySlug(slug: string): Promise<PublicWi
     if (!base) return null;
 
     // Synchronisation inline de l'abonnement (DEC-052 : descente Pro->Starter coupe immédiatement widget CORS/CSP)
-    const synced = await withTenantTransaction(pool, base.id, (tc) =>
-      syncAndLoadRestaurantSubscriptionInTx(tc, base.id),
-    );
-    if (synced && synced.restaurant.status !== "active") {
+    const tenantSnapshot = await withTenantTransaction(pool, base.id, async (tc) => {
+      const synced = await syncAndLoadRestaurantSubscriptionInTx(tc, base.id);
+      const depositPolicy = await loadPublicDepositPolicyInTx(tc, base.id);
+      return { synced, depositPolicy };
+    });
+    if (tenantSnapshot.synced && tenantSnapshot.synced.restaurant.status !== "active") {
       return null;
     }
     return {
       ...base,
-      planCode: synced?.effectivePlanCode ?? base.planCode,
+      planCode: tenantSnapshot.synced?.effectivePlanCode ?? base.planCode,
+      depositPolicy: tenantSnapshot.depositPolicy,
     };
   });
 }

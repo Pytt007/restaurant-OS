@@ -2,6 +2,7 @@
 
 import { AppShellL02 } from "@/components/AppShellL02";
 import { FloatingFeedbackToast } from "@/components/FloatingFeedbackToast";
+import { RestaurantLogoUploader } from "@/components/RestaurantLogoUploader";
 import { TotpQrCard } from "@/components/TotpQrCard";
 import {
   clearCachedMeSession,
@@ -18,6 +19,7 @@ import {
   getActionButtonClassName,
   LoadingSkeleton,
   NeutralBadge,
+  PageHeader,
   StatusBadge,
 } from "@ros/ui";
 import Link from "next/link";
@@ -378,24 +380,18 @@ export default function AppWorkspacePage() {
 
   return (
     <AppShellL02 me={me}>
-        <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h1 className="text-2xl font-semibold text-[var(--ros-ink)]">
-              Profil &amp; sécurité
-            </h1>
-            <p className="mt-1 text-sm text-[var(--ros-text-muted)]">
-              Gérez votre établissement actif, votre lien de réservation et la double
-              authentification.
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            {me.user.twoFactorEnabled ? (
+        <PageHeader
+          eyebrow="Paramètres"
+          title="Profil & sécurité"
+          description="Gérez votre établissement actif, votre lien de réservation et la double authentification."
+          actions={
+            me.user.twoFactorEnabled ? (
               <StatusBadge variant="success">2FA TOTP activé</StatusBadge>
             ) : (
               <StatusBadge variant="pending">2FA non activé</StatusBadge>
-            )}
-          </div>
-        </header>
+            )
+          }
+        />
 
         {feedback ? (
           <AlertBanner variant={feedback.type}>{feedback.message}</AlertBanner>
@@ -501,6 +497,19 @@ export default function AppWorkspacePage() {
                       </p>
                     )}
                   </form>
+                ) : null}
+
+                {activeRestaurant ? (
+                  <RestaurantLogoUploader
+                    restaurantId={activeRestaurant.id}
+                    restaurantName={activeRestaurant.name}
+                    logoUrl={activeRestaurant.logoUrl}
+                    canEdit={canEditRestaurant || canEditSettings}
+                    onChanged={async () => {
+                      clearCachedMeSession();
+                      await loadMe();
+                    }}
+                  />
                 ) : null}
               </div>
             )}

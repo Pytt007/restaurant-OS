@@ -75,6 +75,7 @@ export const restaurantSummarySchema = z.object({
   isPrimaryOwner: z.boolean(),
   permissions: z.array(z.string()).default([]),
   hasPendingOwnershipTransfer: z.boolean().default(false),
+  logoUrl: z.string().nullable().optional(),
 });
 
 export const meResponseDataSchema = z.object({

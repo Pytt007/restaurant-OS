@@ -1,12 +1,14 @@
 "use client";
 
-import { BrandLogo } from "@/components/BrandLogo";
+import { AuthShell } from "@/components/AuthShell";
 import { formatAuthErrorFr, type AuthErrorPayload } from "@/lib/auth-errors";
-import { ActionButton, AlertBanner, Card, FieldInput } from "@ros/ui";
+import { useI18n } from "@/lib/i18n";
+import { ActionButton, AlertBanner, Card, FieldInput, getActionButtonClassName } from "@ros/ui";
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
 
 export default function MotDePasseOubliePage() {
+  const { tr } = useI18n();
   const [email, setEmail] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
@@ -48,37 +50,52 @@ export default function MotDePasseOubliePage() {
   }
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center px-4 py-10">
-      <div className="ros-anim-header mb-5 flex items-center justify-between gap-3">
-        <Link href="/" aria-label="DJI'DÈDI, accueil" className="inline-flex items-center">
-          <BrandLogo variant="full" tone="dark" height={24} />
-        </Link>
+    <AuthShell
+      asideBadge={tr("Récupération sécurisée", "Secure recovery")}
+      asideTitle={tr(
+        "Retrouvez l'accès à votre compte en toute sécurité.",
+        "Regain access to your account securely.",
+      )}
+      asideDescription={tr(
+        "Un lien temporaire à usage unique valable 1 heure est transmis à votre adresse e-mail enregistrée.",
+        "A single-use temporary link valid for 1 hour is sent to your registered email address.",
+      )}
+      topAction={
         <Link
           href="/connexion"
           className="text-sm font-semibold text-[var(--ros-brand-primary)] hover:underline"
         >
-          Connexion
+          {tr("Connexion", "Sign in")}
         </Link>
-      </div>
-
-      <Card>
-        <h1 className="text-xl font-semibold text-[var(--ros-ink)]">Mot de passe oublié</h1>
+      }
+    >
+      <Card className="p-6 sm:p-7">
+        <h1 className="text-xl font-semibold text-[var(--ros-ink)]">
+          {tr("Mot de passe oublié", "Forgot password")}
+        </h1>
         <p className="mt-1 text-sm text-[var(--ros-text-muted)]">
-          Saisissez l&apos;adresse e-mail de votre compte pour recevoir un lien sécurisé de
-          réinitialisation valable 1 heure.
+          {tr(
+            "Saisissez l'adresse e-mail de votre compte pour recevoir un lien sécurisé de réinitialisation valable 1 heure.",
+            "Enter your account email to receive a secure password reset link valid for 1 hour.",
+          )}
         </p>
 
         {submitted ? (
           <div className="mt-5 flex flex-col gap-4">
-            <AlertBanner variant="success" title="Demande enregistrée">
-              Si un compte est associé à cette adresse e-mail, un lien de réinitialisation vient
-              d&apos;être envoyé. Pensez à vérifier vos courriers indésirables.
+            <AlertBanner
+              variant="success"
+              title={tr("Demande enregistrée", "Request received")}
+            >
+              {tr(
+                "Si un compte est associé à cette adresse e-mail, un lien de réinitialisation vient d'être envoyé. Pensez à vérifier vos courriers indésirables.",
+                "If an account matches this email address, a reset link has just been sent. Please check your spam folder.",
+              )}
             </AlertBanner>
             <Link
               href="/connexion"
-              className="inline-flex h-10 w-full items-center justify-center rounded-[10px] bg-[var(--ros-action-primary-bg)] px-4 text-sm font-semibold text-white hover:opacity-95"
+              className={getActionButtonClassName("primary", "w-full")}
             >
-              Retour à la connexion
+              {tr("Retour à la connexion", "Back to sign in")}
             </Link>
           </div>
         ) : (
@@ -87,21 +104,23 @@ export default function MotDePasseOubliePage() {
 
             <FieldInput
               id="forgot-email"
-              label="Adresse e-mail"
+              label={tr("Adresse e-mail", "Email address")}
               type="email"
               autoComplete="email"
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="contact@exemple.test"
+              placeholder="contact@example.com"
             />
 
             <ActionButton type="submit" disabled={submitting} className="mt-1 w-full">
-              {submitting ? "Envoi en cours..." : "Recevoir le lien de réinitialisation"}
+              {submitting
+                ? tr("Envoi en cours...", "Sending...")
+                : tr("Recevoir le lien de réinitialisation", "Send reset link")}
             </ActionButton>
           </form>
         )}
       </Card>
-    </main>
+    </AuthShell>
   );
 }

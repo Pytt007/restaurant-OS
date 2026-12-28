@@ -1,5 +1,6 @@
 "use client";
 
+import { AuthShell } from "@/components/AuthShell";
 import { extractInvitationToken, storePendingInvitationToken } from "@/lib/invitation-client";
 import { Card } from "@ros/ui";
 import { useParams, useRouter } from "next/navigation";
@@ -23,12 +24,16 @@ export default function InvitationTokenRedirectPage() {
   }, [params?.token, router]);
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center px-4 py-10">
-      <Card>
+    <AuthShell
+      asideBadge="Invitation équipe"
+      asideTitle="Ouverture sécurisée de votre invitation."
+      asideDescription="Votre jeton est transféré de manière sécurisée afin de ne jamais rester dans l'historique du navigateur."
+    >
+      <Card className="p-6 sm:p-7">
         <p className="text-sm text-[var(--ros-text-muted)]">
           Redirection sécurisée vers votre invitation…
         </p>
       </Card>
-    </main>
+    </AuthShell>
   );
 }

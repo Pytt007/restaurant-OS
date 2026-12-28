@@ -5,6 +5,10 @@ import {
   isLocalEmailSimulatorAllowed,
   resolveEmailChannelMetadata,
 } from "@/lib/email-provider";
+import {
+  buildAbsoluteRestaurantLogoUrl,
+  isMissingLogoColumnError,
+} from "@/lib/restaurant-logo";
 import type {
   NotificationAttemptDto,
   NotificationIncidentDto,
@@ -206,6 +210,7 @@ export async function scheduleUniqueReminderInTx(
     reservationId: string;
     channel?: NotificationChannel;
     explicitImportOptIn?: boolean;
+    locale?: "fr" | "en";
     nowUtc?: Date;
   },
 ): Promise<{ httpStatus: 200 | 201; data: ScheduleReminderResponseData }> {
@@ -308,6 +313,7 @@ export async function scheduleUniqueReminderInTx(
       timezone: reservation.timezone,
       partySize: Number(reservation.party_size),
       reminderKind: schedule.reminderKind,
+      ...(params.locale ? { locale: params.locale } : {}),
     },
   });
 
@@ -578,6 +584,7 @@ export async function enqueueReservationLifecycleNonBlockingInTx(
       | "reservation_canceled"
       | "reservation_modified";
     versionDiscriminator?: string;
+    locale?: "fr" | "en";
     nowUtc: Date;
   },
 ): Promise<void> {
@@ -626,6 +633,7 @@ export async function enqueueReservationLifecycleNonBlockingInTx(
           partySize: params.partySize,
           expiresAtIso: params.expiresAtUtc ? params.expiresAtUtc.toISOString() : null,
           hasSecurePrivateLink: params.eventType === "reservation_confirmed",
+          ...(params.locale ? { locale: params.locale } : {}),
         },
       });
     }
@@ -636,6 +644,7 @@ export async function enqueueReservationLifecycleNonBlockingInTx(
         restaurantId: params.restaurantId,
         reservationId: params.reservationId,
         channel: "email",
+        ...(params.locale ? { locale: params.locale } : {}),
         nowUtc: params.nowUtc,
       });
     }
@@ -818,10 +827,25 @@ export async function processDueNotificationOutbox(
           [job.id, params.restaurantId],
         );
 
-        const restRes = await client.query<{ name: string; timezone: string; slug: string | null }>(
-          `SELECT name, timezone, slug FROM restaurants WHERE id = $1 LIMIT 1`,
-          [params.restaurantId],
-        );
+        type RestNotifRow = {
+          name: string;
+          timezone: string;
+          slug: string | null;
+          logo_updated_at?: Date | null;
+        };
+        let restRes;
+        try {
+          restRes = await client.query<RestNotifRow>(
+            `SELECT name, timezone, slug, logo_updated_at FROM restaurants WHERE id = $1 LIMIT 1`,
+            [params.restaurantId],
+          );
+        } catch (err) {
+          if (!isMissingLogoColumnError(err)) throw err;
+          restRes = await client.query<RestNotifRow>(
+            `SELECT name, timezone, slug FROM restaurants WHERE id = $1 LIMIT 1`,
+            [params.restaurantId],
+          );
+        }
         let reservationState: ReservationState | null = null;
         let reservationStart: Date | null = null;
         let reservationRef: string | null = null;
@@ -853,6 +877,7 @@ export async function processDueNotificationOutbox(
           outboxLeaseOwner: outboxRes.rows[0]?.lease_owner ?? null,
           restaurantName: restRes.rows[0]?.name ?? "DJI'DÈDI",
           restaurantSlug: restRes.rows[0]?.slug ?? null,
+          logoUpdatedAt: restRes.rows[0]?.logo_updated_at ?? null,
           timezone: restRes.rows[0]?.timezone ?? "Africa/Abidjan",
           reservationState,
           reservationStart,
@@ -1079,10 +1104,19 @@ export async function processDueNotificationOutbox(
       liveContext.restaurantSlug && /^https?:\/\//i.test(appBaseUrl)
         ? `${appBaseUrl}/r/${encodeURIComponent(liveContext.restaurantSlug)}`
         : null;
+    const brandLogoUrl = liveContext.restaurantSlug
+      ? buildAbsoluteRestaurantLogoUrl(
+          appBaseUrl,
+          liveContext.restaurantSlug,
+          liveContext.logoUpdatedAt,
+        )
+      : null;
 
     const rendered = renderNotificationTemplate({
       eventType: job.eventType,
       restaurantName: liveContext.restaurantName,
+      brandLogoUrl,
+      locale: job.payloadRedacted.locale === "en" ? "en" : "fr",
       reference:
         liveContext.reservationRef ??
         (typeof job.payloadRedacted.reference === "string" ? job.payloadRedacted.reference : null),

@@ -1679,3 +1679,159 @@
     transform: none !important;
   }
 }
+
+
+/* ==============================================================================
+ * Mode Sombre du Site Vitrine (`/`) — activé via <html data-theme="dark">
+ * ============================================================================== */
+html[data-theme="dark"] .ros-landing-root {
+  background: #09090b;
+  color: var(--ros-ink);
+}
+
+html[data-theme="dark"] .ros-landing-page {
+  background: #111113;
+}
+
+html[data-theme="dark"] .ros-logo-area,
+html[data-theme="dark"] .ros-login-area {
+  background: #111113;
+}
+
+@media (max-width: 1024px) {
+  html[data-theme="dark"] .ros-topbar {
+    background: #111113;
+  }
+}
+
+html[data-theme="dark"] .ros-login-link {
+  background: #1a1a1d;
+  color: #f4f4f5;
+  border-color: #2e2e35;
+}
+
+html[data-theme="dark"] .ros-login-link:hover {
+  background: #242429;
+  border-color: #42424c;
+}
+
+html[data-theme="dark"] .ros-hero-note {
+  background: rgba(23, 23, 26, 0.94);
+  border-color: rgba(255, 255, 255, 0.12);
+  color: #f4f4f5;
+}
+
+html[data-theme="dark"] .ros-hero-note-icon {
+  background: rgba(255, 134, 4, 0.2);
+  color: #ffa33a;
+}
+
+html[data-theme="dark"] .ros-audiences {
+  color: #a1a1aa;
+}
+
+html[data-theme="dark"] .ros-intro {
+  background: #18171a;
+  border: 1px solid #29282e;
+}
+
+html[data-theme="dark"] .ros-intro::before {
+  border-color: rgba(255, 134, 4, 0.1);
+}
+
+html[data-theme="dark"] .ros-intro p {
+  color: #b4b4bd;
+}
+
+html[data-theme="dark"] .ros-metric {
+  background: #1e1e22;
+  border-color: #2f2f37;
+}
+
+html[data-theme="dark"] .ros-metric strong {
+  color: #ffa33a;
+}
+
+html[data-theme="dark"] .ros-metric span {
+  color: #d4d4d8;
+}
+
+html[data-theme="dark"] .ros-section-head .ros-eyebrow,
+html[data-theme="dark"] .ros-features .ros-eyebrow,
+html[data-theme="dark"] .ros-closing .ros-eyebrow,
+html[data-theme="dark"] .ros-demo-kpi small {
+  color: #ffa33a;
+}
+
+html[data-theme="dark"] .ros-plan {
+  background: #17171a;
+  border-color: #2b2b31;
+}
+
+html[data-theme="dark"] .ros-plan.featured {
+  background: #0b0b0d;
+  border-color: rgba(255, 134, 4, 0.45);
+}
+
+html[data-theme="dark"] .ros-plan-tag.light {
+  color: #ffa33a;
+  background: rgba(255, 134, 4, 0.14);
+  border-color: rgba(255, 134, 4, 0.3);
+}
+
+html[data-theme="dark"] .ros-plan li::before {
+  color: #ff8604;
+}
+
+html[data-theme="dark"] .ros-round-mark,
+html[data-theme="dark"] .ros-feature-icon {
+  background: rgba(255, 134, 4, 0.14);
+  color: #ffa33a;
+}
+
+html[data-theme="dark"] .ros-feature-list details {
+  border-color: #2b2b31;
+}
+
+html[data-theme="dark"] .ros-demo-main {
+  background: #17171a;
+  color: #f4f4f5;
+}
+
+html[data-theme="dark"] .ros-demo-kpi,
+html[data-theme="dark"] .ros-demo-panel,
+html[data-theme="dark"] .ros-demo-room-table {
+  background: #1f1f24;
+  border-color: #2f2f37;
+}
+
+html[data-theme="dark"] .ros-demo-room-table.occupied {
+  background: rgba(255, 134, 4, 0.2);
+  border-color: rgba(255, 134, 4, 0.5);
+}
+
+html[data-theme="dark"] .ros-demo-booking {
+  border-bottom-color: #27272e;
+}
+
+html[data-theme="dark"] .ros-demo-bars {
+  background: repeating-linear-gradient(
+    to top,
+    transparent 0px,
+    transparent 32px,
+    #27272e 33px,
+    #27272e 34px
+  );
+}
+
+html[data-theme="dark"] .ros-demo-bar {
+  background: rgba(255, 163, 58, 0.35);
+}
+
+html[data-theme="dark"] .ros-footer {
+  border-top-color: #27272e;
+}
+
+html[data-theme="dark"] .ros-footer a:hover {
+  color: #ffa33a;
+}

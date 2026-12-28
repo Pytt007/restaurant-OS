@@ -111,6 +111,11 @@ export async function POST(
       }
     }
 
+    const cookieHeader = request.headers.get("cookie") ?? "";
+    const guestLocale: "fr" | "en" = /(?:^|;\s*)ros_locale=en(?:;|$)/i.test(cookieHeader)
+      ? "en"
+      : "fr";
+
     return await withAppPool(async (pool) => {
       const requestHash = hashRequestPayload({
         slug: resolved.slug,
@@ -135,6 +140,7 @@ export async function POST(
             notes: parsed.data.notes,
           },
           preferredZoneId: parsed.data.preferredZoneId,
+          locale: guestLocale,
         });
       });
 

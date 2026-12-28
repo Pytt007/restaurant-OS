@@ -1,3 +1,7 @@
+import {
+  PREFERENCES_INIT_SCRIPT,
+  PreferencesProvider,
+} from "@/components/PreferencesProvider";
 import { ROS_TOKENS } from "@ros/ui";
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
@@ -26,8 +30,13 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="fr">
-      <body className="min-h-screen antialiased">{children}</body>
+    <html lang="fr" data-theme="light" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: PREFERENCES_INIT_SCRIPT }} />
+      </head>
+      <body className="min-h-screen antialiased">
+        <PreferencesProvider>{children}</PreferencesProvider>
+      </body>
     </html>
   );
 }

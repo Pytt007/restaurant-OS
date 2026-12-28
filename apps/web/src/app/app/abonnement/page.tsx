@@ -127,6 +127,9 @@ export default function AbonnementPage() {
           />
           <BillingOrdersSection
             overview={overview}
+            restaurantLogoUrl={
+              me.restaurants.find((r) => r.id === restaurantId)?.logoUrl ?? null
+            }
             ordersData={billing.ordersData}
             returnedOrderDetail={billing.returnedOrderDetail}
             checkoutReturnHint={billing.checkoutReturnHint}

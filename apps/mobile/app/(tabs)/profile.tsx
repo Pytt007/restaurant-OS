@@ -1,5 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Pressable,
@@ -13,13 +13,24 @@ import { ScreenHeader } from "../../src/components/ScreenHeader";
 import { StatusBadge } from "../../src/components/StatusBadge";
 import { ApiClientError } from "../../src/lib/api-client";
 import { useAuth } from "../../src/lib/auth-context";
-import { ROS_RADIUS, ROS_SPACING, ROS_TOKENS } from "../../src/theme/tokens";
+import { useMobilePreferences } from "../../src/theme/preferences-context";
+import { ROS_RADIUS, ROS_SPACING, type RosMobilePalette } from "../../src/theme/tokens";
 
 export default function ProfileScreen() {
   const { me, activeRestaurant, apiBaseUrl, switchRestaurant, refreshMe, signOut } = useAuth();
+  const { theme, setTheme, locale, setLocale, tokens } = useMobilePreferences();
+  const isEn = locale === "en";
+  const styles = useMemo(() => createStyles(tokens), [tokens]);
+
   const [switchingId, setSwitchingId] = useState<string | null>(null);
   const [signingOut, setSigningOut] = useState(false);
   const [errorText, setErrorText] = useState<string | null>(null);
+
+  const activeLogoUri = activeRestaurant?.logoUrl
+    ? activeRestaurant.logoUrl.startsWith("http")
+      ? activeRestaurant.logoUrl
+      : `${apiBaseUrl.replace(/\/+$/, "")}${activeRestaurant.logoUrl}`
+    : null;
 
   async function handleSwitchRestaurant(restaurantId: string) {
     if (restaurantId === activeRestaurant?.id) return;
@@ -31,7 +42,9 @@ export default function ProfileScreen() {
       setErrorText(
         err instanceof ApiClientError || err instanceof Error
           ? err.message
-          : "Impossible de changer d'établissement.",
+          : isEn
+            ? "Unable to switch venue."
+            : "Impossible de changer d'établissement.",
       );
     } finally {
       setSwitchingId(null);
@@ -47,11 +60,12 @@ export default function ProfileScreen() {
   return (
     <SafeAreaView style={styles.safeArea} edges={["top"]}>
       <ScreenHeader
-        title="Établissement & Compte"
+        title={isEn ? "Venue & Account" : "Établissement & Compte"}
         subtitle={me?.user.email ?? ""}
+        logoUri={activeLogoUri}
         rightSlot={
           <Pressable onPress={() => void refreshMe()} style={styles.refreshBtn}>
-            <Ionicons name="refresh" size={18} color={ROS_TOKENS.brandGold} />
+            <Ionicons name="refresh" size={18} color={tokens.brandGold} />
           </Pressable>
         }
       />
@@ -59,25 +73,113 @@ export default function ProfileScreen() {
       <ScrollView style={styles.body} contentContainerStyle={styles.content}>
         {errorText ? <Text style={styles.errorBox}>{errorText}</Text> : null}
 
+        {/* Apparence (Clair / Sombre) & Langue (FR / EN) */}
         <View style={styles.card}>
-          <Text style={styles.sectionTitle}>Collaborateur connecté</Text>
-          <Text style={styles.userName}>{me?.user.name ?? "Utilisateur"}</Text>
+          <Text style={styles.sectionTitle}>
+            {isEn ? "Appearance & Language" : "Apparence & Langue"}
+          </Text>
+          <View style={styles.prefRow}>
+            <Text style={styles.prefLabel}>{isEn ? "Theme" : "Thème"}</Text>
+            <View style={styles.segment}>
+              <Pressable
+                onPress={() => setTheme("light")}
+                style={[styles.segmentBtn, theme === "light" ? styles.segmentBtnActive : null]}
+              >
+                <Ionicons
+                  name="sunny-outline"
+                  size={14}
+                  color={theme === "light" ? "#111111" : tokens.textMuted}
+                />
+                <Text
+                  style={[
+                    styles.segmentText,
+                    theme === "light" ? styles.segmentTextActive : null,
+                  ]}
+                >
+                  {isEn ? "Light" : "Clair"}
+                </Text>
+              </Pressable>
+              <Pressable
+                onPress={() => setTheme("dark")}
+                style={[styles.segmentBtn, theme === "dark" ? styles.segmentBtnActive : null]}
+              >
+                <Ionicons
+                  name="moon-outline"
+                  size={14}
+                  color={theme === "dark" ? "#111111" : tokens.textMuted}
+                />
+                <Text
+                  style={[
+                    styles.segmentText,
+                    theme === "dark" ? styles.segmentTextActive : null,
+                  ]}
+                >
+                  {isEn ? "Dark" : "Sombre"}
+                </Text>
+              </Pressable>
+            </View>
+          </View>
+
+          <View style={styles.prefRow}>
+            <Text style={styles.prefLabel}>{isEn ? "Language" : "Langue"}</Text>
+            <View style={styles.segment}>
+              <Pressable
+                onPress={() => setLocale("fr")}
+                style={[styles.segmentBtn, locale === "fr" ? styles.segmentBtnActive : null]}
+              >
+                <Text
+                  style={[
+                    styles.segmentText,
+                    locale === "fr" ? styles.segmentTextActive : null,
+                  ]}
+                >
+                  Français
+                </Text>
+              </Pressable>
+              <Pressable
+                onPress={() => setLocale("en")}
+                style={[styles.segmentBtn, locale === "en" ? styles.segmentBtnActive : null]}
+              >
+                <Text
+                  style={[
+                    styles.segmentText,
+                    locale === "en" ? styles.segmentTextActive : null,
+                  ]}
+                >
+                  English
+                </Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+
+        <View style={styles.card}>
+          <Text style={styles.sectionTitle}>
+            {isEn ? "Signed-in staff member" : "Collaborateur connecté"}
+          </Text>
+          <Text style={styles.userName}>{me?.user.name ?? (isEn ? "User" : "Utilisateur")}</Text>
           <Text style={styles.userEmail}>{me?.user.email ?? "—"}</Text>
           <View style={styles.badgeRow}>
             <StatusBadge
-              label={me?.user.twoFactorEnabled ? "2FA TOTP active" : "2FA non activée"}
-              color={me?.user.twoFactorEnabled ? ROS_TOKENS.success : ROS_TOKENS.pending}
-              bgColor={me?.user.twoFactorEnabled ? ROS_TOKENS.successBg : ROS_TOKENS.pendingBg}
-              borderColor={
-                me?.user.twoFactorEnabled ? ROS_TOKENS.successBorder : ROS_TOKENS.pendingBorder
+              label={
+                me?.user.twoFactorEnabled
+                  ? isEn
+                    ? "2FA TOTP enabled"
+                    : "2FA TOTP active"
+                  : isEn
+                    ? "2FA disabled"
+                    : "2FA non activée"
               }
+              color={me?.user.twoFactorEnabled ? tokens.success : tokens.pending}
+              bgColor={me?.user.twoFactorEnabled ? tokens.successBg : tokens.pendingBg}
+              borderColor={me?.user.twoFactorEnabled ? tokens.successBorder : tokens.pendingBorder}
             />
             {me?.isSaasAdmin ? (
               <StatusBadge
                 label="Super Admin SaaS"
-                color={ROS_TOKENS.info}
-                bgColor={ROS_TOKENS.infoBg}
-                borderColor={ROS_TOKENS.infoBorder}
+                color={tokens.info}
+                bgColor={tokens.infoBg}
+                borderColor={tokens.infoBorder}
               />
             ) : null}
           </View>
@@ -85,7 +187,9 @@ export default function ProfileScreen() {
 
         <View style={styles.card}>
           <Text style={styles.sectionTitle}>
-            Établissements accessibles ({me?.restaurants.length ?? 0})
+            {isEn
+              ? `Accessible venues (${me?.restaurants.length ?? 0})`
+              : `Établissements accessibles (${me?.restaurants.length ?? 0})`}
           </Text>
           {(me?.restaurants ?? []).map((rest) => {
             const isCurrent = rest.id === activeRestaurant?.id;
@@ -100,15 +204,16 @@ export default function ProfileScreen() {
                 <View style={styles.restInfo}>
                   <Text style={styles.restName}>{rest.name}</Text>
                   <Text style={styles.restMeta}>
-                    {rest.currentPlanCode.toUpperCase()} · Rôle {rest.roleCode} · {rest.timezone}
+                    {rest.currentPlanCode.toUpperCase()} · {isEn ? "Role" : "Rôle"} {rest.roleCode}{" "}
+                    · {rest.timezone}
                   </Text>
                 </View>
                 {isSwitching ? (
-                  <ActivityIndicator size="small" color={ROS_TOKENS.brandPrimary} />
+                  <ActivityIndicator size="small" color={tokens.brandPrimary} />
                 ) : isCurrent ? (
-                  <Ionicons name="checkmark-circle" size={22} color={ROS_TOKENS.success} />
+                  <Ionicons name="checkmark-circle" size={22} color={tokens.success} />
                 ) : (
-                  <Text style={styles.switchLink}>Basculer</Text>
+                  <Text style={styles.switchLink}>{isEn ? "Switch" : "Basculer"}</Text>
                 )}
               </Pressable>
             );
@@ -117,7 +222,11 @@ export default function ProfileScreen() {
 
         {activeRestaurant ? (
           <View style={styles.card}>
-            <Text style={styles.sectionTitle}>Droits effectifs ({activeRestaurant.name})</Text>
+            <Text style={styles.sectionTitle}>
+              {isEn
+                ? `Effective permissions (${activeRestaurant.name})`
+                : `Droits effectifs (${activeRestaurant.name})`}
+            </Text>
             <View style={styles.permList}>
               {activeRestaurant.permissions.map((perm) => (
                 <View key={perm} style={styles.permChip}>
@@ -129,11 +238,12 @@ export default function ProfileScreen() {
         ) : null}
 
         <View style={styles.card}>
-          <Text style={styles.sectionTitle}>Environnement API</Text>
+          <Text style={styles.sectionTitle}>{isEn ? "API Environment" : "Environnement API"}</Text>
           <Text style={styles.apiUrl}>{apiBaseUrl}</Text>
           <Text style={styles.apiHint}>
-            Mode Bearer sécurisé (Keychain / Keystore). L&apos;URL API peut être modifiée depuis
-            l&apos;écran de connexion.
+            {isEn
+              ? "Secure Bearer mode (Keychain / Keystore). API URL can be edited from the sign-in screen."
+              : "Mode Bearer sécurisé (Keychain / Keystore). L'URL API peut être modifiée depuis l'écran de connexion."}
           </Text>
         </View>
 
@@ -143,11 +253,11 @@ export default function ProfileScreen() {
           style={styles.logoutBtn}
         >
           {signingOut ? (
-            <ActivityIndicator color={ROS_TOKENS.onDanger} />
+            <ActivityIndicator color={tokens.onDanger} />
           ) : (
             <>
-              <Ionicons name="log-out-outline" size={18} color={ROS_TOKENS.onDanger} />
-              <Text style={styles.logoutText}>Se déconnecter</Text>
+              <Ionicons name="log-out-outline" size={18} color={tokens.onDanger} />
+              <Text style={styles.logoutText}>{isEn ? "Sign out" : "Se déconnecter"}</Text>
             </>
           )}
         </Pressable>
@@ -156,142 +266,184 @@ export default function ProfileScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  safeArea: {
-    flex: 1,
-    backgroundColor: ROS_TOKENS.shellBg,
-  },
-  body: {
-    flex: 1,
-    backgroundColor: ROS_TOKENS.bg,
-    borderTopLeftRadius: ROS_RADIUS.xl,
-    borderTopRightRadius: ROS_RADIUS.xl,
-  },
-  content: {
-    padding: ROS_SPACING.lg,
-    gap: ROS_SPACING.md,
-    paddingBottom: 36,
-  },
-  refreshBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: ROS_RADIUS.pill,
-    backgroundColor: ROS_TOKENS.shellSurface,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  errorBox: {
-    backgroundColor: ROS_TOKENS.dangerBg,
-    borderColor: ROS_TOKENS.dangerBorder,
-    borderWidth: 1,
-    color: ROS_TOKENS.danger,
-    padding: ROS_SPACING.md,
-    borderRadius: ROS_RADIUS.md,
-    fontSize: 13,
-    fontWeight: "600",
-  },
-  card: {
-    backgroundColor: ROS_TOKENS.surface,
-    borderWidth: 1,
-    borderColor: ROS_TOKENS.border,
-    borderRadius: ROS_RADIUS.lg,
-    padding: ROS_SPACING.lg,
-    gap: ROS_SPACING.sm,
-  },
-  sectionTitle: {
-    fontSize: 13,
-    fontWeight: "800",
-    color: ROS_TOKENS.textMuted,
-    textTransform: "uppercase",
-    letterSpacing: 0.4,
-  },
-  userName: {
-    fontSize: 18,
-    fontWeight: "800",
-    color: ROS_TOKENS.ink,
-  },
-  userEmail: {
-    fontSize: 14,
-    color: ROS_TOKENS.textMuted,
-  },
-  badgeRow: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: ROS_SPACING.sm,
-    marginTop: 4,
-  },
-  restRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    padding: ROS_SPACING.md,
-    borderRadius: ROS_RADIUS.md,
-    borderWidth: 1,
-    borderColor: ROS_TOKENS.border,
-    backgroundColor: ROS_TOKENS.surfaceSubtle,
-  },
-  restRowActive: {
-    borderColor: ROS_TOKENS.successBorder,
-    backgroundColor: ROS_TOKENS.successBg,
-  },
-  restInfo: {
-    flex: 1,
-    gap: 2,
-  },
-  restName: {
-    fontSize: 15,
-    fontWeight: "800",
-    color: ROS_TOKENS.ink,
-  },
-  restMeta: {
-    fontSize: 12,
-    color: ROS_TOKENS.textMuted,
-  },
-  switchLink: {
-    fontSize: 13,
-    fontWeight: "800",
-    color: ROS_TOKENS.brandPrimary,
-  },
-  permList: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 6,
-  },
-  permChip: {
-    backgroundColor: ROS_TOKENS.surfaceSubtle,
-    borderWidth: 1,
-    borderColor: ROS_TOKENS.border,
-    borderRadius: ROS_RADIUS.sm,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-  },
-  permText: {
-    fontSize: 11,
-    fontWeight: "600",
-    color: ROS_TOKENS.ink,
-  },
-  apiUrl: {
-    fontSize: 13,
-    fontWeight: "700",
-    color: ROS_TOKENS.ink,
-  },
-  apiHint: {
-    fontSize: 12,
-    color: ROS_TOKENS.textMuted,
-    lineHeight: 17,
-  },
-  logoutBtn: {
-    minHeight: 48,
-    borderRadius: ROS_RADIUS.md,
-    backgroundColor: ROS_TOKENS.danger,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-  },
-  logoutText: {
-    color: ROS_TOKENS.onDanger,
-    fontSize: 15,
-    fontWeight: "800",
-  },
-});
+function createStyles(tokens: RosMobilePalette) {
+  return StyleSheet.create({
+    safeArea: {
+      flex: 1,
+      backgroundColor: tokens.shellBg,
+    },
+    body: {
+      flex: 1,
+      backgroundColor: tokens.bg,
+      borderTopLeftRadius: ROS_RADIUS.xl,
+      borderTopRightRadius: ROS_RADIUS.xl,
+    },
+    content: {
+      padding: ROS_SPACING.lg,
+      gap: ROS_SPACING.md,
+      paddingBottom: 36,
+    },
+    refreshBtn: {
+      width: 38,
+      height: 38,
+      borderRadius: ROS_RADIUS.pill,
+      backgroundColor: tokens.shellSurface,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    errorBox: {
+      backgroundColor: tokens.dangerBg,
+      borderColor: tokens.dangerBorder,
+      borderWidth: 1,
+      color: tokens.danger,
+      padding: ROS_SPACING.md,
+      borderRadius: ROS_RADIUS.md,
+      fontSize: 13,
+      fontWeight: "600",
+    },
+    card: {
+      backgroundColor: tokens.surface,
+      borderWidth: 1,
+      borderColor: tokens.border,
+      borderRadius: ROS_RADIUS.lg,
+      padding: ROS_SPACING.lg,
+      gap: ROS_SPACING.sm,
+    },
+    sectionTitle: {
+      fontSize: 13,
+      fontWeight: "800",
+      color: tokens.textMuted,
+      textTransform: "uppercase",
+      letterSpacing: 0.4,
+    },
+    prefRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: ROS_SPACING.sm,
+      paddingTop: 4,
+    },
+    prefLabel: {
+      fontSize: 14,
+      fontWeight: "700",
+      color: tokens.ink,
+    },
+    segment: {
+      flexDirection: "row",
+      gap: 4,
+      padding: 3,
+      borderRadius: ROS_RADIUS.md,
+      backgroundColor: tokens.surfaceSubtle,
+      borderWidth: 1,
+      borderColor: tokens.border,
+    },
+    segmentBtn: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 5,
+      paddingHorizontal: 12,
+      paddingVertical: 6,
+      borderRadius: ROS_RADIUS.sm,
+    },
+    segmentBtnActive: {
+      backgroundColor: tokens.brandAccent,
+    },
+    segmentText: {
+      fontSize: 12,
+      fontWeight: "700",
+      color: tokens.textMuted,
+    },
+    segmentTextActive: {
+      color: "#111111",
+    },
+    userName: {
+      fontSize: 18,
+      fontWeight: "800",
+      color: tokens.ink,
+    },
+    userEmail: {
+      fontSize: 14,
+      color: tokens.textMuted,
+    },
+    badgeRow: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      gap: ROS_SPACING.sm,
+      marginTop: 4,
+    },
+    restRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      padding: ROS_SPACING.md,
+      borderRadius: ROS_RADIUS.md,
+      borderWidth: 1,
+      borderColor: tokens.border,
+      backgroundColor: tokens.surfaceSubtle,
+    },
+    restRowActive: {
+      borderColor: tokens.successBorder,
+      backgroundColor: tokens.successBg,
+    },
+    restInfo: {
+      flex: 1,
+      gap: 2,
+    },
+    restName: {
+      fontSize: 15,
+      fontWeight: "800",
+      color: tokens.ink,
+    },
+    restMeta: {
+      fontSize: 12,
+      color: tokens.textMuted,
+    },
+    switchLink: {
+      fontSize: 13,
+      fontWeight: "800",
+      color: tokens.brandPrimary,
+    },
+    permList: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      gap: 6,
+    },
+    permChip: {
+      backgroundColor: tokens.surfaceSubtle,
+      borderWidth: 1,
+      borderColor: tokens.border,
+      borderRadius: ROS_RADIUS.sm,
+      paddingHorizontal: 8,
+      paddingVertical: 4,
+    },
+    permText: {
+      fontSize: 11,
+      fontWeight: "600",
+      color: tokens.ink,
+    },
+    apiUrl: {
+      fontSize: 13,
+      fontWeight: "700",
+      color: tokens.ink,
+    },
+    apiHint: {
+      fontSize: 12,
+      color: tokens.textMuted,
+      lineHeight: 17,
+    },
+    logoutBtn: {
+      minHeight: 48,
+      borderRadius: ROS_RADIUS.md,
+      backgroundColor: tokens.danger,
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 8,
+    },
+    logoutText: {
+      color: tokens.onDanger,
+      fontSize: 15,
+      fontWeight: "800",
+    },
+  });
+}

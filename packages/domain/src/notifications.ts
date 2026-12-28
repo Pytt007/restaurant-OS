@@ -516,6 +516,8 @@ export function redactNotificationPayload(
 export interface NotificationTemplateInput {
   eventType: NotificationEventType;
   restaurantName: string;
+  brandLogoUrl?: string | null;
+  locale?: "fr" | "en";
   reference?: string | null;
   customerName?: string | null;
   serviceStartLabel?: string | null;
@@ -551,6 +553,8 @@ export interface BrandedEmailDetailItem {
 export interface BrandedEmailHtmlOptions {
   readonly brandTitle: string;
   readonly brandSubtitle: string;
+  readonly brandLogoUrl?: string | null;
+  readonly locale?: "fr" | "en";
   readonly badgeText: string;
   readonly badgeTone: EmailBadgeTone;
   readonly headline: string;
@@ -613,18 +617,20 @@ interface FormattedEmailSlot {
 function formatEmailSlot(
   raw: string | null | undefined,
   timeZone: string | null | undefined,
+  locale: "fr" | "en" = "fr",
 ): FormattedEmailSlot | null {
   if (!raw || !raw.trim()) return null;
   const trimmed = raw.trim();
   const tz = timeZone?.trim() || "Africa/Abidjan";
   const tzCity = resolveTimezoneCity(tz);
+  const intlLocale = locale === "en" ? "en-GB" : "fr-FR";
 
   if (ISO_TIMESTAMP_PATTERN.test(trimmed)) {
     const parsed = new Date(trimmed);
     if (!Number.isNaN(parsed.getTime())) {
       try {
         const longDate = capitalizeFirst(
-          new Intl.DateTimeFormat("fr-FR", {
+          new Intl.DateTimeFormat(intlLocale, {
             timeZone: tz,
             weekday: "long",
             day: "numeric",
@@ -632,24 +638,25 @@ function formatEmailSlot(
             year: "numeric",
           }).format(parsed),
         );
-        const shortDate = new Intl.DateTimeFormat("fr-FR", {
+        const shortDate = new Intl.DateTimeFormat(intlLocale, {
           timeZone: tz,
           weekday: "short",
           day: "numeric",
           month: "short",
         }).format(parsed);
-        const rawTime = new Intl.DateTimeFormat("fr-FR", {
+        const rawTime = new Intl.DateTimeFormat(intlLocale, {
           timeZone: tz,
           hour: "2-digit",
           minute: "2-digit",
           hour12: false,
         }).format(parsed);
-        const timeLabel = rawTime.replace(":", "h");
+        const timeLabel = locale === "en" ? rawTime : rawTime.replace(":", "h");
+        const joiner = locale === "en" ? "at" : "à";
         return {
           dateLabel: longDate,
           timeLabel,
-          fullLabel: `${longDate} à ${timeLabel}`,
-          shortLabel: `${shortDate} à ${timeLabel}`,
+          fullLabel: `${longDate} ${joiner} ${timeLabel}`,
+          shortLabel: `${shortDate} ${joiner} ${timeLabel}`,
           tzCity,
         };
       } catch {
@@ -732,8 +739,9 @@ export function renderBrandedEmailHtml(opts: BrandedEmailHtmlOptions): string {
       rows.push(`<tr>${renderCell(left)}${renderCell(right)}</tr>`);
     }
 
+    const prevSlotPrefix = opts.locale === "en" ? "Previous slot:" : "Ancien cr&eacute;neau :";
     const prevRowHtml = opts.previousSlotLabel
-      ? `<tr><td colspan="2" style="padding:10px 8px 4px 8px;border-top:1px dashed #E6D2AE;font-size:12.5px;color:#78716C;">Ancien cr&eacute;neau : <span style="text-decoration:line-through;color:#A8A29E;">${escapeEmailHtml(opts.previousSlotLabel)}</span></td></tr>`
+      ? `<tr><td colspan="2" style="padding:10px 8px 4px 8px;border-top:1px dashed #E6D2AE;font-size:12.5px;color:#78716C;">${prevSlotPrefix} <span style="text-decoration:line-through;color:#A8A29E;">${escapeEmailHtml(opts.previousSlotLabel)}</span></td></tr>`
       : "";
 
     const extraRowHtml = opts.extraHighlight
@@ -773,12 +781,24 @@ export function renderBrandedEmailHtml(opts: BrandedEmailHtmlOptions): string {
     ? `<span style="font-size:12px;color:#78716C;">${escapeEmailHtml(opts.footerLeft)}</span>`
     : `<span style="font-size:12px;color:#78716C;">${safeTitle}</span>`;
 
+  const safeLogoUrl = safeHttpUrl(opts.brandLogoUrl);
+  const logoCellHtml = safeLogoUrl
+    ? `<td width="40" height="40" align="center" valign="middle" style="width:40px;height:40px;border-radius:9px;background-color:#FFFFFF;overflow:hidden;padding:2px;">
+         <img src="${escapeEmailHtml(safeLogoUrl)}" width="36" height="36" alt="${safeTitle}" style="display:block;width:36px;height:36px;object-fit:contain;border-radius:7px;" />
+       </td>`
+    : `<td width="38" height="38" align="center" valign="middle" style="width:38px;height:38px;border-radius:9px;background-color:#FF8604;color:#111111;font-size:17px;font-weight:800;line-height:38px;">
+         ${monogram}
+       </td>`;
+
+  const htmlLang = opts.locale === "en" ? "en" : "fr";
   const footerRightHtml = opts.footerRight
     ? escapeEmailHtml(opts.footerRight)
-    : "Propuls&eacute; par <strong style=\"color:#181411;\">DJI<span style=\"color:#FF8604;\">'</span>D&Egrave;DI</strong>";
+    : opts.locale === "en"
+      ? "Powered by <strong style=\"color:#181411;\">DJI<span style=\"color:#FF8604;\">'</span>D&Egrave;DI</strong>"
+      : "Propuls&eacute; par <strong style=\"color:#181411;\">DJI<span style=\"color:#FF8604;\">'</span>D&Egrave;DI</strong>";
 
   return `<!DOCTYPE html>
-<html lang="fr">
+<html lang="${htmlLang}">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -802,9 +822,7 @@ export function renderBrandedEmailHtml(opts: BrandedEmailHtmlOptions): string {
                   <td valign="middle">
                     <table role="presentation" cellpadding="0" cellspacing="0">
                       <tr>
-                        <td width="38" height="38" align="center" valign="middle" style="width:38px;height:38px;border-radius:9px;background-color:#FF8604;color:#111111;font-size:17px;font-weight:800;line-height:38px;">
-                          ${monogram}
-                        </td>
+                        ${logoCellHtml}
                         <td style="padding-left:12px;" valign="middle">
                           <div style="color:#FFFFFF;font-size:18px;font-weight:700;line-height:1.2;letter-spacing:-0.01em;">${safeTitle}</div>
                           <div style="color:#C8BBAE;font-size:12px;line-height:1.3;margin-top:2px;">${safeSubtitle}</div>
@@ -861,15 +879,21 @@ export function renderBrandedEmailHtml(opts: BrandedEmailHtmlOptions): string {
 export function renderNotificationTemplate(
   input: NotificationTemplateInput,
 ): RenderedNotificationTemplate {
+  const locale: "fr" | "en" = input.locale === "en" ? "en" : "fr";
+  const isEn = locale === "en";
   const resto = input.restaurantName.trim() || "DJI'DÈDI";
   const ref = input.reference ? ` (${input.reference})` : "";
-  const formattedStart = formatEmailSlot(input.serviceStartLabel, input.timezone);
-  const formattedPrev = formatEmailSlot(input.previousServiceStartLabel, input.timezone);
-  const formattedExp = formatEmailSlot(input.expiresAtLabel, input.timezone);
-  const slot = formattedStart?.fullLabel ?? "horaire confirmé";
+  const formattedStart = formatEmailSlot(input.serviceStartLabel, input.timezone, locale);
+  const formattedPrev = formatEmailSlot(input.previousServiceStartLabel, input.timezone, locale);
+  const formattedExp = formatEmailSlot(input.expiresAtLabel, input.timezone, locale);
+  const slot = formattedStart?.fullLabel ?? (isEn ? "confirmed time" : "horaire confirmé");
   const covers = input.partySize
-    ? `${input.partySize} personne${input.partySize > 1 ? "s" : ""}`
-    : "votre table";
+    ? isEn
+      ? `${input.partySize} guest${input.partySize > 1 ? "s" : ""}`
+      : `${input.partySize} personne${input.partySize > 1 ? "s" : ""}`
+    : isEn
+      ? "your table"
+      : "votre table";
 
   const reservationDetails: BrandedEmailDetailItem[] = [];
   if (formattedStart) {
@@ -879,7 +903,7 @@ export function renderNotificationTemplate(
     });
     if (formattedStart.timeLabel) {
       reservationDetails.push({
-        label: "Heure",
+        label: isEn ? "Time" : "Heure",
         value: formattedStart.timeLabel,
         subvalue: `(${formattedStart.tzCity})`,
       });
@@ -887,13 +911,13 @@ export function renderNotificationTemplate(
   }
   if (input.partySize) {
     reservationDetails.push({
-      label: "Couverts",
+      label: isEn ? "Guests" : "Couverts",
       value: covers,
     });
   }
   if (input.reference) {
     reservationDetails.push({
-      label: "Référence",
+      label: isEn ? "Reference" : "Référence",
       value: input.reference,
       monoPill: true,
     });
@@ -906,31 +930,51 @@ export function renderNotificationTemplate(
   const manageUrl = safeHttpUrl(input.securePrivateLink);
   const bookingUrl = safeHttpUrl(input.publicBookingUrl);
   const arrivalFooter = input.reference
-    ? `Présentez la référence ${input.reference} à votre arrivée.`
+    ? isEn
+      ? `Show reference ${input.reference} upon arrival.`
+      : `Présentez la référence ${input.reference} à votre arrivée.`
     : `${resto} · Abidjan`;
 
   switch (input.eventType) {
     case "reservation_pending": {
-      const exp = formattedExp ? ` Expiration automatique : ${formattedExp.fullLabel}.` : "";
-      subject = `[${resto}] Demande de réservation en attente${ref}`;
-      bodyCore = `Votre demande de réservation${ref} pour ${covers} (${slot}) est en attente de validation par l'établissement.${exp}`;
+      const exp = formattedExp
+        ? isEn
+          ? ` Automatic expiration: ${formattedExp.fullLabel}.`
+          : ` Expiration automatique : ${formattedExp.fullLabel}.`
+        : "";
+      subject = isEn
+        ? `[${resto}] Booking request pending${ref}`
+        : `[${resto}] Demande de réservation en attente${ref}`;
+      bodyCore = isEn
+        ? `Your booking request${ref} for ${covers} (${slot}) is awaiting confirmation from the restaurant.${exp}`
+        : `Votre demande de réservation${ref} pour ${covers} (${slot}) est en attente de validation par l'établissement.${exp}`;
       htmlOpts = {
         brandTitle: resto,
-        brandSubtitle: "Réservation de table",
-        badgeText: "⏳ En attente",
+        brandSubtitle: isEn ? "Table booking" : "Réservation de table",
+        badgeText: isEn ? "⏳ Pending" : "⏳ En attente",
         badgeTone: "amber",
-        headline: "Votre demande a bien été reçue",
+        headline: isEn ? "Your booking request has been received" : "Votre demande a bien été reçue",
         introLines: [
-          `Bonjour, votre demande de réservation chez ${resto} est en cours de validation par l'équipe. Vous recevrez un nouvel e-mail dès confirmation.`,
+          isEn
+            ? `Hello, your booking request at ${resto} is being reviewed by the team. You will receive another email once confirmed.`
+            : `Bonjour, votre demande de réservation chez ${resto} est en cours de validation par l'équipe. Vous recevrez un nouvel e-mail dès confirmation.`,
         ],
         details: reservationDetails,
         extraHighlight: formattedExp
-          ? `Expiration automatique si non confirmée avant le ${formattedExp.fullLabel}.`
+          ? isEn
+            ? `Expires automatically if not confirmed before ${formattedExp.fullLabel}.`
+            : `Expiration automatique si non confirmée avant le ${formattedExp.fullLabel}.`
           : null,
         note: input.hasSecurePrivateLink
-          ? "Vous pouvez suivre l'état de votre demande à tout moment via votre lien privé sécurisé."
+          ? isEn
+            ? "You can track the status of your request anytime via your secure private link."
+            : "Vous pouvez suivre l'état de votre demande à tout moment via votre lien privé sécurisé."
           : null,
-        ctaLabel: manageUrl ? "Suivre ma demande →" : null,
+        ctaLabel: manageUrl
+          ? isEn
+            ? "Track my request →"
+            : "Suivre ma demande →"
+          : null,
         ctaUrl: manageUrl,
         ctaStyle: "amber",
         footerLeft: arrivalFooter,
@@ -940,28 +984,44 @@ export function renderNotificationTemplate(
     }
     case "reservation_confirmed": {
       subject = formattedStart
-        ? `[${resto}] Réservation confirmée — ${formattedStart.shortLabel}${ref}`
-        : `[${resto}] Réservation confirmée${ref}`;
-      bodyCore = `Votre réservation${ref} chez ${resto} est confirmée pour ${covers} (${slot}).`;
+        ? isEn
+          ? `[${resto}] Booking confirmed — ${formattedStart.shortLabel}${ref}`
+          : `[${resto}] Réservation confirmée — ${formattedStart.shortLabel}${ref}`
+        : isEn
+          ? `[${resto}] Booking confirmed${ref}`
+          : `[${resto}] Réservation confirmée${ref}`;
+      bodyCore = isEn
+        ? `Your booking${ref} at ${resto} is confirmed for ${covers} (${slot}).`
+        : `Votre réservation${ref} chez ${resto} est confirmée pour ${covers} (${slot}).`;
       htmlOpts = {
         brandTitle: resto,
-        brandSubtitle: "Réservation de table",
-        badgeText: "✓ Confirmée",
+        brandSubtitle: isEn ? "Table booking" : "Réservation de table",
+        badgeText: isEn ? "✓ Confirmed" : "✓ Confirmée",
         badgeTone: "success",
-        headline: "Votre table est confirmée !",
+        headline: isEn ? "Your table is confirmed!" : "Votre table est confirmée !",
         introLines: [
-          `Bonjour, votre réservation chez ${resto} est bien enregistrée. Toute l'équipe a hâte de vous accueillir.`,
+          isEn
+            ? `Hello, your reservation at ${resto} is confirmed. The whole team looks forward to welcoming you.`
+            : `Bonjour, votre réservation chez ${resto} est bien enregistrée. Toute l'équipe a hâte de vous accueillir.`,
         ],
         details: reservationDetails,
         note: manageUrl
-          ? "Besoin de modifier ou d'annuler ? Utilisez le bouton ci-dessus avec votre lien privé sécurisé."
+          ? isEn
+            ? "Need to modify or cancel? Use the button above with your secure private link."
+            : "Besoin de modifier ou d'annuler ? Utilisez le bouton ci-dessus avec votre lien privé sécurisé."
           : input.hasSecurePrivateLink
-            ? "Besoin de modifier ou d'annuler ? Utilisez le lien privé sécurisé communiqué lors de votre réservation."
+            ? isEn
+              ? "Need to modify or cancel? Use the secure private link shared when you booked."
+              : "Besoin de modifier ou d'annuler ? Utilisez le lien privé sécurisé communiqué lors de votre réservation."
             : null,
         ctaLabel: manageUrl
-          ? "Gérer ma réservation →"
+          ? isEn
+            ? "Manage my booking →"
+            : "Gérer ma réservation →"
           : bookingUrl
-            ? "Page du restaurant →"
+            ? isEn
+              ? "Restaurant page →"
+              : "Page du restaurant →"
             : null,
         ctaUrl: manageUrl ?? bookingUrl,
         ctaStyle: "amber",
@@ -971,21 +1031,33 @@ export function renderNotificationTemplate(
       break;
     }
     case "reservation_rejected": {
-      subject = `[${resto}] Demande de réservation non retenue${ref}`;
-      bodyCore = `Votre demande de réservation${ref} chez ${resto} n'a pas pu être confirmée.`;
+      subject = isEn
+        ? `[${resto}] Booking request not confirmed${ref}`
+        : `[${resto}] Demande de réservation non retenue${ref}`;
+      bodyCore = isEn
+        ? `Your booking request${ref} at ${resto} could not be confirmed.`
+        : `Votre demande de réservation${ref} chez ${resto} n'a pas pu être confirmée.`;
       htmlOpts = {
         brandTitle: resto,
-        brandSubtitle: "Réservation de table",
-        badgeText: "✕ Non retenue",
+        brandSubtitle: isEn ? "Table booking" : "Réservation de table",
+        badgeText: isEn ? "✕ Declined" : "✕ Non retenue",
         badgeTone: "danger",
-        headline: "Votre demande n'a pas pu être confirmée",
+        headline: isEn ? "Your request could not be confirmed" : "Votre demande n'a pas pu être confirmée",
         introLines: [
-          `Bonjour, nous sommes désolés : votre demande de réservation chez ${resto} n'a pas pu être retenue pour ce créneau.`,
+          isEn
+            ? `Hello, we are sorry: your booking request at ${resto} could not be confirmed for this time slot.`
+            : `Bonjour, nous sommes désolés : votre demande de réservation chez ${resto} n'a pas pu être retenue pour ce créneau.`,
         ],
         details: reservationDetails,
         ticketTone: "muted",
-        note: "Vous pouvez choisir un autre créneau disponible en ligne en quelques secondes.",
-        ctaLabel: bookingUrl ? "Choisir un autre créneau →" : null,
+        note: isEn
+          ? "You can select another available time slot online in a few seconds."
+          : "Vous pouvez choisir un autre créneau disponible en ligne en quelques secondes.",
+        ctaLabel: bookingUrl
+          ? isEn
+            ? "Choose another time →"
+            : "Choisir un autre créneau →"
+          : null,
         ctaUrl: bookingUrl,
         ctaStyle: "obsidian",
         footerLeft: `${resto}`,
@@ -994,21 +1066,33 @@ export function renderNotificationTemplate(
       break;
     }
     case "reservation_expired": {
-      subject = `[${resto}] Demande de réservation expirée${ref}`;
-      bodyCore = `Votre demande de réservation en attente${ref} chez ${resto} a expiré sans confirmation.`;
+      subject = isEn
+        ? `[${resto}] Booking request expired${ref}`
+        : `[${resto}] Demande de réservation expirée${ref}`;
+      bodyCore = isEn
+        ? `Your pending booking request${ref} at ${resto} expired without confirmation.`
+        : `Votre demande de réservation en attente${ref} chez ${resto} a expiré sans confirmation.`;
       htmlOpts = {
         brandTitle: resto,
-        brandSubtitle: "Réservation de table",
-        badgeText: "Expirée",
+        brandSubtitle: isEn ? "Table booking" : "Réservation de table",
+        badgeText: isEn ? "Expired" : "Expirée",
         badgeTone: "neutral",
-        headline: "Votre demande de réservation a expiré",
+        headline: isEn ? "Your booking request has expired" : "Votre demande de réservation a expiré",
         introLines: [
-          `Bonjour, votre demande de réservation en attente chez ${resto} a expiré faute de validation dans le délai imparti.`,
+          isEn
+            ? `Hello, your pending booking request at ${resto} expired before confirmation.`
+            : `Bonjour, votre demande de réservation en attente chez ${resto} a expiré faute de validation dans le délai imparti.`,
         ],
         details: reservationDetails,
         ticketTone: "muted",
-        note: "N'hésitez pas à effectuer une nouvelle demande sur un créneau disponible.",
-        ctaLabel: bookingUrl ? "Effectuer une nouvelle demande →" : null,
+        note: isEn
+          ? "Feel free to submit a new request for an available time slot."
+          : "N'hésitez pas à effectuer une nouvelle demande sur un créneau disponible.",
+        ctaLabel: bookingUrl
+          ? isEn
+            ? "Make a new request →"
+            : "Effectuer une nouvelle demande →"
+          : null,
         ctaUrl: bookingUrl,
         ctaStyle: "obsidian",
         footerLeft: `${resto}`,
@@ -1017,21 +1101,33 @@ export function renderNotificationTemplate(
       break;
     }
     case "reservation_canceled": {
-      subject = `[${resto}] Réservation annulée${ref}`;
-      bodyCore = `Votre réservation${ref} chez ${resto} (${slot}) a bien été annulée.`;
+      subject = isEn
+        ? `[${resto}] Booking canceled${ref}`
+        : `[${resto}] Réservation annulée${ref}`;
+      bodyCore = isEn
+        ? `Your booking${ref} at ${resto} (${slot}) has been canceled.`
+        : `Votre réservation${ref} chez ${resto} (${slot}) a bien été annulée.`;
       htmlOpts = {
         brandTitle: resto,
-        brandSubtitle: "Réservation de table",
-        badgeText: "✕ Annulée",
+        brandSubtitle: isEn ? "Table booking" : "Réservation de table",
+        badgeText: isEn ? "✕ Canceled" : "✕ Annulée",
         badgeTone: "danger",
-        headline: "Votre réservation a bien été annulée",
+        headline: isEn ? "Your booking has been canceled" : "Votre réservation a bien été annulée",
         introLines: [
-          `Bonjour, votre table chez ${resto} a été libérée. Nous espérons vous accueillir très bientôt à une autre occasion.`,
+          isEn
+            ? `Hello, your table at ${resto} has been released. We hope to welcome you on another occasion soon.`
+            : `Bonjour, votre table chez ${resto} a été libérée. Nous espérons vous accueillir très bientôt à une autre occasion.`,
         ],
         details: reservationDetails,
         ticketTone: "muted",
-        note: "Vous pouvez réserver une nouvelle date à tout moment en ligne, en quelques secondes.",
-        ctaLabel: bookingUrl ? "Réserver à nouveau →" : null,
+        note: isEn
+          ? "You can book a new date online anytime in seconds."
+          : "Vous pouvez réserver une nouvelle date à tout moment en ligne, en quelques secondes.",
+        ctaLabel: bookingUrl
+          ? isEn
+            ? "Book again →"
+            : "Réserver à nouveau →"
+          : null,
         ctaUrl: bookingUrl,
         ctaStyle: "obsidian",
         footerLeft: `${resto}`,
@@ -1041,28 +1137,44 @@ export function renderNotificationTemplate(
     }
     case "reservation_modified": {
       if (formattedPrev) {
-        subject = `[${resto}] Nouvel horaire de votre réservation${ref}`;
-        bodyCore = `Votre réservation${ref} chez ${resto} (${covers}) a été replanifiée du ${formattedPrev.fullLabel} au ${slot}. Votre lien privé de gestion reste valable.`;
+        subject = isEn
+          ? `[${resto}] Updated time for your booking${ref}`
+          : `[${resto}] Nouvel horaire de votre réservation${ref}`;
+        bodyCore = isEn
+          ? `Your booking${ref} at ${resto} (${covers}) has been rescheduled from ${formattedPrev.fullLabel} to ${slot}. Your private management link remains valid.`
+          : `Votre réservation${ref} chez ${resto} (${covers}) a été replanifiée du ${formattedPrev.fullLabel} au ${slot}. Votre lien privé de gestion reste valable.`;
       } else {
-        subject = `[${resto}] Réservation modifiée${ref}`;
-        bodyCore = `Votre réservation${ref} chez ${resto} a été mise à jour : ${covers}, ${slot}.`;
+        subject = isEn
+          ? `[${resto}] Booking updated${ref}`
+          : `[${resto}] Réservation modifiée${ref}`;
+        bodyCore = isEn
+          ? `Your booking${ref} at ${resto} has been updated: ${covers}, ${slot}.`
+          : `Votre réservation${ref} chez ${resto} a été mise à jour : ${covers}, ${slot}.`;
       }
       htmlOpts = {
         brandTitle: resto,
-        brandSubtitle: "Réservation de table",
-        badgeText: "↻ Modifiée",
+        brandSubtitle: isEn ? "Table booking" : "Réservation de table",
+        badgeText: isEn ? "↻ Updated" : "↻ Modifiée",
         badgeTone: "info",
-        headline: "Votre réservation a été mise à jour",
+        headline: isEn ? "Your booking has been updated" : "Votre réservation a été mise à jour",
         introLines: [
-          `Bonjour, les nouvelles informations de votre table chez ${resto} sont bien prises en compte.`,
+          isEn
+            ? `Hello, the updated details for your table at ${resto} are now saved.`
+            : `Bonjour, les nouvelles informations de votre table chez ${resto} sont bien prises en compte.`,
         ],
         details: reservationDetails,
         previousSlotLabel: formattedPrev?.fullLabel ?? null,
-        note: "Ce nouvel horaire remplace automatiquement le précédent. Votre lien privé de gestion reste inchangé.",
+        note: isEn
+          ? "This new time automatically replaces the previous one. Your private management link remains unchanged."
+          : "Ce nouvel horaire remplace automatiquement le précédent. Votre lien privé de gestion reste inchangé.",
         ctaLabel: manageUrl
-          ? "Gérer ma réservation →"
+          ? isEn
+            ? "Manage my booking →"
+            : "Gérer ma réservation →"
           : bookingUrl
-            ? "Page du restaurant →"
+            ? isEn
+              ? "Restaurant page →"
+              : "Page du restaurant →"
             : null,
         ctaUrl: manageUrl ?? bookingUrl,
         ctaStyle: "amber",
@@ -1074,23 +1186,39 @@ export function renderNotificationTemplate(
     case "reservation_reminder": {
       // 08_Paiement §7 : rappel unique — ne pas exposer de données inutiles
       subject = formattedStart
-        ? `[${resto}] Rappel : votre table ${formattedStart.shortLabel}${ref}`
-        : `[${resto}] Rappel de votre réservation${ref}`;
-      bodyCore = `Rappel : votre réservation${ref} chez ${resto} est prévue le ${slot}.`;
+        ? isEn
+          ? `[${resto}] Reminder: your table ${formattedStart.shortLabel}${ref}`
+          : `[${resto}] Rappel : votre table ${formattedStart.shortLabel}${ref}`
+        : isEn
+          ? `[${resto}] Booking reminder${ref}`
+          : `[${resto}] Rappel de votre réservation${ref}`;
+      bodyCore = isEn
+        ? `Reminder: your booking${ref} at ${resto} is scheduled for ${slot}.`
+        : `Rappel : votre réservation${ref} chez ${resto} est prévue le ${slot}.`;
       htmlOpts = {
         brandTitle: resto,
-        brandSubtitle: "Rappel de réservation",
-        badgeText: "⏰ Rappel",
+        brandSubtitle: isEn ? "Booking reminder" : "Rappel de réservation",
+        badgeText: isEn ? "⏰ Reminder" : "⏰ Rappel",
         badgeTone: "amber",
-        headline: `À très bientôt chez ${resto} !`,
+        headline: isEn ? `See you soon at ${resto}!` : `À très bientôt chez ${resto} !`,
         introLines: [
-          "Petit rappel pour votre table réservée prochainement. Si vos plans changent, pensez à prévenir l'établissement à l'avance.",
+          isEn
+            ? "Friendly reminder about your upcoming table reservation. If your plans change, please let the restaurant know in advance."
+            : "Petit rappel pour votre table réservée prochainement. Si vos plans changent, pensez à prévenir l'établissement à l'avance.",
         ],
         details: reservationDetails,
         note: input.reference
-          ? `Présentez simplement votre nom ou la référence ${input.reference} à votre arrivée.`
-          : "Présentez simplement votre nom à votre arrivée.",
-        ctaLabel: manageUrl ? "Gérer ma réservation →" : null,
+          ? isEn
+            ? `Simply share your name or reference ${input.reference} upon arrival.`
+            : `Présentez simplement votre nom ou la référence ${input.reference} à votre arrivée.`
+          : isEn
+            ? "Simply share your name upon arrival."
+            : "Présentez simplement votre nom à votre arrivée.",
+        ctaLabel: manageUrl
+          ? isEn
+            ? "Manage my booking →"
+            : "Gérer ma réservation →"
+          : null,
         ctaUrl: manageUrl,
         ctaStyle: "obsidian",
         footerLeft: arrivalFooter,
@@ -1099,162 +1227,231 @@ export function renderNotificationTemplate(
       break;
     }
     case "member_invitation": {
-      subject = `[${resto}] Invitation à rejoindre l'équipe`;
-      bodyCore = `Vous êtes invité(e) à rejoindre l'espace ${resto}. Cette invitation expire automatiquement sous 7 jours (J+7).`;
+      subject = isEn
+        ? `[${resto}] Invitation to join the team`
+        : `[${resto}] Invitation à rejoindre l'équipe`;
+      bodyCore = isEn
+        ? `You have been invited to join ${resto}. This invitation automatically expires in 7 days.`
+        : `Vous êtes invité(e) à rejoindre l'espace ${resto}. Cette invitation expire automatiquement sous 7 jours (J+7).`;
       htmlOpts = {
         brandTitle: resto,
-        brandSubtitle: "Espace équipe",
-        badgeText: "Invitation",
+        brandSubtitle: isEn ? "Team workspace" : "Espace équipe",
+        badgeText: isEn ? "Invitation" : "Invitation",
         badgeTone: "amber",
-        headline: `Rejoignez l'équipe ${resto}`,
-        introLines: [
-          `Bonjour, vous êtes invité(e) à rejoindre l'espace de gestion de ${resto} sur DJI'DÈDI.`,
-          "Cette invitation reste valable pendant 7 jours.",
-        ],
-        footerLeft: `${resto} · Espace équipe`,
+        headline: isEn ? `Join the ${resto} team` : `Rejoignez l'équipe ${resto}`,
+        introLines: isEn
+          ? [
+              `Hello, you are invited to join the ${resto} management workspace on DJI'DÈDI.`,
+              "This invitation remains valid for 7 days.",
+            ]
+          : [
+              `Bonjour, vous êtes invité(e) à rejoindre l'espace de gestion de ${resto} sur DJI'DÈDI.`,
+              "Cette invitation reste valable pendant 7 jours.",
+            ],
+        footerLeft: isEn ? `${resto} · Team` : `${resto} · Espace équipe`,
         preheader: bodyCore,
       };
       break;
     }
     case "ownership_transfer_requested": {
-      subject = `[${resto}] Demande de transfert de propriété`;
-      bodyCore = `Une demande de transfert de propriété de ${resto} a été initiée. Elle expire automatiquement sous 48h sans acceptation authentifiée.`;
+      subject = isEn
+        ? `[${resto}] Ownership transfer request`
+        : `[${resto}] Demande de transfert de propriété`;
+      bodyCore = isEn
+        ? `An ownership transfer request for ${resto} has been initiated. It automatically expires after 48h without authenticated acceptance.`
+        : `Une demande de transfert de propriété de ${resto} a été initiée. Elle expire automatiquement sous 48h sans acceptation authentifiée.`;
       htmlOpts = {
         brandTitle: resto,
-        brandSubtitle: "Sécurité & propriété",
-        badgeText: "Action requise",
+        brandSubtitle: isEn ? "Security & ownership" : "Sécurité & propriété",
+        badgeText: isEn ? "Action required" : "Action requise",
         badgeTone: "amber",
-        headline: "Demande de transfert de propriété",
-        introLines: [
-          `Une demande de transfert de propriété pour l'établissement ${resto} a été initiée.`,
-          "Sans acceptation authentifiée sous 48 heures, cette demande expirera automatiquement.",
-        ],
-        footerLeft: `${resto} · Sécurité`,
+        headline: isEn ? "Ownership transfer request" : "Demande de transfert de propriété",
+        introLines: isEn
+          ? [
+              `An ownership transfer request for ${resto} has been initiated.`,
+              "Without authenticated acceptance within 48 hours, this request will expire automatically.",
+            ]
+          : [
+              `Une demande de transfert de propriété pour l'établissement ${resto} a été initiée.`,
+              "Sans acceptation authentifiée sous 48 heures, cette demande expirera automatiquement.",
+            ],
+        footerLeft: isEn ? `${resto} · Security` : `${resto} · Sécurité`,
         preheader: bodyCore,
       };
       break;
     }
     case "ownership_transfer_accepted": {
-      subject = `[${resto}] Transfert de propriété finalisé`;
-      bodyCore = `Le transfert de propriété de l'établissement ${resto} a été accepté et finalisé.`;
+      subject = isEn
+        ? `[${resto}] Ownership transfer completed`
+        : `[${resto}] Transfert de propriété finalisé`;
+      bodyCore = isEn
+        ? `The ownership transfer for ${resto} has been accepted and finalized.`
+        : `Le transfert de propriété de l'établissement ${resto} a été accepté et finalisé.`;
       htmlOpts = {
         brandTitle: resto,
-        brandSubtitle: "Sécurité & propriété",
-        badgeText: "✓ Finalisé",
+        brandSubtitle: isEn ? "Security & ownership" : "Sécurité & propriété",
+        badgeText: isEn ? "✓ Completed" : "✓ Finalisé",
         badgeTone: "success",
-        headline: "Transfert de propriété finalisé",
+        headline: isEn ? "Ownership transfer completed" : "Transfert de propriété finalisé",
         introLines: [
-          `Le transfert de propriété de l'établissement ${resto} a bien été accepté et enregistré.`,
+          isEn
+            ? `The ownership transfer for ${resto} has been accepted and recorded.`
+            : `Le transfert de propriété de l'établissement ${resto} a bien été accepté et enregistré.`,
         ],
-        footerLeft: `${resto} · Sécurité`,
+        footerLeft: isEn ? `${resto} · Security` : `${resto} · Sécurité`,
         preheader: bodyCore,
       };
       break;
     }
     case "ownership_transfer_revoked": {
-      subject = `[${resto}] Demande de transfert de propriété révoquée`;
-      bodyCore = `La demande de transfert de propriété de ${resto} a été révoquée. Le propriétaire principal reste inchangé.`;
+      subject = isEn
+        ? `[${resto}] Ownership transfer request revoked`
+        : `[${resto}] Demande de transfert de propriété révoquée`;
+      bodyCore = isEn
+        ? `The ownership transfer request for ${resto} has been revoked. The primary owner remains unchanged.`
+        : `La demande de transfert de propriété de ${resto} a été révoquée. Le propriétaire principal reste inchangé.`;
       htmlOpts = {
         brandTitle: resto,
-        brandSubtitle: "Sécurité & propriété",
-        badgeText: "Révoqué",
+        brandSubtitle: isEn ? "Security & ownership" : "Sécurité & propriété",
+        badgeText: isEn ? "Revoked" : "Révoqué",
         badgeTone: "neutral",
-        headline: "Transfert de propriété révoqué",
+        headline: isEn ? "Ownership transfer revoked" : "Transfert de propriété révoqué",
         introLines: [
-          `La demande de transfert de propriété de ${resto} a été annulée. Le propriétaire principal reste inchangé.`,
+          isEn
+            ? `The ownership transfer request for ${resto} has been canceled. The primary owner remains unchanged.`
+            : `La demande de transfert de propriété de ${resto} a été annulée. Le propriétaire principal reste inchangé.`,
         ],
-        footerLeft: `${resto} · Sécurité`,
+        footerLeft: isEn ? `${resto} · Security` : `${resto} · Sécurité`,
         preheader: bodyCore,
       };
       break;
     }
     case "ownership_transfer_expired": {
-      subject = `[${resto}] Demande de transfert de propriété expirée`;
-      bodyCore = `La demande de transfert de propriété de ${resto} a expiré après 48h. Le propriétaire principal reste inchangé.`;
+      subject = isEn
+        ? `[${resto}] Ownership transfer request expired`
+        : `[${resto}] Demande de transfert de propriété expirée`;
+      bodyCore = isEn
+        ? `The ownership transfer request for ${resto} expired after 48h. The primary owner remains unchanged.`
+        : `La demande de transfert de propriété de ${resto} a expiré après 48h. Le propriétaire principal reste inchangé.`;
       htmlOpts = {
         brandTitle: resto,
-        brandSubtitle: "Sécurité & propriété",
-        badgeText: "Expiré",
+        brandSubtitle: isEn ? "Security & ownership" : "Sécurité & propriété",
+        badgeText: isEn ? "Expired" : "Expiré",
         badgeTone: "neutral",
-        headline: "Demande de transfert expirée",
+        headline: isEn ? "Ownership transfer expired" : "Demande de transfert expirée",
         introLines: [
-          `La demande de transfert de propriété de ${resto} a expiré au bout de 48 heures. Le propriétaire principal reste inchangé.`,
+          isEn
+            ? `The ownership transfer request for ${resto} expired after 48 hours. The primary owner remains unchanged.`
+            : `La demande de transfert de propriété de ${resto} a expiré au bout de 48 heures. Le propriétaire principal reste inchangé.`,
         ],
-        footerLeft: `${resto} · Sécurité`,
+        footerLeft: isEn ? `${resto} · Security` : `${resto} · Sécurité`,
         preheader: bodyCore,
       };
       break;
     }
     case "subscription_trial_ending": {
-      subject = `[${resto}] Fin prochaine de votre essai Pro`;
-      bodyCore = `Votre période d'essai Pro de 14 jours arrive bientôt à échéance. Sans règlement, les nouvelles réservations seront suspendues tout en gardant vos réservations existantes gérables.`;
+      subject = isEn
+        ? `[${resto}] Your Pro trial is ending soon`
+        : `[${resto}] Fin prochaine de votre essai Pro`;
+      bodyCore = isEn
+        ? `Your 14-day Pro trial is ending soon. Without payment, new bookings will be paused while existing reservations remain manageable.`
+        : `Votre période d'essai Pro de 14 jours arrive bientôt à échéance. Sans règlement, les nouvelles réservations seront suspendues tout en gardant vos réservations existantes gérables.`;
       htmlOpts = {
         brandTitle: resto,
-        brandSubtitle: "Abonnement DJI'DÈDI",
-        badgeText: "Fin d'essai",
+        brandSubtitle: isEn ? "DJI'DÈDI Subscription" : "Abonnement DJI'DÈDI",
+        badgeText: isEn ? "Trial ending" : "Fin d'essai",
         badgeTone: "amber",
-        headline: "Votre essai Pro se termine bientôt",
-        introLines: [
-          `Votre période d'essai gratuit de 14 jours pour ${resto} arrive bientôt à échéance.`,
-          "Pensez à activer votre abonnement pour continuer à recevoir de nouvelles réservations sans interruption (vos réservations existantes restent toujours accessibles).",
-        ],
-        footerLeft: `${resto} · Abonnement`,
+        headline: isEn ? "Your Pro trial is ending soon" : "Votre essai Pro se termine bientôt",
+        introLines: isEn
+          ? [
+              `Your 14-day free trial for ${resto} is nearing expiration.`,
+              "Activate your subscription to keep receiving new bookings without interruption (existing bookings always remain accessible).",
+            ]
+          : [
+              `Votre période d'essai gratuit de 14 jours pour ${resto} arrive bientôt à échéance.`,
+              "Pensez à activer votre abonnement pour continuer à recevoir de nouvelles réservations sans interruption (vos réservations existantes restent toujours accessibles).",
+            ],
+        footerLeft: isEn ? `${resto} · Subscription` : `${resto} · Abonnement`,
         preheader: bodyCore,
       };
       break;
     }
     case "subscription_grace_started": {
-      subject = `[${resto}] Période de grâce de 72h activée`;
-      bodyCore = `Votre cycle d'abonnement (${input.planCode ?? "abonnement"}) est arrivé à échéance. Vous disposez d'une période de grâce de 72 heures pour régulariser.`;
+      subject = isEn
+        ? `[${resto}] 72-hour grace period active`
+        : `[${resto}] Période de grâce de 72h activée`;
+      bodyCore = isEn
+        ? `Your subscription cycle (${input.planCode ?? "subscription"}) has ended. You have a 72-hour grace period to complete payment.`
+        : `Votre cycle d'abonnement (${input.planCode ?? "abonnement"}) est arrivé à échéance. Vous disposez d'une période de grâce de 72 heures pour régulariser.`;
       htmlOpts = {
         brandTitle: resto,
-        brandSubtitle: "Abonnement DJI'DÈDI",
-        badgeText: "Grâce 72h",
+        brandSubtitle: isEn ? "DJI'DÈDI Subscription" : "Abonnement DJI'DÈDI",
+        badgeText: isEn ? "72h grace" : "Grâce 72h",
         badgeTone: "amber",
-        headline: "Régularisation d'abonnement requise",
-        introLines: [
-          `Votre cycle mensuel (${(input.planCode ?? "abonnement").toUpperCase()}) pour ${resto} est arrivé à échéance.`,
-          "Vous disposez d'une période de grâce de 72 heures pour effectuer votre règlement sans coupure de service.",
-        ],
-        footerLeft: `${resto} · Abonnement`,
+        headline: isEn ? "Subscription payment required" : "Régularisation d'abonnement requise",
+        introLines: isEn
+          ? [
+              `Your monthly cycle (${(input.planCode ?? "subscription").toUpperCase()}) for ${resto} has reached renewal.`,
+              "You have a 72-hour grace period to settle your payment without service interruption.",
+            ]
+          : [
+              `Votre cycle mensuel (${(input.planCode ?? "abonnement").toUpperCase()}) pour ${resto} est arrivé à échéance.`,
+              "Vous disposez d'une période de grâce de 72 heures pour effectuer votre règlement sans coupure de service.",
+            ],
+        footerLeft: isEn ? `${resto} · Subscription` : `${resto} · Abonnement`,
         preheader: bodyCore,
       };
       break;
     }
     case "subscription_restricted": {
-      subject = `[${resto}] Mode restreint actif sur votre abonnement`;
-      bodyCore = `La période de grâce est écoulée : la création de nouvelles réservations est bloquée jusqu'à régularisation, mais vos réservations existantes restent gérables.`;
+      subject = isEn
+        ? `[${resto}] Restricted mode active on your subscription`
+        : `[${resto}] Mode restreint actif sur votre abonnement`;
+      bodyCore = isEn
+        ? `The grace period has ended: new bookings are paused until payment, while your existing bookings remain fully manageable.`
+        : `La période de grâce est écoulée : la création de nouvelles réservations est bloquée jusqu'à régularisation, mais vos réservations existantes restent gérables.`;
       htmlOpts = {
         brandTitle: resto,
-        brandSubtitle: "Abonnement DJI'DÈDI",
-        badgeText: "Mode restreint",
+        brandSubtitle: isEn ? "DJI'DÈDI Subscription" : "Abonnement DJI'DÈDI",
+        badgeText: isEn ? "Restricted" : "Mode restreint",
         badgeTone: "danger",
-        headline: "Nouvelles réservations suspendues",
-        introLines: [
-          `La période de grâce de votre abonnement pour ${resto} est terminée.`,
-          "La prise de nouvelles réservations est suspendue jusqu'au règlement, mais toutes vos réservations existantes et vos données restent accessibles.",
-        ],
-        footerLeft: `${resto} · Abonnement`,
+        headline: isEn ? "New bookings paused" : "Nouvelles réservations suspendues",
+        introLines: isEn
+          ? [
+              `The grace period for ${resto}'s subscription has ended.`,
+              "New reservations are paused until payment is completed, while all existing reservations and your data remain accessible.",
+            ]
+          : [
+              `La période de grâce de votre abonnement pour ${resto} est terminée.`,
+              "La prise de nouvelles réservations est suspendue jusqu'au règlement, mais toutes vos réservations existantes et vos données restent accessibles.",
+            ],
+        footerLeft: isEn ? `${resto} · Subscription` : `${resto} · Abonnement`,
         preheader: bodyCore,
       };
       break;
     }
     case "subscription_renewed": {
-      subject = `[${resto}] Renouvellement d'abonnement confirmé`;
-      bodyCore = `Votre abonnement ${input.planCode ?? ""} pour ${resto} est actif suite à la confirmation serveur de votre règlement.`;
+      subject = isEn
+        ? `[${resto}] Subscription renewal confirmed`
+        : `[${resto}] Renouvellement d'abonnement confirmé`;
+      bodyCore = isEn
+        ? `Your ${input.planCode ?? ""} subscription for ${resto} is active following server payment confirmation.`
+        : `Votre abonnement ${input.planCode ?? ""} pour ${resto} est actif suite à la confirmation serveur de votre règlement.`;
       htmlOpts = {
         brandTitle: resto,
-        brandSubtitle: "Abonnement DJI'DÈDI",
-        badgeText: "✓ Actif",
+        brandSubtitle: isEn ? "DJI'DÈDI Subscription" : "Abonnement DJI'DÈDI",
+        badgeText: isEn ? "✓ Active" : "✓ Actif",
         badgeTone: "success",
-        headline: "Votre abonnement est renouvelé !",
+        headline: isEn ? "Your subscription has been renewed!" : "Votre abonnement est renouvelé !",
         introLines: [
-          `Merci ! Votre règlement pour ${resto} a bien été confirmé. Votre formule ${(input.planCode ?? "").toUpperCase()} est active pour un nouveau cycle mensuel.`,
+          isEn
+            ? `Thank you! Your payment for ${resto} has been confirmed. Your ${(input.planCode ?? "").toUpperCase()} plan is active for a new monthly cycle.`
+            : `Merci ! Votre règlement pour ${resto} a bien été confirmé. Votre formule ${(input.planCode ?? "").toUpperCase()} est active pour un nouveau cycle mensuel.`,
         ],
         details: input.planCode
-          ? [{ label: "Formule active", value: input.planCode.toUpperCase() }]
+          ? [{ label: isEn ? "Active plan" : "Formule active", value: input.planCode.toUpperCase() }]
           : [],
-        footerLeft: `${resto} · Abonnement`,
+        footerLeft: isEn ? `${resto} · Subscription` : `${resto} · Abonnement`,
         preheader: bodyCore,
       };
       break;
@@ -1263,16 +1460,24 @@ export function renderNotificationTemplate(
 
   const privateLinkLine =
     input.securePrivateLink && input.eventType === "reservation_confirmed"
-      ? `\nGérez votre réservation via votre lien privé sécurisé : ${input.securePrivateLink}`
+      ? isEn
+        ? `\nManage your reservation via your secure private link: ${input.securePrivateLink}`
+        : `\nGérez votre réservation via votre lien privé sécurisé : ${input.securePrivateLink}`
       : input.hasSecurePrivateLink
-        ? "\nUn lien privé de gestion vous a été communiqué lors de la réservation."
+        ? isEn
+          ? "\nA private management link was shared with you when booking."
+          : "\nUn lien privé de gestion vous a été communiqué lors de la réservation."
         : "";
 
   const redactedPreview = redactStringValue(bodyCore).slice(0, 280);
   return {
     subject,
     textBody: `${bodyCore}${privateLinkLine}`,
-    htmlBody: renderBrandedEmailHtml(htmlOpts),
+    htmlBody: renderBrandedEmailHtml({
+      ...htmlOpts,
+      ...(input.brandLogoUrl !== undefined ? { brandLogoUrl: input.brandLogoUrl } : {}),
+      locale,
+    }),
     redactedPreview,
   };
 }

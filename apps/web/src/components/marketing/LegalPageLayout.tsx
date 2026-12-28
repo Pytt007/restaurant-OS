@@ -1,4 +1,5 @@
 import { BrandLogo } from "@/components/BrandLogo";
+import { PreferenceControls } from "@/components/PreferencesProvider";
 import { getLegalEntityConfig } from "@/lib/legal-config";
 import Link from "next/link";
 import type { ReactNode } from "react";
@@ -44,6 +45,7 @@ export function LegalPageLayout({
           </Link>
 
           <div className="flex flex-wrap items-center gap-2.5">
+            <PreferenceControls tone="dark" />
             <Link
               href="/"
               className="rounded-[var(--ros-radius-control)] px-3 py-1.5 text-xs font-medium text-white/80 hover:bg-white/10 hover:text-white"

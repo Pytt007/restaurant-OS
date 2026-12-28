@@ -278,7 +278,7 @@ export default function VueEnsemblePage() {
                     data.kpis.completedCount
                   } confirmées · ${data.kpis.pendingCount} en attente`}
                   badge={
-                    <span className="inline-flex rounded-full border border-[#F59E0B]/35 bg-[#F59E0B]/15 px-2.5 py-0.5 text-[11px] font-semibold text-[var(--ros-brand-gold)]">
+                    <span className="inline-flex rounded-full border border-[#FF8604]/35 bg-[#FF8604]/15 px-2.5 py-0.5 text-[11px] font-semibold text-[var(--ros-brand-gold)]">
                       {range === "day" ? "Jour" : "Semaine"}
                     </span>
                   }

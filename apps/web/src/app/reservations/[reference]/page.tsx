@@ -1,13 +1,15 @@
 "use client";
 
 import { BrandLogo } from "@/components/BrandLogo";
+import { PreferenceControls } from "@/components/PreferencesProvider";
+import { RestaurantAvatar } from "@/components/RestaurantAvatar";
+import { getIntlLocale, useI18n } from "@/lib/i18n";
 import {
   ActionButton,
   AlertBanner,
   Card,
   FieldInput,
   FieldSelect,
-  NeutralBadge,
   StatusBadge,
 } from "@ros/ui";
 import Link from "next/link";
@@ -17,6 +19,8 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 interface PrivateReservationDetail {
   reservationReference: string;
   restaurantName: string;
+  restaurantSlug?: string;
+  restaurantLogoUrl?: string | null;
   timezone: string;
   customerName: string;
   partySize: number;
@@ -30,9 +34,13 @@ interface PrivateReservationDetail {
   canSelfCancel: boolean;
 }
 
-function formatDateTimeInTz(iso: string, timeZone: string): string {
+function formatDateTimeInTz(
+  iso: string,
+  timeZone: string,
+  locale: "fr" | "en" = "fr",
+): string {
   try {
-    return new Intl.DateTimeFormat("fr-FR", {
+    return new Intl.DateTimeFormat(getIntlLocale(locale), {
       timeZone,
       weekday: "short",
       day: "2-digit",
@@ -66,26 +74,27 @@ function badgeVariantForState(state: string): "success" | "pending" | "danger" {
   return "danger";
 }
 
-function labelForState(state: string): string {
+function labelForState(state: string, locale: "fr" | "en" = "fr"): string {
+  const isEn = locale === "en";
   switch (state) {
     case "pending":
-      return "En attente (non confirmée)";
+      return isEn ? "Pending (not confirmed)" : "En attente (non confirmée)";
     case "confirmed":
-      return "Confirmée";
+      return isEn ? "Confirmed" : "Confirmée";
     case "canceled":
-      return "Annulée";
+      return isEn ? "Canceled" : "Annulée";
     case "rejected":
-      return "Refusée";
+      return isEn ? "Declined" : "Refusée";
     case "expired":
-      return "Expirée";
+      return isEn ? "Expired" : "Expirée";
     case "checked_in":
-      return "Arrivée enregistrée";
+      return isEn ? "Checked in" : "Arrivée enregistrée";
     case "seated":
-      return "Installée";
+      return isEn ? "Seated" : "Installée";
     case "completed":
-      return "Terminée";
+      return isEn ? "Completed" : "Terminée";
     case "no_show":
-      return "Non présentée";
+      return isEn ? "No-show" : "Non présentée";
     default:
       return state;
   }
@@ -105,6 +114,7 @@ function labelForState(state: string): string {
 export default function PrivateReservationManagePage() {
   const params = useParams<{ reference: string }>();
   const reference = String(params?.reference ?? "").toUpperCase();
+  const { locale, tr, isEn } = useI18n();
 
   // Jeton conservé uniquement en mémoire volatile
   const tokenRef = useRef<string | null>(null);
@@ -298,46 +308,86 @@ export default function PrivateReservationManagePage() {
   }
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-3xl flex-col gap-6 px-4 py-6 sm:px-6 sm:py-8">
-      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--ros-border)] pb-4">
-        <Link href="/" aria-label="DJI'DÈDI, accueil" className="inline-flex items-center">
-          <BrandLogo variant="full" tone="dark" height={24} />
-        </Link>
-        <NeutralBadge>Accès lien privé sécurisé</NeutralBadge>
+    <main className="mx-auto flex min-h-screen max-w-3xl flex-col gap-6 px-4 py-5 sm:px-6 sm:py-8">
+      <header className="ros-anim-header relative overflow-hidden rounded-[var(--ros-radius-card)] bg-[#0F0F10] px-5 py-4 text-white shadow-[0_12px_28px_rgba(15,15,16,0.14)]">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -top-12 -right-12 h-32 w-32 rounded-full bg-[radial-gradient(circle,rgba(255,134,4,0.24)_0%,rgba(255,134,4,0)_70%)]"
+        />
+        <div className="relative flex flex-wrap items-center justify-between gap-3">
+          <Link
+            href="/"
+            aria-label={tr("DJI'DÈDI, accueil", "DJI'DÈDI, home")}
+            className="inline-flex items-center"
+          >
+            <BrandLogo variant="full" tone="light" height={22} />
+          </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center rounded-full border border-[#FF8604]/35 bg-[#FF8604]/15 px-3 py-1 text-xs font-semibold text-[#FFA33A]">
+              {tr("Accès lien privé sécurisé", "Secure private link")}
+            </span>
+            <PreferenceControls tone="dark" />
+          </div>
+        </div>
       </header>
 
-      <section aria-label="Gestion de votre réservation">
+      <section aria-label={tr("Gestion de votre réservation", "Manage your booking")}>
         {status === "loading" ? (
           <Card>
             <h1 className="text-xl font-semibold text-[var(--ros-ink)]">
-              Vérification de votre lien privé...
+              {tr("Vérification de votre lien privé...", "Verifying your private link...")}
             </h1>
             <p className="mt-2 text-sm text-[var(--ros-text-muted)]">
-              Contrôle sécurisé de votre réservation {reference || ""}.
+              {tr(
+                `Contrôle sécurisé de votre réservation ${reference || ""}.`,
+                `Securely verifying booking ${reference || ""}.`,
+              )}
             </p>
           </Card>
         ) : status === "ready" && detail ? (
           <Card>
             <div className="flex flex-wrap items-start justify-between gap-3">
-              <div>
-                <p className="text-xs font-semibold tracking-wider text-[var(--ros-brand-primary)] uppercase">
-                  {detail.restaurantName}
-                </p>
-                <h1 className="mt-1 text-2xl font-semibold text-[var(--ros-ink)]">
-                  Réservation {detail.reservationReference}
-                </h1>
+              <div className="flex items-center gap-3">
+                <RestaurantAvatar
+                  name={detail.restaurantName}
+                  logoUrl={detail.restaurantLogoUrl}
+                  size="lg"
+                />
+                <div>
+                  <p className="text-xs font-semibold tracking-wider text-[var(--ros-brand-primary)] uppercase">
+                    {detail.restaurantName}
+                  </p>
+                  <h1 className="mt-0.5 text-2xl font-semibold text-[var(--ros-ink)]">
+                    {tr("Réservation", "Booking")} {detail.reservationReference}
+                  </h1>
+                </div>
               </div>
-              <StatusBadge variant={badgeVariantForState(detail.state)}>
-                {labelForState(detail.state)}
-              </StatusBadge>
+              <div className="flex flex-wrap items-center gap-2">
+                <StatusBadge variant={badgeVariantForState(detail.state)}>
+                  {labelForState(detail.state, locale)}
+                </StatusBadge>
+                <ActionButton
+                  variant="secondary"
+                  onClick={() => window.print()}
+                  className="print:hidden"
+                >
+                  {tr("Imprimer le reçu", "Print receipt")}
+                </ActionButton>
+              </div>
             </div>
 
             {detail.state === "pending" ? (
               <div className="mt-4">
                 <AlertBanner variant="pending">
-                  Votre demande est en attente de confirmation par le restaurant.{" "}
+                  {tr(
+                    "Votre demande est en attente de confirmation par le restaurant.",
+                    "Your request is awaiting confirmation by the restaurant.",
+                  )}{" "}
                   {detail.expiresAt
-                    ? `Sans validation avant le ${formatDateTimeInTz(detail.expiresAt, detail.timezone)}, elle expirera automatiquement.`
+                    ? tr(
+                        `Sans validation avant le ${formatDateTimeInTz(detail.expiresAt, detail.timezone, locale)}, elle expirera automatiquement.`,
+                        `Without approval before ${formatDateTimeInTz(detail.expiresAt, detail.timezone, locale)}, it will expire automatically.`,
+                      )
                     : ""}
                 </AlertBanner>
               </div>
@@ -351,37 +401,47 @@ export default function PrivateReservationManagePage() {
 
             <dl className="mt-5 divide-y divide-[var(--ros-border)] rounded-[var(--ros-radius-panel)] border border-[var(--ros-border)] bg-[var(--ros-bg)] px-4 text-sm">
               <div className="flex items-center justify-between gap-3 py-3">
-                <dt className="text-[var(--ros-text-muted)]">Nom</dt>
+                <dt className="text-[var(--ros-text-muted)]">{tr("Nom", "Name")}</dt>
                 <dd className="font-medium text-[var(--ros-ink)]">{detail.customerName}</dd>
               </div>
               <div className="flex items-center justify-between gap-3 py-3">
-                <dt className="text-[var(--ros-text-muted)]">Créneau</dt>
+                <dt className="text-[var(--ros-text-muted)]">{tr("Créneau", "Time slot")}</dt>
                 <dd className="text-right font-medium text-[var(--ros-ink)]">
-                  {formatDateTimeInTz(detail.startsAt, detail.timezone)} ({detail.serviceName})
+                  {formatDateTimeInTz(detail.startsAt, detail.timezone, locale)} ({detail.serviceName})
                 </dd>
               </div>
               <div className="flex items-center justify-between gap-3 py-3">
-                <dt className="text-[var(--ros-text-muted)]">Couverts</dt>
+                <dt className="text-[var(--ros-text-muted)]">{tr("Couverts", "Guests")}</dt>
                 <dd className="font-medium text-[var(--ros-ink)]">
-                  {detail.partySize} personne{detail.partySize > 1 ? "s" : ""}
+                  {detail.partySize}{" "}
+                  {isEn
+                    ? detail.partySize > 1
+                      ? "guests"
+                      : "guest"
+                    : `personne${detail.partySize > 1 ? "s" : ""}`}
                 </dd>
               </div>
               <div className="flex items-center justify-between gap-3 py-3">
-                <dt className="text-[var(--ros-text-muted)]">Durée prévue</dt>
+                <dt className="text-[var(--ros-text-muted)]">{tr("Durée prévue", "Duration")}</dt>
                 <dd className="font-medium text-[var(--ros-ink)]">
                   {detail.durationMinutes} minutes ({detail.timezone})
                 </dd>
               </div>
               <div className="flex items-center justify-between gap-3 py-3">
-                <dt className="text-[var(--ros-text-muted)]">Annulation autonome</dt>
+                <dt className="text-[var(--ros-text-muted)]">
+                  {tr("Annulation autonome", "Self-cancellation")}
+                </dt>
                 <dd className="text-right font-medium text-[var(--ros-ink)]">
-                  Jusqu&apos;à {detail.selfCancelCutoffHours}h avant le début
+                  {tr(
+                    `Jusqu'à ${detail.selfCancelCutoffHours}h avant le début`,
+                    `Up to ${detail.selfCancelCutoffHours}h before service`,
+                  )}
                 </dd>
               </div>
             </dl>
 
             {detail.canSelfCancel ? (
-              <div className="mt-5 border-t border-[var(--ros-border)] pt-5">
+              <div className="mt-5 border-t border-[var(--ros-border)] pt-5 print:hidden">
                 {!confirmingCancel ? (
                   <ActionButton
                     variant="danger"
@@ -390,22 +450,28 @@ export default function PrivateReservationManagePage() {
                       setCancelFeedback(null);
                     }}
                   >
-                    Annuler ma réservation
+                    {tr("Annuler ma réservation", "Cancel my booking")}
                   </ActionButton>
                 ) : (
                   <div className="rounded-[var(--ros-radius-panel)] border border-[var(--ros-danger)] bg-[var(--ros-danger-bg)] p-4">
                     <p className="text-sm font-semibold text-[var(--ros-danger)]">
-                      Confirmer l&apos;annulation définitive ?
+                      {tr("Confirmer l'annulation définitive ?", "Confirm permanent cancellation?")}
                     </p>
                     <p className="mt-1 text-xs text-[var(--ros-danger)]">
-                      Cette action libérera immédiatement votre table et ne pourra pas être annulée.
+                      {tr(
+                        "Cette action libérera immédiatement votre table et ne pourra pas être annulée.",
+                        "This will immediately release your table and cannot be undone.",
+                      )}
                     </p>
                     <div className="mt-3">
                       <FieldInput
                         id="cancel-reason"
-                        label="Motif (facultatif)"
+                        label={tr("Motif (facultatif)", "Reason (optional)")}
                         maxLength={250}
-                        placeholder="Empêchement, changement d'horaire..."
+                        placeholder={tr(
+                          "Empêchement, changement d'horaire...",
+                          "Schedule change, unable to attend...",
+                        )}
                         value={cancelReason}
                         onChange={(e) => setCancelReason(e.target.value)}
                       />
@@ -416,14 +482,16 @@ export default function PrivateReservationManagePage() {
                         disabled={canceling}
                         onClick={handleConfirmCancel}
                       >
-                        {canceling ? "Annulation..." : "Confirmer l'annulation"}
+                        {canceling
+                          ? tr("Annulation...", "Canceling...")
+                          : tr("Confirmer l'annulation", "Confirm cancellation")}
                       </ActionButton>
                       <ActionButton
                         variant="secondary"
                         disabled={canceling}
                         onClick={() => setConfirmingCancel(false)}
                       >
-                        Conserver ma réservation
+                        {tr("Conserver ma réservation", "Keep my booking")}
                       </ActionButton>
                     </div>
                   </div>
@@ -431,8 +499,10 @@ export default function PrivateReservationManagePage() {
               </div>
             ) : detail.state === "pending" || detail.state === "confirmed" ? (
               <p className="mt-4 text-xs text-[var(--ros-text-muted)]">
-                Le délai limite d&apos;annulation autonome ({detail.selfCancelCutoffHours}h avant le
-                début) est dépassé. Contactez directement {detail.restaurantName}.
+                {tr(
+                  `Le délai limite d'annulation autonome (${detail.selfCancelCutoffHours}h avant le début) est dépassé. Contactez directement ${detail.restaurantName}.`,
+                  `The self-cancellation window (${detail.selfCancelCutoffHours}h prior) has passed. Please contact ${detail.restaurantName} directly.`,
+                )}
               </p>
             ) : null}
           </Card>
@@ -441,10 +511,13 @@ export default function PrivateReservationManagePage() {
             <Card>
               <h1 className="text-xl font-semibold text-[var(--ros-ink)]">
                 {status === "expired"
-                  ? "Lien privé expiré ou révoqué"
+                  ? tr("Lien privé expiré ou révoqué", "Private link expired or revoked")
                   : status === "needs_token"
-                    ? "Accéder à votre réservation"
-                    : "Lien de réservation introuvable ou invalide"}
+                    ? tr("Accéder à votre réservation", "Access your booking")
+                    : tr(
+                        "Lien de réservation introuvable ou invalide",
+                        "Booking link not found or invalid",
+                      )}
               </h1>
 
               {errorMessage ? (
@@ -457,8 +530,14 @@ export default function PrivateReservationManagePage() {
 
               <p className="mt-3 text-sm text-[var(--ros-text-muted)]">
                 {status === "expired"
-                  ? "Pour votre sécurité, aucune donnée personnelle n'est affichée pour un lien expiré ou remplacé. Si vous avez reçu un nouveau lien, utilisez-le ci-dessous."
-                  : "Ouvrez le lien privé complet reçu lors de votre réservation ou collez-le dans le champ masqué ci-dessous."}
+                  ? tr(
+                      "Pour votre sécurité, aucune donnée personnelle n'est affichée pour un lien expiré ou remplacé. Si vous avez reçu un nouveau lien, utilisez-le ci-dessous.",
+                      "For your privacy, no personal details are shown for expired or replaced links. If you received a new link, paste it below.",
+                    )
+                  : tr(
+                      "Ouvrez le lien privé complet reçu lors de votre réservation ou collez-le dans le champ masqué ci-dessous.",
+                      "Open the complete private link sent after booking, or paste it in the masked field below.",
+                    )}
               </p>
 
               <form
@@ -468,28 +547,38 @@ export default function PrivateReservationManagePage() {
                 <div className="flex-1">
                   <FieldInput
                     id="manual-private-token"
-                    label="Lien privé ou jeton d'accès (champ masqué)"
+                    label={tr(
+                      "Lien privé ou jeton d'accès (champ masqué)",
+                      "Private link or access token (masked)",
+                    )}
                     type="password"
                     autoComplete="off"
-                    placeholder="Collez votre lien complet ou jeton..."
+                    placeholder={tr(
+                      "Collez votre lien complet ou jeton...",
+                      "Paste your full link or token...",
+                    )}
                     value={manualInput}
                     onChange={(e) => setManualInput(e.target.value)}
                   />
                 </div>
                 <ActionButton type="submit" variant="primary">
-                  Ouvrir
+                  {tr("Ouvrir", "Open")}
                 </ActionButton>
               </form>
             </Card>
 
             <Card>
               <h2 className="text-base font-semibold text-[var(--ros-ink)]">
-                Demander une récupération auprès du restaurant
+                {tr(
+                  "Demander une récupération auprès du restaurant",
+                  "Request link recovery from the restaurant",
+                )}
               </h2>
               <p className="mt-1 text-xs leading-relaxed text-[var(--ros-text-muted)]">
-                Aucun lien privé n&apos;est délivré de façon anonyme. Après dépôt de votre demande,
-                un collaborateur habilité du restaurant effectuera une double vérification (canal
-                d&apos;origine + preuve complémentaire) avant de réémettre un nouveau lien unique.
+                {tr(
+                  "Aucun lien privé n'est délivré de façon anonyme. Après dépôt de votre demande, un collaborateur habilité du restaurant effectuera une double vérification (canal d'origine + preuve complémentaire) avant de réémettre un nouveau lien unique.",
+                  "Private links are never issued anonymously. Once submitted, an authorized team member will verify your details before re-issuing a single-use link.",
+                )}
               </p>
               <form
                 onSubmit={handleRecoverySubmit}
@@ -497,34 +586,43 @@ export default function PrivateReservationManagePage() {
               >
                 <FieldInput
                   id="m-rec-slug"
-                  label="Identifiant (slug) du restaurant"
+                  label={tr("Identifiant (slug) du restaurant", "Restaurant slug")}
                   required
-                  placeholder="ex. le-maquis"
+                  placeholder={tr("ex. le-maquis", "e.g. le-maquis")}
                   value={recoverySlug}
                   onChange={(e) => setRecoverySlug(e.target.value)}
                 />
                 <FieldSelect
                   id="m-rec-channel"
-                  label="Canal enregistré"
+                  label={tr("Canal enregistré", "Registered channel")}
                   labelSize="xs"
                   className="min-h-[40px]"
                   value={recoveryChannel}
                   onChange={(e) => setRecoveryChannel(e.target.value as "phone" | "email")}
                 >
-                  <option value="phone">Téléphone E.164</option>
-                  <option value="email">Adresse e-mail</option>
+                  <option value="phone">{tr("Téléphone E.164", "Phone E.164")}</option>
+                  <option value="email">{tr("Adresse e-mail", "Email address")}</option>
                 </FieldSelect>
                 <FieldInput
                   id="m-rec-contact"
-                  label={recoveryChannel === "phone" ? "Téléphone" : "E-mail"}
+                  label={
+                    recoveryChannel === "phone"
+                      ? tr("Téléphone", "Phone")
+                      : tr("E-mail", "Email")
+                  }
                   required
-                  placeholder={recoveryChannel === "phone" ? "+2250701020304" : "nom@exemple.ci"}
+                  placeholder={recoveryChannel === "phone" ? "+2250701020304" : "name@example.com"}
                   value={recoveryContact}
                   onChange={(e) => setRecoveryContact(e.target.value)}
                 />
                 <div className="sm:col-span-3">
                   <ActionButton type="submit" variant="secondary" disabled={recoveryBusy}>
-                    {recoveryBusy ? "Envoi..." : "Envoyer la demande de récupération"}
+                    {recoveryBusy
+                      ? tr("Envoi...", "Sending...")
+                      : tr(
+                          "Envoyer la demande de récupération",
+                          "Submit recovery request",
+                        )}
                   </ActionButton>
                 </div>
               </form>

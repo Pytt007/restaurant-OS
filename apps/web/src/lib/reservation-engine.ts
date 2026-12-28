@@ -583,6 +583,7 @@ export async function createReservationInTransaction(
     };
     preferredZoneId?: string | undefined;
     preferredTableId?: string | undefined; // Autorisé uniquement pour source='staff'
+    locale?: "fr" | "en";
     nowUtc?: Date;
   },
 ): Promise<CreateReservationResult> {
@@ -921,6 +922,7 @@ export async function createReservationInTransaction(
     expiresAtUtc: pendingExpiresAt,
     customerEmail: customer.email,
     eventType: initialState === "pending" ? "reservation_pending" : "reservation_confirmed",
+    ...(params.locale ? { locale: params.locale } : {}),
     nowUtc,
   });
 

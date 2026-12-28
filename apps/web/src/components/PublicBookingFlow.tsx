@@ -1,6 +1,8 @@
 "use client";
 
 import { FloatingFeedbackToast } from "@/components/FloatingFeedbackToast";
+import { RestaurantAvatar } from "@/components/RestaurantAvatar";
+import { getIntlLocale, useI18n } from "@/lib/i18n";
 import {
   extractDetailedApiErrorMessage,
   PHONE_FIELD_HINT_FR,
@@ -13,6 +15,7 @@ import {
   Card,
   FieldInput,
   FieldSelect,
+  LoadingSkeleton,
   NeutralBadge,
   StatusBadge,
 } from "@ros/ui";
@@ -21,6 +24,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } fro
 export interface PublicRestaurantSummary {
   slug: string;
   name: string;
+  logoUrl?: string | null;
   timezone: string;
   publicDescription: string | null;
   confirmationMode: "auto" | "manual";
@@ -70,9 +74,9 @@ function formatTimeInTz(iso: string, timeZone: string): string {
   }
 }
 
-function formatDateTimeInTz(iso: string, timeZone: string): string {
+function formatDateTimeInTz(iso: string, timeZone: string, locale: "fr" | "en" = "fr"): string {
   try {
-    return new Intl.DateTimeFormat("fr-FR", {
+    return new Intl.DateTimeFormat(getIntlLocale(locale), {
       timeZone,
       weekday: "short",
       day: "2-digit",
@@ -87,11 +91,11 @@ function formatDateTimeInTz(iso: string, timeZone: string): string {
   }
 }
 
-function formatDateOnlyFr(localDate: string): string {
+function formatDateOnlyFr(localDate: string, locale: "fr" | "en" = "fr"): string {
   try {
     const [y, m, d] = localDate.split("-").map(Number);
     if (!y || !m || !d) return localDate;
-    return new Intl.DateTimeFormat("fr-FR", {
+    return new Intl.DateTimeFormat(getIntlLocale(locale), {
       timeZone: "UTC",
       weekday: "short",
       day: "2-digit",
@@ -101,6 +105,51 @@ function formatDateOnlyFr(localDate: string): string {
   } catch {
     return localDate;
   }
+}
+
+interface QuickDateOption {
+  iso: string;
+  topLabel: string;
+  dayNum: string;
+  monthShort: string;
+}
+
+function buildQuickDates(count = 7, locale: "fr" | "en" = "fr"): QuickDateOption[] {
+  const intlLoc = getIntlLocale(locale);
+  const result: QuickDateOption[] = [];
+  for (let offset = 0; offset < count; offset++) {
+    const iso = formatLocalDateInput(offset);
+    const [y, m, d] = iso.split("-").map(Number);
+    const utcDate = new Date(Date.UTC(y || 2026, (m || 1) - 1, d || 1));
+    const weekday = new Intl.DateTimeFormat(intlLoc, {
+      timeZone: "UTC",
+      weekday: "short",
+    })
+      .format(utcDate)
+      .replace(/\.$/, "");
+    const monthShort = new Intl.DateTimeFormat(intlLoc, {
+      timeZone: "UTC",
+      month: "short",
+    })
+      .format(utcDate)
+      .replace(/\.$/, "");
+    result.push({
+      iso,
+      topLabel:
+        offset === 0
+          ? locale === "en"
+            ? "Today"
+            : "Auj."
+          : offset === 1
+            ? locale === "en"
+              ? "Tom."
+              : "Dem."
+            : weekday,
+      dayNum: String(d ?? "").padStart(2, "0"),
+      monthShort,
+    });
+  }
+  return result;
 }
 
 /**
@@ -122,11 +171,13 @@ export function PublicBookingFlow({
   source: "public" | "widget";
   compact?: boolean;
 }) {
+  const { locale, tr, isEn } = useI18n();
   const minDate = useMemo(() => formatLocalDateInput(0), []);
   const maxDate = useMemo(
     () => formatLocalDateInput(restaurant.bookingHorizonDays),
     [restaurant.bookingHorizonDays],
   );
+  const quickDates = useMemo(() => buildQuickDates(7, locale), [locale]);
 
   const [date, setDate] = useState<string>(() => formatLocalDateInput(1));
   const [partySize, setPartySize] = useState<number>(2);
@@ -222,6 +273,16 @@ export function PublicBookingFlow({
     () => filteredSlots.filter((s) => s.available).length,
     [filteredSlots],
   );
+
+  const groupedSlots = useMemo(() => {
+    const map = new Map<string, PublicSlot[]>();
+    for (const slot of filteredSlots) {
+      const list = map.get(slot.serviceName) ?? [];
+      list.push(slot);
+      map.set(slot.serviceName, list);
+    }
+    return Array.from(map.entries());
+  }, [filteredSlots]);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -410,6 +471,10 @@ export function PublicBookingFlow({
       <section aria-label="Résultat de votre demande de réservation" className="mx-auto max-w-xl">
         <Card>
           <div className="flex flex-col items-center text-center">
+            <div className="mb-3 flex items-center gap-2.5">
+              <RestaurantAvatar name={restaurant.name} logoUrl={restaurant.logoUrl} size="md" />
+              <span className="text-sm font-bold text-[var(--ros-ink)]">{restaurant.name}</span>
+            </div>
             <div
               aria-hidden="true"
               className={
@@ -421,63 +486,91 @@ export function PublicBookingFlow({
               {isPending ? "◷" : "✓"}
             </div>
             <h2 className="mt-4 text-xl font-semibold text-[var(--ros-ink)]">
-              {isPending ? "Demande reçue — En attente" : "Réservation confirmée"}
+              {isPending
+                ? tr("Demande reçue — En attente", "Request received — Pending")
+                : tr("Réservation confirmée", "Booking confirmed")}
             </h2>
             <p className="mt-2 text-sm text-[var(--ros-text-muted)]">
               {isPending
-                ? "Votre réservation est en attente de confirmation par le restaurant. Elle ne sera garantie qu'après validation."
-                : "Votre table est réservée. Présentez votre référence à votre arrivée."}
+                ? tr(
+                    "Votre réservation est en attente de confirmation par le restaurant. Elle ne sera garantie qu'après validation.",
+                    "Your booking is awaiting review by the restaurant. It is not guaranteed until approved.",
+                  )
+                : tr(
+                    "Votre table est réservée. Présentez votre référence à votre arrivée.",
+                    "Your table is booked. Present your reference upon arrival.",
+                  )}
             </p>
             <div className="mt-3">
               <StatusBadge variant={isPending ? "pending" : "success"}>
                 {isPending
-                  ? `En attente · non confirmée (expiration serveur : ${
-                      bookingResult.expiresAt
-                        ? formatDateTimeInTz(bookingResult.expiresAt, restaurant.timezone)
-                        : `${restaurant.pendingTtlMinutes} min max`
-                    })`
-                  : "Confirmée"}
+                  ? tr(
+                      `En attente · non confirmée (expiration serveur : ${
+                        bookingResult.expiresAt
+                          ? formatDateTimeInTz(bookingResult.expiresAt, restaurant.timezone, locale)
+                          : `${restaurant.pendingTtlMinutes} min max`
+                      })`,
+                      `Pending · not yet confirmed (expires: ${
+                        bookingResult.expiresAt
+                          ? formatDateTimeInTz(bookingResult.expiresAt, restaurant.timezone, locale)
+                          : `${restaurant.pendingTtlMinutes} min max`
+                      })`,
+                    )
+                  : tr("Confirmée", "Confirmed")}
               </StatusBadge>
             </div>
           </div>
 
           <div className="mt-6 rounded-[var(--ros-radius-panel)] border border-[var(--ros-border)] bg-[var(--ros-bg)] p-4">
-            <h3 className="text-sm font-semibold text-[var(--ros-ink)]">Récapitulatif</h3>
+            <h3 className="text-sm font-semibold text-[var(--ros-ink)]">
+              {tr("Récapitulatif", "Summary")}
+            </h3>
             <dl className="mt-3 divide-y divide-[var(--ros-border)] text-sm">
               <div className="flex items-center justify-between gap-3 py-2">
-                <dt className="text-[var(--ros-text-muted)]">Établissement</dt>
+                <dt className="text-[var(--ros-text-muted)]">
+                  {tr("Établissement", "Restaurant")}
+                </dt>
                 <dd className="font-medium text-[var(--ros-ink)]">{restaurant.name}</dd>
               </div>
               <div className="flex items-center justify-between gap-3 py-2">
-                <dt className="text-[var(--ros-text-muted)]">Référence</dt>
+                <dt className="text-[var(--ros-text-muted)]">{tr("Référence", "Reference")}</dt>
                 <dd className="font-mono font-semibold text-[var(--ros-ink)]">
                   {bookingResult.reservationReference}
                 </dd>
               </div>
               <div className="flex items-center justify-between gap-3 py-2">
-                <dt className="text-[var(--ros-text-muted)]">Créneau</dt>
+                <dt className="text-[var(--ros-text-muted)]">{tr("Créneau", "Time slot")}</dt>
                 <dd className="text-right font-medium text-[var(--ros-ink)]">
-                  {formatDateTimeInTz(bookingResult.startsAt, restaurant.timezone)} (
+                  {formatDateTimeInTz(bookingResult.startsAt, restaurant.timezone, locale)} (
                   {bookingResult.serviceName})
                 </dd>
               </div>
               <div className="flex items-center justify-between gap-3 py-2">
-                <dt className="text-[var(--ros-text-muted)]">Couverts</dt>
+                <dt className="text-[var(--ros-text-muted)]">{tr("Couverts", "Party size")}</dt>
                 <dd className="font-medium text-[var(--ros-ink)]">
-                  {bookingResult.partySize} personne{bookingResult.partySize > 1 ? "s" : ""}
+                  {bookingResult.partySize}{" "}
+                  {isEn
+                    ? bookingResult.partySize > 1
+                      ? "guests"
+                      : "guest"
+                    : `personne${bookingResult.partySize > 1 ? "s" : ""}`}
                 </dd>
               </div>
               <div className="flex items-center justify-between gap-3 py-2">
-                <dt className="text-[var(--ros-text-muted)]">Statut</dt>
+                <dt className="text-[var(--ros-text-muted)]">{tr("Statut", "Status")}</dt>
                 <dd className="font-medium text-[var(--ros-ink)]">
-                  {isPending ? "Non confirmée (en attente)" : "Confirmée"}
+                  {isPending
+                    ? tr("Non confirmée (en attente)", "Unconfirmed (pending)")
+                    : tr("Confirmée", "Confirmed")}
                 </dd>
               </div>
               {isPending && bookingResult.expiresAt ? (
                 <div className="flex items-center justify-between gap-3 py-2">
-                  <dt className="text-[var(--ros-text-muted)]">Validité maximale</dt>
+                  <dt className="text-[var(--ros-text-muted)]">
+                    {tr("Validité maximale", "Expires at")}
+                  </dt>
                   <dd className="text-right font-medium text-[var(--ros-pending)]">
-                    {formatDateTimeInTz(bookingResult.expiresAt, restaurant.timezone)}
+                    {formatDateTimeInTz(bookingResult.expiresAt, restaurant.timezone, locale)}
                   </dd>
                 </div>
               ) : null}
@@ -485,23 +578,25 @@ export function PublicBookingFlow({
           </div>
 
           {bookingResult.hasPrivateLink ? (
-            <div className="mt-5 rounded-[var(--ros-radius-panel)] border border-[var(--ros-border)] bg-[var(--ros-surface)] p-4">
+            <div className="mt-5 rounded-[var(--ros-radius-panel)] border border-[var(--ros-border)] bg-[var(--ros-surface)] p-4 print:hidden">
               <p className="text-xs font-semibold text-[var(--ros-ink)]">
-                Lien privé de gestion sécurisé (usage personnel)
+                {tr(
+                  "Lien privé de gestion sécurisé (usage personnel)",
+                  "Private management link (personal use)",
+                )}
               </p>
               <p className="mt-1 text-xs leading-relaxed text-[var(--ros-text-muted)]">
-                Pour votre sécurité, le jeton d&apos;accès n&apos;est jamais affiché en clair ni
-                conservé dans le navigateur. Utilisez les boutons ci-dessous pour le copier ou gérer
-                votre réservation (annulation autonome possible jusqu&apos;à{" "}
-                {restaurant.selfCancelCutoffHours}h avant le début ; lien valable jusqu&apos;à 24h
-                après le début du service).
+                {tr(
+                  `Pour votre sécurité, le jeton d'accès n'est jamais affiché en clair ni conservé dans le navigateur. Utilisez les boutons ci-dessous pour le copier ou gérer votre réservation (annulation autonome possible jusqu'à ${restaurant.selfCancelCutoffHours}h avant le début ; lien valable jusqu'à 24h après le début du service).`,
+                  `For your security, the access token is never shown in plain text or stored in your browser. Use the buttons below to copy it or manage your booking (self-cancellation up to ${restaurant.selfCancelCutoffHours}h before service; link valid up to 24h after service start).`,
+                )}
               </p>
               <div className="mt-3 flex flex-wrap gap-2">
                 <ActionButton variant="primary" onClick={handleOpenPrivateManagement}>
-                  Gérer ma réservation
+                  {tr("Gérer ma réservation", "Manage my booking")}
                 </ActionButton>
                 <ActionButton variant="secondary" onClick={handleCopyPrivateLink}>
-                  Copier le lien privé sécurisé
+                  {tr("Copier le lien privé sécurisé", "Copy private link")}
                 </ActionButton>
               </div>
               {copyFeedback ? (
@@ -512,9 +607,12 @@ export function PublicBookingFlow({
             </div>
           ) : null}
 
-          <div className="mt-5 flex justify-center">
+          <div className="mt-5 flex flex-wrap justify-center gap-2 print:hidden">
+            <ActionButton variant="secondary" onClick={() => window.print()}>
+              {tr("Imprimer mon reçu", "Print receipt")}
+            </ActionButton>
             <ActionButton variant="secondary" onClick={handleResetForNewBooking}>
-              Effectuer une autre demande
+              {tr("Effectuer une autre demande", "Make another booking")}
             </ActionButton>
           </div>
         </Card>
@@ -532,69 +630,145 @@ export function PublicBookingFlow({
       }
     >
       <Card>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-base font-semibold text-[var(--ros-ink)]">
-            Votre demande de réservation
-          </h2>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--ros-border)] pb-4">
+          <div className="flex items-center gap-2.5">
+            <span
+              aria-hidden="true"
+              className="flex h-7 w-7 items-center justify-center rounded-[9px] bg-[#181818] text-xs font-bold text-[#FFA33A]"
+            >
+              01
+            </span>
+            <h2 className="text-base font-bold text-[var(--ros-ink)]">
+              {tr("Votre demande de réservation", "Your booking request")}
+            </h2>
+          </div>
           <NeutralBadge>
             {restaurant.confirmationMode === "auto"
-              ? "Confirmation automatique"
-              : `Validation restaurant (${restaurant.pendingTtlMinutes} min max)`}
+              ? tr("Confirmation automatique", "Instant confirmation")
+              : tr(
+                  `Validation restaurant (${restaurant.pendingTtlMinutes} min max)`,
+                  `Restaurant review (${restaurant.pendingTtlMinutes} min max)`,
+                )}
           </NeutralBadge>
         </div>
 
-        <form onSubmit={handleSubmit} className="mt-4 flex flex-col gap-5" noValidate>
-          {/* Étape 1 : Date, Personnes, Service */}
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <FieldInput
-              id="pub-date"
-              label="Date"
-              type="date"
-              min={minDate}
-              max={maxDate}
-              required
-              value={date}
-              onChange={(e) => setDate(e.target.value)}
-            />
-            <FieldSelect
-              id="pub-party-size"
-              label="Personnes"
-              labelSize="xs"
-              className="min-h-[40px]"
-              value={partySize}
-              onChange={(e) => setPartySize(Number(e.target.value))}
+        <form onSubmit={handleSubmit} className="mt-5 flex flex-col gap-6" noValidate>
+          {/* Étape 1 : Sélection rapide de date + Date, Personnes, Service */}
+          <div className="flex flex-col gap-3.5">
+            <div
+              role="group"
+              aria-label="Accès rapide aux prochains jours"
+              className="ros-scrollbar flex gap-2 overflow-x-auto pb-1"
             >
-              {Array.from({ length: 12 }, (_, idx) => idx + 1).map((n) => (
-                <option key={n} value={n}>
-                  {n} personne{n > 1 ? "s" : ""}
-                </option>
-              ))}
-            </FieldSelect>
-            <FieldSelect
-              id="pub-service"
-              label="Service"
-              labelSize="xs"
-              className="min-h-[40px]"
-              value={selectedServiceName}
-              onChange={(e) => setSelectedServiceName(e.target.value)}
-            >
-              <option value="all">Tous les services</option>
-              {serviceNames.map((name) => (
-                <option key={name} value={name}>
-                  {name}
-                </option>
-              ))}
-            </FieldSelect>
+              {quickDates.map((item) => {
+                const isActive = date === item.iso;
+                return (
+                  <button
+                    key={item.iso}
+                    type="button"
+                    aria-pressed={isActive}
+                    onClick={() => setDate(item.iso)}
+                    className={
+                      isActive
+                        ? "flex min-w-[66px] shrink-0 cursor-pointer flex-col items-center rounded-[12px] border border-[#181818] bg-[#181818] px-2.5 py-2 text-center shadow-[0_6px_16px_rgba(17,17,17,0.14)] transition-all duration-150"
+                        : "flex min-w-[66px] shrink-0 cursor-pointer flex-col items-center rounded-[12px] border border-[var(--ros-border)] bg-[var(--ros-surface-subtle)] px-2.5 py-2 text-center transition-all duration-150 hover:border-[var(--ros-brand-primary)] hover:bg-[var(--ros-brand-cream)]"
+                    }
+                  >
+                    <span
+                      className={
+                        isActive
+                          ? "text-[11px] font-semibold text-[#FFA33A] capitalize"
+                          : "text-[11px] font-medium text-[var(--ros-text-muted)] capitalize"
+                      }
+                    >
+                      {item.topLabel}
+                    </span>
+                    <span
+                      className={
+                        isActive
+                          ? "mt-0.5 text-base font-extrabold text-white"
+                          : "mt-0.5 text-base font-bold text-[var(--ros-ink)]"
+                      }
+                    >
+                      {item.dayNum}
+                    </span>
+                    <span
+                      className={
+                        isActive
+                          ? "text-[11px] text-white/70 capitalize"
+                          : "text-[11px] text-[var(--ros-text-muted)] capitalize"
+                      }
+                    >
+                      {item.monthShort}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <FieldInput
+                id="pub-date"
+                label={tr("Date", "Date")}
+                type="date"
+                min={minDate}
+                max={maxDate}
+                required
+                value={date}
+                onChange={(e) => setDate(e.target.value)}
+              />
+              <FieldSelect
+                id="pub-party-size"
+                label={tr("Personnes", "Guests")}
+                labelSize="xs"
+                className="min-h-[42px]"
+                value={partySize}
+                onChange={(e) => setPartySize(Number(e.target.value))}
+              >
+                {Array.from({ length: 12 }, (_, idx) => idx + 1).map((n) => (
+                  <option key={n} value={n}>
+                    {isEn ? `${n} guest${n > 1 ? "s" : ""}` : `${n} personne${n > 1 ? "s" : ""}`}
+                  </option>
+                ))}
+              </FieldSelect>
+              <FieldSelect
+                id="pub-service"
+                label={tr("Service", "Service")}
+                labelSize="xs"
+                className="min-h-[42px]"
+                value={selectedServiceName}
+                onChange={(e) => setSelectedServiceName(e.target.value)}
+              >
+                <option value="all">{tr("Tous les services", "All services")}</option>
+                {serviceNames.map((name) => (
+                  <option key={name} value={name}>
+                    {name}
+                  </option>
+                ))}
+              </FieldSelect>
+            </div>
           </div>
 
           {/* Étape 2 : Créneaux calculés par le serveur (L03) */}
-          <div className="border-t border-[var(--ros-border)] pt-4">
+          <div className="border-t border-[var(--ros-border)] pt-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-sm font-semibold text-[var(--ros-ink)]">Créneaux proposés</h3>
-              <span className="text-xs text-[var(--ros-text-muted)]">
+              <div className="flex items-center gap-2.5">
+                <span
+                  aria-hidden="true"
+                  className="flex h-6 w-6 items-center justify-center rounded-[8px] bg-[#181818] text-[11px] font-bold text-[#FFA33A]"
+                >
+                  02
+                </span>
+                <h3 className="text-sm font-bold text-[var(--ros-ink)]">
+                  {tr("Créneaux proposés", "Available time slots")}
+                </h3>
+              </div>
+              <span className="text-xs font-medium text-[var(--ros-text-muted)]">
                 {loadingSlots
-                  ? "Vérification en cours..."
-                  : `${availableSlotsCount} créneau${availableSlotsCount > 1 ? "x" : ""} disponible${availableSlotsCount > 1 ? "s" : ""} (${restaurant.timezone})`}
+                  ? tr("Vérification en cours...", "Checking availability...")
+                  : isEn
+                    ? `${availableSlotsCount} slot${availableSlotsCount > 1 ? "s" : ""} available (${restaurant.timezone})`
+                    : `${availableSlotsCount} créneau${availableSlotsCount > 1 ? "x" : ""} disponible${availableSlotsCount > 1 ? "s" : ""} (${restaurant.timezone})`}
               </span>
             </div>
 
@@ -603,9 +777,14 @@ export function PublicBookingFlow({
                 <AlertBanner variant="danger">{slotsError}</AlertBanner>
               </div>
             ) : loadingSlots ? (
-              <p className="mt-3 text-xs text-[var(--ros-text-muted)]">
-                Calcul des disponibilités réelles...
-              </p>
+              <div
+                aria-label="Calcul des disponibilités réelles"
+                className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-6"
+              >
+                {Array.from({ length: 6 }, (_, idx) => (
+                  <LoadingSkeleton key={idx} className="h-10 w-full" />
+                ))}
+              </div>
             ) : !withinWindow ? (
               <div className="mt-3">
                 <AlertBanner variant="pending">
@@ -624,55 +803,89 @@ export function PublicBookingFlow({
               <div
                 role="group"
                 aria-label="Sélection d'un créneau horaire"
-                className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-6"
+                className="mt-3 flex flex-col gap-4"
               >
-                {filteredSlots.map((slot) => {
-                  const isSelected = selectedSlot?.startsAt === slot.startsAt;
-                  const timeLabel = formatTimeInTz(slot.startsAt, restaurant.timezone);
-                  return (
-                    <button
-                      key={`${slot.serviceId}-${slot.startsAt}`}
-                      type="button"
-                      disabled={!slot.available}
-                      aria-pressed={isSelected}
-                      onClick={() => setSelectedSlot(slot)}
-                      className={
-                        isSelected
-                          ? "min-h-[40px] rounded-[var(--ros-radius-control)] border border-[var(--ros-brand-primary)] bg-[var(--ros-brand-primary)] px-2 py-2 text-xs font-semibold text-[var(--ros-on-primary)] transition-colors duration-150"
-                          : slot.available
-                            ? "min-h-[40px] cursor-pointer rounded-[var(--ros-radius-control)] border border-[var(--ros-border)] bg-[var(--ros-surface)] px-2 py-2 text-xs font-medium text-[var(--ros-ink)] transition-colors duration-150 hover:border-[var(--ros-brand-primary)] hover:bg-[var(--ros-neutral-badge-bg)]"
-                            : "min-h-[40px] cursor-not-allowed rounded-[var(--ros-radius-control)] border border-[var(--ros-border)] bg-[var(--ros-bg)] px-2 py-2 text-xs text-[var(--ros-text-muted)] line-through opacity-55"
-                      }
-                    >
-                      {timeLabel}
-                    </button>
-                  );
-                })}
+                {groupedSlots.map(([serviceLabel, serviceSlots]) => (
+                  <div key={serviceLabel} className="flex flex-col gap-2">
+                    {groupedSlots.length > 1 ? (
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-xs font-bold tracking-wider text-[var(--ros-text-muted)] uppercase">
+                          {serviceLabel}
+                        </p>
+                        <span className="text-xs text-[var(--ros-text-muted)]">
+                          {serviceSlots.filter((s) => s.available).length} libre
+                          {serviceSlots.filter((s) => s.available).length > 1 ? "s" : ""}
+                        </span>
+                      </div>
+                    ) : null}
+                    <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-6">
+                      {serviceSlots.map((slot) => {
+                        const isSelected = selectedSlot?.startsAt === slot.startsAt;
+                        const timeLabel = formatTimeInTz(slot.startsAt, restaurant.timezone);
+                        return (
+                          <button
+                            key={`${slot.serviceId}-${slot.startsAt}`}
+                            type="button"
+                            disabled={!slot.available}
+                            aria-pressed={isSelected}
+                            onClick={() => setSelectedSlot(slot)}
+                            className={
+                              isSelected
+                                ? "min-h-[40px] rounded-[var(--ros-radius-control)] border border-[var(--ros-brand-primary)] bg-[var(--ros-brand-primary)] px-2 py-2 text-xs font-bold text-[var(--ros-on-primary)] shadow-[0_6px_14px_rgba(217,107,0,0.28)] transition-all duration-150"
+                                : slot.available
+                                  ? "min-h-[40px] cursor-pointer rounded-[var(--ros-radius-control)] border border-[var(--ros-border)] bg-[var(--ros-surface)] px-2 py-2 text-xs font-semibold text-[var(--ros-ink)] transition-all duration-150 hover:border-[var(--ros-brand-primary)] hover:bg-[var(--ros-brand-cream)]"
+                                  : "min-h-[40px] cursor-not-allowed rounded-[var(--ros-radius-control)] border border-[var(--ros-border)] bg-[var(--ros-bg)] px-2 py-2 text-xs text-[var(--ros-text-muted)] line-through opacity-55"
+                            }
+                          >
+                            {timeLabel}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
               </div>
             )}
           </div>
 
           {/* Étape 3 : Coordonnées (e-mail facultatif) */}
-          <div className="border-t border-[var(--ros-border)] pt-4">
-            <h3 className="text-sm font-semibold text-[var(--ros-ink)]">Vos coordonnées</h3>
-            <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="border-t border-[var(--ros-border)] pt-5">
+            <div className="flex items-center gap-2.5">
+              <span
+                aria-hidden="true"
+                className="flex h-6 w-6 items-center justify-center rounded-[8px] bg-[#181818] text-[11px] font-bold text-[#FFA33A]"
+              >
+                03
+              </span>
+              <h3 className="text-sm font-bold text-[var(--ros-ink)]">
+                {tr("Vos coordonnées", "Your contact details")}
+              </h3>
+            </div>
+            <div className="mt-3.5 grid grid-cols-1 gap-3 sm:grid-cols-2">
               <FieldInput
                 id="pub-name"
-                label="Nom et prénom *"
+                label={tr("Nom et prénom *", "Full name *")}
                 required
                 autoComplete="name"
-                placeholder="Ex. Awa Koné"
+                placeholder={tr("Ex. Awa Koné", "e.g. Awa Koné")}
                 value={guestName}
                 onChange={(e) => setGuestName(e.target.value)}
               />
               <div className="flex flex-col gap-1">
                 <FieldInput
                   id="pub-phone"
-                  label="Téléphone (format international) *"
+                  label={tr(
+                    "Téléphone (format international) *",
+                    "Phone (international format) *",
+                  )}
                   type="tel"
                   autoComplete="tel"
                   placeholder="+225 07 01 02 03 04"
-                  hint={PHONE_FIELD_HINT_FR}
+                  hint={
+                    isEn
+                      ? "International format with country code, e.g. +2250701020304."
+                      : PHONE_FIELD_HINT_FR
+                  }
                   {...(phoneError ? { error: phoneError } : {})}
                   value={guestPhone}
                   onChange={(e) => {
@@ -694,23 +907,26 @@ export function PublicBookingFlow({
                     }}
                     className="self-start text-xs font-semibold text-[var(--ros-brand-primary)] underline-offset-2 hover:underline"
                   >
-                    Appliquer {phoneSuggestion}
+                    {tr(`Appliquer ${phoneSuggestion}`, `Use ${phoneSuggestion}`)}
                   </button>
                 ) : null}
               </div>
               <FieldInput
                 id="pub-email"
-                label="E-mail (facultatif)"
+                label={tr("E-mail (facultatif)", "Email (optional)")}
                 type="email"
                 autoComplete="email"
-                placeholder="nom@exemple.ci"
+                placeholder="name@example.com"
                 value={guestEmail}
                 onChange={(e) => setGuestEmail(e.target.value)}
               />
               <FieldInput
                 id="pub-notes"
-                label="Précision (facultatif)"
-                placeholder="Chaise haute, anniversaire..."
+                label={tr("Précision (facultatif)", "Special request (optional)")}
+                placeholder={tr(
+                  "Chaise haute, anniversaire...",
+                  "High chair, birthday, allergies...",
+                )}
                 maxLength={500}
                 value={guestNotes}
                 onChange={(e) => setGuestNotes(e.target.value)}
@@ -718,8 +934,10 @@ export function PublicBookingFlow({
             </div>
 
             <p className="mt-3 rounded-[var(--ros-radius-control)] border border-[var(--ros-border)] bg-[var(--ros-bg)] px-3.5 py-2.5 text-xs leading-relaxed text-[var(--ros-text-muted)]">
-              Vos données servent uniquement à la gestion de cette réservation. Aucun compte client
-              n&apos;est requis et aucun acompte n&apos;est prélevé en ligne.
+              {tr(
+                "Vos données servent uniquement à la gestion de cette réservation. Aucun compte client n'est requis et aucun acompte n'est prélevé en ligne.",
+                "Your details are used solely to manage this booking. No customer account is required and no online deposit is charged.",
+              )}
             </p>
           </div>
 
@@ -731,7 +949,9 @@ export function PublicBookingFlow({
               variant="primary"
               disabled={submitting || !selectedSlot || !selectedSlot.available}
             >
-              {submitting ? "Envoi en cours..." : "Envoyer la demande →"}
+              {submitting
+                ? tr("Envoi en cours...", "Submitting...")
+                : tr("Envoyer la demande →", "Send booking request →")}
             </ActionButton>
             <button
               type="button"
@@ -741,7 +961,10 @@ export function PublicBookingFlow({
               }}
               className="min-h-[36px] cursor-pointer text-xs font-medium text-[var(--ros-brand-primary)] underline-offset-2 hover:underline"
             >
-              Lien privé perdu ? Demander une récupération
+              {tr(
+                "Lien privé perdu ? Demander une récupération",
+                "Lost private link? Request recovery",
+              )}
             </button>
           </div>
         </form>
@@ -795,58 +1018,90 @@ export function PublicBookingFlow({
 
       {/* Colonne récapitulatif (Maquette 02) */}
       {!compact ? (
-        <aside aria-label="Récapitulatif de votre demande">
+        <aside aria-label="Récapitulatif de votre demande" className="lg:sticky lg:top-6">
           <Card>
-            <p className="text-[11px] font-semibold tracking-wider text-[var(--ros-brand-primary)] uppercase">
-              Votre récapitulatif
-            </p>
-            <h2 className="mt-1 text-lg font-semibold text-[var(--ros-ink)]">{restaurant.name}</h2>
-            <p className="mt-0.5 text-xs text-[var(--ros-text-muted)]">
-              Fuseau : {restaurant.timezone}
-            </p>
+            <div className="rounded-[12px] bg-[#161617] p-4 text-white">
+              <div className="flex items-center gap-3">
+                <RestaurantAvatar name={restaurant.name} logoUrl={restaurant.logoUrl} size="sm" />
+                <div className="min-w-0">
+                  <p className="text-[11px] font-bold tracking-[0.12em] text-[var(--ros-brand-gold)] uppercase">
+                    {tr("Votre récapitulatif", "Your summary")}
+                  </p>
+                  <h2 className="truncate text-base font-bold text-white">{restaurant.name}</h2>
+                </div>
+              </div>
+              <p className="mt-1 text-xs text-white/65">
+                {tr("Fuseau", "Timezone")} : {restaurant.timezone}
+              </p>
+              <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-white/10 pt-3 text-xs">
+                <span className="rounded-full bg-[#FF8604]/20 px-2.5 py-0.5 font-semibold text-[#FFA33A]">
+                  {isEn
+                    ? `${partySize} guest${partySize > 1 ? "s" : ""}`
+                    : `${partySize} couvert${partySize > 1 ? "s" : ""}`}
+                </span>
+                <span className="rounded-full bg-white/10 px-2.5 py-0.5 font-medium text-white/90">
+                  {selectedSlot
+                    ? formatTimeInTz(selectedSlot.startsAt, restaurant.timezone)
+                    : tr("Horaire à choisir", "Select time")}
+                </span>
+              </div>
+            </div>
 
             <dl className="mt-4 divide-y divide-[var(--ros-border)] text-sm">
               <div className="flex items-center justify-between gap-2 py-2.5">
-                <dt className="text-[var(--ros-text-muted)]">Date</dt>
-                <dd className="text-right font-medium text-[var(--ros-ink)]">
-                  {formatDateOnlyFr(date)}
+                <dt className="text-[var(--ros-text-muted)]">{tr("Date", "Date")}</dt>
+                <dd className="text-right font-semibold text-[var(--ros-ink)]">
+                  {formatDateOnlyFr(date, locale)}
                 </dd>
               </div>
               <div className="flex items-center justify-between gap-2 py-2.5">
-                <dt className="text-[var(--ros-text-muted)]">Service</dt>
-                <dd className="text-right font-medium text-[var(--ros-ink)]">
-                  {selectedSlot?.serviceName ?? "À sélectionner"}
+                <dt className="text-[var(--ros-text-muted)]">{tr("Service", "Service")}</dt>
+                <dd className="text-right font-semibold text-[var(--ros-ink)]">
+                  {selectedSlot?.serviceName ?? tr("À sélectionner", "To be selected")}
                 </dd>
               </div>
               <div className="flex items-center justify-between gap-2 py-2.5">
-                <dt className="text-[var(--ros-text-muted)]">Personnes</dt>
-                <dd className="text-right font-medium text-[var(--ros-ink)]">
-                  {partySize} couvert{partySize > 1 ? "s" : ""}
+                <dt className="text-[var(--ros-text-muted)]">{tr("Personnes", "Guests")}</dt>
+                <dd className="text-right font-semibold text-[var(--ros-ink)]">
+                  {isEn
+                    ? `${partySize} guest${partySize > 1 ? "s" : ""}`
+                    : `${partySize} couvert${partySize > 1 ? "s" : ""}`}
                 </dd>
               </div>
               <div className="flex items-center justify-between gap-2 py-2.5">
-                <dt className="text-[var(--ros-text-muted)]">Horaire</dt>
-                <dd className="text-right font-medium text-[var(--ros-ink)]">
+                <dt className="text-[var(--ros-text-muted)]">{tr("Horaire", "Time")}</dt>
+                <dd className="text-right font-semibold text-[var(--ros-ink)]">
                   {selectedSlot
                     ? `${formatTimeInTz(selectedSlot.startsAt, restaurant.timezone)} (${selectedSlot.durationMinutes} min)`
-                    : "Aucun créneau choisi"}
+                    : tr("Aucun créneau choisi", "No slot chosen")}
                 </dd>
               </div>
               <div className="flex items-center justify-between gap-2 py-2.5">
-                <dt className="text-[var(--ros-text-muted)]">Traitement</dt>
-                <dd className="text-right font-medium text-[var(--ros-ink)]">
+                <dt className="text-[var(--ros-text-muted)]">{tr("Traitement", "Processing")}</dt>
+                <dd className="text-right font-semibold text-[var(--ros-ink)]">
                   {restaurant.confirmationMode === "auto"
-                    ? "Automatique"
-                    : `En attente (${restaurant.pendingTtlMinutes} min max)`}
+                    ? tr("Automatique", "Instant")
+                    : tr(
+                        `En attente (${restaurant.pendingTtlMinutes} min max)`,
+                        `Pending review (${restaurant.pendingTtlMinutes} min max)`,
+                      )}
                 </dd>
               </div>
             </dl>
 
-            <p className="mt-4 text-xs leading-relaxed text-[var(--ros-text-muted)]">
-              <strong className="text-[var(--ros-ink)]">Après envoi :</strong>{" "}
+            <p className="mt-4 rounded-[10px] border border-[var(--ros-border)] bg-[var(--ros-bg)] p-3 text-xs leading-relaxed text-[var(--ros-text-muted)]">
+              <strong className="text-[var(--ros-ink)]">
+                {tr("Après envoi :", "After submitting:")}
+              </strong>{" "}
               {restaurant.confirmationMode === "auto"
-                ? "votre demande sera confirmée immédiatement si la disponibilité est toujours libre lors de la validation serveur."
-                : "votre demande sera placée en attente de validation par le restaurant. Aucune confirmation immédiate n'est garantie avant acceptation."}
+                ? tr(
+                    "votre demande sera confirmée immédiatement si la disponibilité est toujours libre lors de la validation serveur.",
+                    "your booking is confirmed instantly if the slot is still open upon server verification.",
+                  )
+                : tr(
+                    "votre demande sera placée en attente de validation par le restaurant. Aucune confirmation immédiate n'est garantie avant acceptation.",
+                    "your request will await approval by the restaurant. Availability is not guaranteed until confirmed.",
+                  )}
             </p>
           </Card>
         </aside>

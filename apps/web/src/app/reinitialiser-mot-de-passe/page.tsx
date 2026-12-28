@@ -1,13 +1,15 @@
 "use client";
 
-import { BrandLogo } from "@/components/BrandLogo";
+import { AuthShell } from "@/components/AuthShell";
 import { clearCachedMeSession } from "@/hooks/useMeSession";
 import { formatAuthErrorFr, type AuthErrorPayload } from "@/lib/auth-errors";
-import { ActionButton, AlertBanner, Card, FieldInput } from "@ros/ui";
+import { useI18n } from "@/lib/i18n";
+import { ActionButton, AlertBanner, Card, FieldInput, getActionButtonClassName } from "@ros/ui";
 import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 
 export default function ReinitialiserMotDePassePage() {
+  const { tr } = useI18n();
   const [token, setToken] = useState<string | null>(null);
   const [tokenReady, setTokenReady] = useState(false);
   const [tokenError, setTokenError] = useState<string | null>(null);
@@ -89,26 +91,34 @@ export default function ReinitialiserMotDePassePage() {
   }
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center px-4 py-10">
-      <div className="ros-anim-header mb-5 flex items-center justify-between gap-3">
-        <Link href="/" aria-label="DJI'DÈDI, accueil" className="inline-flex items-center">
-          <BrandLogo variant="full" tone="dark" height={24} />
-        </Link>
+    <AuthShell
+      asideBadge={tr("Sécurité du compte", "Account security")}
+      asideTitle={tr(
+        "Définissez un nouveau mot de passe robuste.",
+        "Choose a strong new password.",
+      )}
+      asideDescription={tr(
+        "Votre jeton temporaire est immédiatement purgé de la barre d'adresse et invalidé dès la mise à jour.",
+        "Your temporary token is immediately cleared from the address bar and invalidated upon update.",
+      )}
+      topAction={
         <Link
           href="/connexion"
           className="text-sm font-semibold text-[var(--ros-brand-primary)] hover:underline"
         >
-          Connexion
+          {tr("Connexion", "Sign in")}
         </Link>
-      </div>
-
-      <Card>
+      }
+    >
+      <Card className="p-6 sm:p-7">
         <h1 className="text-xl font-semibold text-[var(--ros-ink)]">
-          Nouveau mot de passe
+          {tr("Nouveau mot de passe", "New password")}
         </h1>
         <p className="mt-1 text-sm text-[var(--ros-text-muted)]">
-          Choisissez un mot de passe robuste d&apos;au moins 10 caractères pour sécuriser votre
-          accès.
+          {tr(
+            "Choisissez un mot de passe robuste d'au moins 10 caractères pour sécuriser votre accès.",
+            "Choose a strong password of at least 10 characters to secure your account.",
+          )}
         </p>
 
         {!tokenReady ? (
@@ -122,7 +132,7 @@ export default function ReinitialiserMotDePassePage() {
             </AlertBanner>
             <Link
               href="/connexion"
-              className="inline-flex h-10 w-full items-center justify-center rounded-[10px] bg-[var(--ros-action-primary-bg)] px-4 text-sm font-semibold text-white hover:opacity-95"
+              className={getActionButtonClassName("primary", "w-full")}
             >
               Se connecter
             </Link>
@@ -134,7 +144,7 @@ export default function ReinitialiserMotDePassePage() {
             </AlertBanner>
             <Link
               href="/mot-de-passe-oublie"
-              className="inline-flex h-10 w-full items-center justify-center rounded-[10px] bg-[var(--ros-action-primary-bg)] px-4 text-sm font-semibold text-white hover:opacity-95"
+              className={getActionButtonClassName("primary", "w-full")}
             >
               Demander un nouveau lien
             </Link>
@@ -172,6 +182,6 @@ export default function ReinitialiserMotDePassePage() {
           </form>
         )}
       </Card>
-    </main>
+    </AuthShell>
   );
 }

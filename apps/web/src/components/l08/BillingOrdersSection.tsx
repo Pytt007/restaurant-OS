@@ -1,6 +1,9 @@
 "use client";
 
+import { RestaurantAvatar } from "@/components/RestaurantAvatar";
+import { useI18n } from "@/lib/i18n";
 import type {
+  BillingDocumentDto,
   BillingDocumentStatusDto,
   OrderDetailData,
   OrderPurposeDto,
@@ -22,6 +25,7 @@ import { useState } from "react";
 
 export interface BillingOrdersSectionProps {
   overview: SubscriptionOverviewData;
+  restaurantLogoUrl?: string | null;
   ordersData: OrdersListData | null;
   returnedOrderDetail: OrderDetailData | null;
   checkoutReturnHint: string | null;
@@ -126,6 +130,7 @@ function docStatusVariant(status: BillingDocumentStatusDto): BusinessStatusVaria
  */
 export function BillingOrdersSection({
   overview,
+  restaurantLogoUrl,
   ordersData,
   returnedOrderDetail,
   checkoutReturnHint,
@@ -137,7 +142,9 @@ export function BillingOrdersSection({
   onCreateRenewalOrder,
   onCancelOrder,
 }: BillingOrdersSectionProps) {
+  const { tr } = useI18n();
   const [acknowledged, setAcknowledged] = useState(false);
+  const [activeReceipt, setActiveReceipt] = useState<BillingDocumentDto | null>(null);
 
   if (!overview.permissions.canChangeBilling) {
     return (
@@ -395,7 +402,8 @@ export function BillingOrdersSection({
                 <th scope="col" className="py-2 pr-3">N° facture</th>
                 <th scope="col" className="py-2 pr-3">Montant</th>
                 <th scope="col" className="py-2 pr-3">Statut</th>
-                <th scope="col" className="py-2">Date</th>
+                <th scope="col" className="py-2 pr-3">Date</th>
+                <th scope="col" className="py-2 text-right">Reçu</th>
               </tr>
             </thead>
             <tbody>
@@ -418,8 +426,17 @@ export function BillingOrdersSection({
                       {docStatusLabel(doc.status)}
                     </StatusBadge>
                   </td>
-                  <td className="py-2.5 text-xs text-[var(--ros-text-muted)]">
+                  <td className="py-2.5 pr-3 text-xs text-[var(--ros-text-muted)]">
                     {formatDateTimeFr(doc.createdAt)}
+                  </td>
+                  <td className="py-2.5 text-right">
+                    <button
+                      type="button"
+                      onClick={() => setActiveReceipt(doc)}
+                      className="inline-flex min-h-[32px] cursor-pointer items-center rounded-[var(--ros-radius-control)] border border-[var(--ros-border)] bg-[var(--ros-surface)] px-2.5 py-1 text-xs font-semibold text-[var(--ros-ink)] hover:border-[var(--ros-brand-primary)] hover:bg-[var(--ros-brand-cream)]"
+                    >
+                      {tr("Voir / Imprimer", "View / Print")}
+                    </button>
                   </td>
                 </tr>
               ))}
@@ -427,6 +444,106 @@ export function BillingOrdersSection({
           </DataTable>
         )}
       </Card>
+
+      {/* Modale reçu imprimable avec logo du restaurant */}
+      {activeReceipt ? (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`${tr("Reçu", "Receipt")} ${activeReceipt.documentReference}`}
+          className="ros-anim-backdrop fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-[2px]"
+          onClick={() => setActiveReceipt(null)}
+        >
+          <div
+            className="ros-anim-modal w-full max-w-lg overflow-hidden rounded-[18px] border border-[var(--ros-border)] bg-[var(--ros-surface)] text-[var(--ros-ink)] shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-3 bg-[#0F0F10] px-6 py-4 text-white">
+              <div className="flex items-center gap-3">
+                <RestaurantAvatar
+                  name={overview.restaurant.name}
+                  logoUrl={restaurantLogoUrl}
+                  size="md"
+                />
+                <div className="min-w-0">
+                  <p className="text-[11px] font-bold tracking-wider text-[#FFA33A] uppercase">
+                    {tr("Reçu de paiement", "Payment receipt")}
+                  </p>
+                  <p className="truncate text-sm font-bold text-white">
+                    {overview.restaurant.name}
+                  </p>
+                </div>
+              </div>
+              <StatusBadge variant={docStatusVariant(activeReceipt.status)}>
+                {docStatusLabel(activeReceipt.status)}
+              </StatusBadge>
+            </div>
+
+            <div className="p-6">
+              <dl className="divide-y divide-[var(--ros-border)] rounded-[12px] border border-[var(--ros-border)] bg-[var(--ros-bg)] px-4 text-sm">
+                <div className="flex items-center justify-between gap-3 py-3">
+                  <dt className="text-[var(--ros-text-muted)]">
+                    {tr("Référence reçu", "Receipt reference")}
+                  </dt>
+                  <dd className="font-mono font-bold text-[var(--ros-ink)]">
+                    {activeReceipt.documentReference}
+                  </dd>
+                </div>
+                {activeReceipt.fneReference ? (
+                  <div className="flex items-center justify-between gap-3 py-3">
+                    <dt className="text-[var(--ros-text-muted)]">
+                      {tr("N° facture FNE", "FNE Invoice #")}
+                    </dt>
+                    <dd className="font-mono font-semibold text-[var(--ros-ink)]">
+                      {activeReceipt.fneReference}
+                    </dd>
+                  </div>
+                ) : null}
+                <div className="flex items-center justify-between gap-3 py-3">
+                  <dt className="text-[var(--ros-text-muted)]">
+                    {tr("Établissement", "Venue")}
+                  </dt>
+                  <dd className="font-semibold text-[var(--ros-ink)]">
+                    {overview.restaurant.name}
+                  </dd>
+                </div>
+                <div className="flex items-center justify-between gap-3 py-3">
+                  <dt className="text-[var(--ros-text-muted)]">
+                    {tr("Montant réglé", "Amount paid")}
+                  </dt>
+                  <dd className="text-base font-extrabold text-[var(--ros-brand-primary)]">
+                    {activeReceipt.amountMinor.toLocaleString("fr-FR")} FCFA
+                  </dd>
+                </div>
+                <div className="flex items-center justify-between gap-3 py-3">
+                  <dt className="text-[var(--ros-text-muted)]">
+                    {tr("Date d'émission", "Issue date")}
+                  </dt>
+                  <dd className="font-medium text-[var(--ros-ink)]">
+                    {formatDateTimeFr(activeReceipt.createdAt)}
+                  </dd>
+                </div>
+              </dl>
+
+              <p className="mt-4 text-xs text-[var(--ros-text-muted)]">
+                {tr(
+                  "Émis par CYBORGA AGENCY SARL · Plateforme DJI'DÈDI.",
+                  "Issued by CYBORGA AGENCY SARL · DJI'DÈDI platform.",
+                )}
+              </p>
+
+              <div className="mt-5 flex flex-wrap justify-end gap-2 print:hidden">
+                <ActionButton variant="secondary" onClick={() => setActiveReceipt(null)}>
+                  {tr("Fermer", "Close")}
+                </ActionButton>
+                <ActionButton variant="primary" onClick={() => window.print()}>
+                  {tr("Imprimer / PDF", "Print / PDF")}
+                </ActionButton>
+              </div>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

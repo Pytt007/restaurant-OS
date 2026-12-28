@@ -16,6 +16,7 @@ import {
   FieldSelect,
   LoadingSkeleton,
   NeutralBadge,
+  PageHeader,
   StatusBadge,
 } from "@ros/ui";
 import { useRouter } from "next/navigation";
@@ -203,16 +204,12 @@ export default function TransfertProprietePage() {
   if (loading && !data) {
     return (
       <AppShellL02 me={me}>
-        <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h1 className="text-2xl font-semibold text-[var(--ros-ink)]">Transfert de propriété</h1>
-            <p className="mt-1 text-sm text-[var(--ros-text-muted)]">
-              Opération sensible — seuls les propriétaires vérifiés (réauthentification + TOTP) peuvent
-              l&apos;initier.
-            </p>
-          </div>
-          <StatusBadge variant="pending">Sécurité renforcée</StatusBadge>
-        </header>
+        <PageHeader
+          eyebrow="Gouvernance & sécurité"
+          title="Transfert de propriété"
+          description="Opération sensible — seuls les propriétaires vérifiés (réauthentification + TOTP) peuvent l'initier."
+          actions={<StatusBadge variant="pending">Sécurité renforcée</StatusBadge>}
+        />
         <div
           className="grid grid-cols-1 gap-4 lg:grid-cols-[1.7fr_1fr]"
           aria-label="Chargement des données de transfert"
@@ -238,16 +235,12 @@ export default function TransfertProprietePage() {
 
   return (
     <AppShellL02 me={me}>
-      <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-semibold text-[var(--ros-ink)]">Transfert de propriété</h1>
-          <p className="mt-1 text-sm text-[var(--ros-text-muted)]">
-            Opération sensible — seuls les propriétaires vérifiés (réauthentification + TOTP) peuvent
-            l&apos;initier.
-          </p>
-        </div>
-        <StatusBadge variant="pending">Sécurité renforcée</StatusBadge>
-      </header>
+      <PageHeader
+        eyebrow="Gouvernance & sécurité"
+        title="Transfert de propriété"
+        description="Opération sensible — seuls les propriétaires vérifiés (réauthentification + TOTP) peuvent l'initier."
+        actions={<StatusBadge variant="pending">Sécurité renforcée</StatusBadge>}
+      />
 
       {feedback ? <AlertBanner variant={feedback.type}>{feedback.message}</AlertBanner> : null}
 

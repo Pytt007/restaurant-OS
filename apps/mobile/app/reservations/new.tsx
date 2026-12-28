@@ -19,11 +19,15 @@ import { ScreenHeader } from "../../src/components/ScreenHeader";
 import { ApiClientError, type AvailabilitySlotDto } from "../../src/lib/api-client";
 import { useAuth } from "../../src/lib/auth-context";
 import { formatLocalDate, formatLocalTime } from "../../src/lib/reservation-helpers";
-import { ROS_RADIUS, ROS_SPACING, ROS_TOKENS } from "../../src/theme/tokens";
+import { useMobilePreferences } from "../../src/theme/preferences-context";
+import { ROS_RADIUS, ROS_SPACING, type RosMobilePalette } from "../../src/theme/tokens";
 
 export default function NewReservationScreen() {
   const router = useRouter();
   const { api, activeRestaurant } = useAuth();
+  const { tokens, locale } = useMobilePreferences();
+  const isEn = locale === "en";
+  const styles = React.useMemo(() => createStyles(tokens), [tokens]);
 
   const timeZone = activeRestaurant?.timezone ?? "Africa/Abidjan";
   const todayDate = formatLocalDate(new Date(), timeZone);
@@ -116,12 +120,12 @@ export default function NewReservationScreen() {
   return (
     <SafeAreaView style={styles.safeArea} edges={["top"]}>
       <ScreenHeader
-        title="Nouvelle réservation"
+        title={isEn ? "New booking" : "Nouvelle réservation"}
         subtitle={activeRestaurant?.name ?? ""}
         rightSlot={
           <Pressable onPress={() => router.back()} style={styles.backBtn}>
-            <Ionicons name="close" size={18} color={ROS_TOKENS.brandGold} />
-            <Text style={styles.backText}>Fermer</Text>
+            <Ionicons name="close" size={18} color={tokens.brandGold} />
+            <Text style={styles.backText}>{isEn ? "Close" : "Fermer"}</Text>
           </Pressable>
         }
       />
@@ -138,7 +142,9 @@ export default function NewReservationScreen() {
           {errorText ? <Text style={styles.errorBox}>{errorText}</Text> : null}
 
           <View style={styles.card}>
-            <Text style={styles.sectionTitle}>1. Date, couverts &amp; créneau</Text>
+            <Text style={styles.sectionTitle}>
+              {isEn ? "1. Date, guests & time slot" : "1. Date, couverts & créneau"}
+            </Text>
             <DateBar
               date={selectedDate}
               todayDate={todayDate}
@@ -146,29 +152,33 @@ export default function NewReservationScreen() {
             />
 
             <View style={styles.partyRow}>
-              <Text style={styles.partyLabel}>Nombre de couverts</Text>
+              <Text style={styles.partyLabel}>
+                {isEn ? "Number of guests" : "Nombre de couverts"}
+              </Text>
               <View style={styles.stepper}>
                 <Pressable
                   onPress={() => setPartySize((p) => Math.max(1, p - 1))}
                   style={styles.stepBtn}
                 >
-                  <Ionicons name="remove" size={18} color={ROS_TOKENS.ink} />
+                  <Ionicons name="remove" size={18} color={tokens.ink} />
                 </Pressable>
                 <Text style={styles.partyValue}>{partySize}</Text>
                 <Pressable
                   onPress={() => setPartySize((p) => Math.min(50, p + 1))}
                   style={styles.stepBtn}
                 >
-                  <Ionicons name="add" size={18} color={ROS_TOKENS.ink} />
+                  <Ionicons name="add" size={18} color={tokens.ink} />
                 </Pressable>
               </View>
             </View>
 
             {loadingSlots ? (
-              <ActivityIndicator color={ROS_TOKENS.brandPrimary} />
+              <ActivityIndicator color={tokens.brandPrimary} />
             ) : slots.length === 0 ? (
               <Text style={styles.emptySlots}>
-                Aucun créneau disponible pour {partySize} couverts à cette date.
+                {isEn
+                  ? `No time slot available for ${partySize} guests on this date.`
+                  : `Aucun créneau disponible pour ${partySize} couverts à cette date.`}
               </Text>
             ) : (
               <View style={styles.slotsWrap}>
@@ -191,46 +201,56 @@ export default function NewReservationScreen() {
           </View>
 
           <View style={styles.card}>
-            <Text style={styles.sectionTitle}>2. Coordonnées client</Text>
+            <Text style={styles.sectionTitle}>
+              {isEn ? "2. Guest details" : "2. Coordonnées client"}
+            </Text>
 
-            <Text style={styles.inputLabel}>Nom complet *</Text>
+            <Text style={styles.inputLabel}>{isEn ? "Full name *" : "Nom complet *"}</Text>
             <TextInput
               style={styles.input}
               value={name}
               onChangeText={setName}
               placeholder="Ex. Awa Koné"
-              placeholderTextColor={ROS_TOKENS.textMuted}
+              placeholderTextColor={tokens.textMuted}
             />
 
-            <Text style={styles.inputLabel}>Téléphone international (E.164)</Text>
+            <Text style={styles.inputLabel}>
+              {isEn ? "International phone (E.164)" : "Téléphone international (E.164)"}
+            </Text>
             <TextInput
               style={styles.input}
               value={phone}
               onChangeText={setPhone}
               placeholder="+2250701020304"
-              placeholderTextColor={ROS_TOKENS.textMuted}
+              placeholderTextColor={tokens.textMuted}
               keyboardType="phone-pad"
               autoCapitalize="none"
             />
 
-            <Text style={styles.inputLabel}>E-mail (optionnel si téléphone fourni)</Text>
+            <Text style={styles.inputLabel}>
+              {isEn ? "Email (optional if phone provided)" : "E-mail (optionnel si téléphone fourni)"}
+            </Text>
             <TextInput
               style={styles.input}
               value={email}
               onChangeText={setEmail}
               placeholder="client@exemple.ci"
-              placeholderTextColor={ROS_TOKENS.textMuted}
+              placeholderTextColor={tokens.textMuted}
               keyboardType="email-address"
               autoCapitalize="none"
             />
 
-            <Text style={styles.inputLabel}>Notes de service (optionnel)</Text>
+            <Text style={styles.inputLabel}>
+              {isEn ? "Service notes (optional)" : "Notes de service (optionnel)"}
+            </Text>
             <TextInput
               style={styles.input}
               value={notes}
               onChangeText={setNotes}
-              placeholder="Terrasse, anniversaire, chaise haute..."
-              placeholderTextColor={ROS_TOKENS.textMuted}
+              placeholder={
+                isEn ? "Terrace, birthday, high chair..." : "Terrasse, anniversaire, chaise haute..."
+              }
+              placeholderTextColor={tokens.textMuted}
             />
           </View>
 
@@ -243,9 +263,11 @@ export default function NewReservationScreen() {
             ]}
           >
             {submitting ? (
-              <ActivityIndicator color={ROS_TOKENS.brandGold} />
+              <ActivityIndicator color="#111111" />
             ) : (
-              <Text style={styles.submitBtnText}>Créer la réservation</Text>
+              <Text style={styles.submitBtnText}>
+                {isEn ? "Create booking" : "Créer la réservation"}
+              </Text>
             )}
           </Pressable>
         </ScrollView>
@@ -254,155 +276,157 @@ export default function NewReservationScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  safeArea: {
-    flex: 1,
-    backgroundColor: ROS_TOKENS.shellBg,
-  },
-  flex: {
-    flex: 1,
-  },
-  body: {
-    flex: 1,
-    backgroundColor: ROS_TOKENS.bg,
-    borderTopLeftRadius: ROS_RADIUS.xl,
-    borderTopRightRadius: ROS_RADIUS.xl,
-  },
-  content: {
-    padding: ROS_SPACING.lg,
-    gap: ROS_SPACING.md,
-    paddingBottom: 40,
-  },
-  backBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: ROS_RADIUS.pill,
-    backgroundColor: ROS_TOKENS.shellSurface,
-  },
-  backText: {
-    color: ROS_TOKENS.brandGold,
-    fontSize: 13,
-    fontWeight: "700",
-  },
-  errorBox: {
-    backgroundColor: ROS_TOKENS.dangerBg,
-    borderColor: ROS_TOKENS.dangerBorder,
-    borderWidth: 1,
-    color: ROS_TOKENS.danger,
-    padding: ROS_SPACING.md,
-    borderRadius: ROS_RADIUS.md,
-    fontSize: 13,
-    fontWeight: "600",
-  },
-  card: {
-    backgroundColor: ROS_TOKENS.surface,
-    borderWidth: 1,
-    borderColor: ROS_TOKENS.border,
-    borderRadius: ROS_RADIUS.lg,
-    padding: ROS_SPACING.lg,
-    gap: ROS_SPACING.sm,
-  },
-  sectionTitle: {
-    fontSize: 13,
-    fontWeight: "800",
-    color: ROS_TOKENS.textMuted,
-    textTransform: "uppercase",
-    letterSpacing: 0.4,
-  },
-  partyRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    paddingVertical: ROS_SPACING.xs,
-  },
-  partyLabel: {
-    fontSize: 14,
-    fontWeight: "700",
-    color: ROS_TOKENS.ink,
-  },
-  stepper: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: ROS_SPACING.md,
-  },
-  stepBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: ROS_RADIUS.md,
-    borderWidth: 1,
-    borderColor: ROS_TOKENS.border,
-    backgroundColor: ROS_TOKENS.surfaceSubtle,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  partyValue: {
-    fontSize: 17,
-    fontWeight: "800",
-    color: ROS_TOKENS.ink,
-    minWidth: 28,
-    textAlign: "center",
-  },
-  slotsWrap: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: ROS_SPACING.sm,
-  },
-  slotChip: {
-    paddingHorizontal: ROS_SPACING.md,
-    paddingVertical: 9,
-    borderRadius: ROS_RADIUS.md,
-    borderWidth: 1,
-    borderColor: ROS_TOKENS.border,
-    backgroundColor: ROS_TOKENS.surfaceSubtle,
-  },
-  slotChipActive: {
-    backgroundColor: ROS_TOKENS.shellBg,
-    borderColor: ROS_TOKENS.shellBg,
-  },
-  slotText: {
-    fontSize: 12,
-    fontWeight: "700",
-    color: ROS_TOKENS.ink,
-  },
-  slotTextActive: {
-    color: ROS_TOKENS.brandGold,
-  },
-  emptySlots: {
-    fontSize: 13,
-    color: ROS_TOKENS.textMuted,
-  },
-  inputLabel: {
-    fontSize: 13,
-    fontWeight: "700",
-    color: ROS_TOKENS.ink,
-    marginTop: 2,
-  },
-  input: {
-    minHeight: 44,
-    borderWidth: 1,
-    borderColor: ROS_TOKENS.border,
-    backgroundColor: ROS_TOKENS.surfaceSubtle,
-    borderRadius: ROS_RADIUS.md,
-    paddingHorizontal: ROS_SPACING.md,
-    fontSize: 14,
-    color: ROS_TOKENS.ink,
-  },
-  submitBtn: {
-    minHeight: 48,
-    borderRadius: ROS_RADIUS.md,
-    backgroundColor: ROS_TOKENS.shellBg,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  disabledBtn: {
-    opacity: 0.5,
-  },
-  submitBtnText: {
-    color: ROS_TOKENS.brandGold,
-    fontSize: 15,
-    fontWeight: "800",
-  },
-});
+function createStyles(tokens: RosMobilePalette) {
+  return StyleSheet.create({
+    safeArea: {
+      flex: 1,
+      backgroundColor: tokens.shellBg,
+    },
+    flex: {
+      flex: 1,
+    },
+    body: {
+      flex: 1,
+      backgroundColor: tokens.bg,
+      borderTopLeftRadius: ROS_RADIUS.xl,
+      borderTopRightRadius: ROS_RADIUS.xl,
+    },
+    content: {
+      padding: ROS_SPACING.lg,
+      gap: ROS_SPACING.md,
+      paddingBottom: 40,
+    },
+    backBtn: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 4,
+      paddingHorizontal: 10,
+      paddingVertical: 6,
+      borderRadius: ROS_RADIUS.pill,
+      backgroundColor: tokens.shellSurface,
+    },
+    backText: {
+      color: tokens.brandGold,
+      fontSize: 13,
+      fontWeight: "700",
+    },
+    errorBox: {
+      backgroundColor: tokens.dangerBg,
+      borderColor: tokens.dangerBorder,
+      borderWidth: 1,
+      color: tokens.danger,
+      padding: ROS_SPACING.md,
+      borderRadius: ROS_RADIUS.md,
+      fontSize: 13,
+      fontWeight: "600",
+    },
+    card: {
+      backgroundColor: tokens.surface,
+      borderWidth: 1,
+      borderColor: tokens.border,
+      borderRadius: ROS_RADIUS.lg,
+      padding: ROS_SPACING.lg,
+      gap: ROS_SPACING.sm,
+    },
+    sectionTitle: {
+      fontSize: 13,
+      fontWeight: "800",
+      color: tokens.textMuted,
+      textTransform: "uppercase",
+      letterSpacing: 0.4,
+    },
+    partyRow: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+      paddingVertical: ROS_SPACING.xs,
+    },
+    partyLabel: {
+      fontSize: 14,
+      fontWeight: "700",
+      color: tokens.ink,
+    },
+    stepper: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: ROS_SPACING.md,
+    },
+    stepBtn: {
+      width: 40,
+      height: 40,
+      borderRadius: ROS_RADIUS.md,
+      borderWidth: 1,
+      borderColor: tokens.border,
+      backgroundColor: tokens.surfaceSubtle,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    partyValue: {
+      fontSize: 17,
+      fontWeight: "800",
+      color: tokens.ink,
+      minWidth: 28,
+      textAlign: "center",
+    },
+    slotsWrap: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      gap: ROS_SPACING.sm,
+    },
+    slotChip: {
+      paddingHorizontal: ROS_SPACING.md,
+      paddingVertical: 9,
+      borderRadius: ROS_RADIUS.md,
+      borderWidth: 1,
+      borderColor: tokens.border,
+      backgroundColor: tokens.surfaceSubtle,
+    },
+    slotChipActive: {
+      backgroundColor: tokens.brandAccent,
+      borderColor: tokens.brandAccent,
+    },
+    slotText: {
+      fontSize: 12,
+      fontWeight: "700",
+      color: tokens.ink,
+    },
+    slotTextActive: {
+      color: "#111111",
+    },
+    emptySlots: {
+      fontSize: 13,
+      color: tokens.textMuted,
+    },
+    inputLabel: {
+      fontSize: 13,
+      fontWeight: "700",
+      color: tokens.ink,
+      marginTop: 2,
+    },
+    input: {
+      minHeight: 44,
+      borderWidth: 1,
+      borderColor: tokens.border,
+      backgroundColor: tokens.surfaceSubtle,
+      borderRadius: ROS_RADIUS.md,
+      paddingHorizontal: ROS_SPACING.md,
+      fontSize: 14,
+      color: tokens.ink,
+    },
+    submitBtn: {
+      minHeight: 48,
+      borderRadius: ROS_RADIUS.md,
+      backgroundColor: tokens.brandAccent,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    disabledBtn: {
+      opacity: 0.5,
+    },
+    submitBtnText: {
+      color: "#111111",
+      fontSize: 15,
+      fontWeight: "800",
+    },
+  });
+}

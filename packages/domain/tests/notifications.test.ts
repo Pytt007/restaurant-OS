@@ -338,4 +338,65 @@ describe("@ros/domain — Lot 10 Notifications, Outbox & Rappel unique (NOTIF-00
     expect(rendered.htmlBody).toContain("&lt;script&gt;alert(&quot;xss&quot;)&lt;/script&gt;");
     expect(rendered.htmlBody).not.toContain("<script>");
   });
+
+  it("affiche le logo du restaurant dans l'en-tête e-mail si URL HTTP(S) valide et retombe sur le monogramme sinon", () => {
+    const withLogo = renderNotificationTemplate({
+      eventType: "reservation_confirmed",
+      restaurantName: "Maquis Ébène",
+      brandLogoUrl: "https://app.djidedi.com/api/v1/public/restaurants/maquis-ebene/logo?v=1730000000",
+      reference: "ROS-LOGO01",
+      serviceStartLabel: "2026-12-29T20:00:00.000Z",
+      timezone: "Africa/Abidjan",
+      partySize: 4,
+    });
+    expect(withLogo.htmlBody).toContain(
+      '<img src="https://app.djidedi.com/api/v1/public/restaurants/maquis-ebene/logo?v=1730000000"',
+    );
+
+    const unsafeLogo = renderNotificationTemplate({
+      eventType: "reservation_confirmed",
+      restaurantName: "Maquis Ébène",
+      brandLogoUrl: "javascript:alert(1)",
+      reference: "ROS-LOGO02",
+      serviceStartLabel: "2026-12-29T20:00:00.000Z",
+      timezone: "Africa/Abidjan",
+      partySize: 4,
+    });
+    expect(unsafeLogo.htmlBody).not.toContain("javascript:alert");
+    expect(unsafeLogo.htmlBody).not.toContain("<img ");
+    expect(unsafeLogo.htmlBody).toContain("#FF8604");
+  });
+
+  it("rend les e-mails clients en anglais complet lorsque locale='en' est demandé", () => {
+    const confirmedEn = renderNotificationTemplate({
+      eventType: "reservation_confirmed",
+      locale: "en",
+      restaurantName: "Maquis Ébène",
+      reference: "ROS-EN001",
+      serviceStartLabel: "2026-12-29T20:00:00.000Z",
+      timezone: "Africa/Abidjan",
+      partySize: 3,
+      publicBookingUrl: "https://app.djidedi.com/r/maquis-ebene",
+    });
+
+    expect(confirmedEn.subject).toContain("Booking confirmed");
+    expect(confirmedEn.textBody).toContain("3 guests");
+    expect(confirmedEn.htmlBody).toContain('<html lang="en">');
+    expect(confirmedEn.htmlBody).toContain("Your table is confirmed!");
+    expect(confirmedEn.htmlBody).toContain("Powered by");
+    expect(confirmedEn.htmlBody).toContain("20:00");
+
+    const modifiedEn = renderNotificationTemplate({
+      eventType: "reservation_modified",
+      locale: "en",
+      restaurantName: "Maquis Ébène",
+      reference: "ROS-EN002",
+      previousServiceStartLabel: "2026-12-29T19:00:00.000Z",
+      serviceStartLabel: "2026-12-29T20:30:00.000Z",
+      timezone: "Africa/Abidjan",
+      partySize: 2,
+    });
+    expect(modifiedEn.subject).toContain("Updated time for your booking");
+    expect(modifiedEn.htmlBody).toContain("Previous slot:");
+  });
 });

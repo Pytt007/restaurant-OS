@@ -1,7 +1,8 @@
 "use client";
 
-import { BrandLogo } from "@/components/BrandLogo";
+import { AuthShell } from "@/components/AuthShell";
 import { clearCachedMeSession } from "@/hooks/useMeSession";
+import { useI18n } from "@/lib/i18n";
 import {
   clearPendingInvitationToken,
   consumePendingInvitationToken,
@@ -69,6 +70,7 @@ function formatExpiryFr(iso: string): string {
  */
 export default function RejoindreInvitationPage() {
   const router = useRouter();
+  const { tr } = useI18n();
   const tokenRef = useRef<string | null>(null);
 
   const [phase, setPhase] = useState<
@@ -257,22 +259,31 @@ export default function RejoindreInvitationPage() {
   }
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-lg flex-col justify-center gap-6 px-4 py-10">
-      <div className="flex items-center justify-between gap-3">
-        <Link href="/" aria-label="DJI'DÈDI, accueil" className="inline-flex items-center">
-          <BrandLogo variant="full" tone="dark" height={24} />
-        </Link>
-        <NeutralBadge>Invitation collaborateur</NeutralBadge>
-      </div>
-
-      <Card className="ros-anim-card">
+    <AuthShell
+      asideBadge={tr("Invitation équipe", "Team invitation")}
+      asideTitle={tr(
+        "Rejoignez votre établissement en un clic.",
+        "Join your restaurant team in one click.",
+      )}
+      asideDescription={tr(
+        "Votre responsable vous a attribué un rôle dédié : acceptez votre invitation pour accéder directement au service.",
+        "Your manager assigned you a dedicated role: accept your invitation to access service operations directly.",
+      )}
+      topAction={
+        <NeutralBadge>{tr("Invitation collaborateur", "Staff invitation")}</NeutralBadge>
+      }
+    >
+      <Card className="ros-anim-card p-6 sm:p-7">
         {phase === "loading" ? (
           <div className="space-y-2">
             <h1 className="text-xl font-semibold text-[var(--ros-ink)]">
-              Vérification de votre invitation…
+              {tr("Vérification de votre invitation…", "Verifying your invitation…")}
             </h1>
             <p className="text-sm text-[var(--ros-text-muted)]">
-              Contrôle sécurisé de la validité de votre lien d&apos;accès.
+              {tr(
+                "Contrôle sécurisé de la validité de votre lien d'accès.",
+                "Securely checking the validity of your access link.",
+              )}
             </p>
           </div>
         ) : phase === "accepted" && acceptedInfo ? (
@@ -431,40 +442,45 @@ export default function RejoindreInvitationPage() {
         ) : (
           <div className="space-y-4">
             <h1 className="text-xl font-semibold text-[var(--ros-ink)]">
-              Rejoindre un restaurant existant
+              {tr("Rejoindre un restaurant existant", "Join an existing restaurant")}
             </h1>
             <p className="text-sm text-[var(--ros-text-muted)]">
-              Ouvrez le lien d&apos;invitation transmis par votre responsable ou collez-le dans le
-              champ masqué ci-dessous.
+              {tr(
+                "Ouvrez le lien d'invitation transmis par votre responsable ou collez-le dans le champ masqué ci-dessous.",
+                "Open the invitation link shared by your manager or paste it into the masked field below.",
+              )}
             </p>
             {actionError ? <AlertBanner variant="danger">{actionError}</AlertBanner> : null}
             <form onSubmit={handleManualSubmit} className="flex flex-col gap-3">
               <FieldInput
                 id="invite-token-input"
-                label="Lien ou jeton d'invitation (masqué)"
+                label={tr("Lien ou jeton d'invitation (masqué)", "Invitation link or token (masked)")}
                 type="password"
                 autoComplete="off"
                 required
                 value={manualInput}
                 onChange={(e) => setManualInput(e.target.value)}
-                placeholder="Collez le lien ou jeton d'invitation…"
+                placeholder={tr(
+                  "Collez le lien ou jeton d'invitation…",
+                  "Paste your invitation link or token…",
+                )}
               />
               <ActionButton type="submit" variant="primary" disabled={busy || !manualInput.trim()}>
-                Vérifier l&apos;invitation
+                {tr("Vérifier l'invitation", "Verify invitation")}
               </ActionButton>
             </form>
             <div className="border-t border-[var(--ros-border)] pt-3 text-xs text-[var(--ros-text-muted)]">
-              Vous créez votre propre établissement ?{" "}
+              {tr("Vous créez votre propre établissement ?", "Setting up your own restaurant?")}{" "}
               <Link
                 href="/app/onboarding"
                 className="font-semibold text-[var(--ros-brand-primary)] hover:underline"
               >
-                Accéder à l&apos;onboarding →
+                {tr("Accéder à l'onboarding →", "Go to onboarding →")}
               </Link>
             </div>
           </div>
         )}
       </Card>
-    </main>
+    </AuthShell>
   );
 }

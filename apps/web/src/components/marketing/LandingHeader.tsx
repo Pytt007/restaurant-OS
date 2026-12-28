@@ -1,11 +1,14 @@
 "use client";
 
 import { BrandLogo } from "@/components/BrandLogo";
+import { PreferenceControls, usePreferences } from "@/components/PreferencesProvider";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { ArrowCircleIcon, MenuBurgerIcon } from "./LandingIcons";
 
 export function LandingHeader() {
+  const { locale } = usePreferences();
+  const isEn = locale === "en";
   const [menuOpen, setMenuOpen] = useState(false);
   const headerRef = useRef<HTMLElement | null>(null);
   const toggleRef = useRef<HTMLButtonElement | null>(null);
@@ -33,60 +36,76 @@ export function LandingHeader() {
   return (
     <header ref={headerRef} className="ros-topbar">
       <div className="ros-logo-area">
-        <Link href="/" className="ros-brand" aria-label="DJI'DÈDI, accueil">
-          <BrandLogo variant="full" tone="dark" height={28} />
+        <Link
+          href="/"
+          className="ros-brand"
+          aria-label={isEn ? "DJI'DÈDI, home" : "DJI'DÈDI, accueil"}
+        >
+          <BrandLogo variant="full" tone="auto" height={28} />
         </Link>
       </div>
 
       <nav
         id="landing-navigation"
-        aria-label="Navigation principale"
+        aria-label={isEn ? "Main navigation" : "Navigation principale"}
         className={`ros-nav ${menuOpen ? "open" : ""}`}
       >
         <a href="#produit" onClick={() => setMenuOpen(false)}>
-          Le produit
+          {isEn ? "Product" : "Le produit"}
         </a>
         <a href="#offres" onClick={() => setMenuOpen(false)}>
-          Les offres
+          {isEn ? "Plans" : "Les offres"}
         </a>
         <a href="#fonctionnalites" onClick={() => setMenuOpen(false)}>
-          Fonctionnalités
+          {isEn ? "Features" : "Fonctionnalités"}
         </a>
         <a href="#apercu" onClick={() => setMenuOpen(false)}>
-          Aperçu
+          {isEn ? "Preview" : "Aperçu"}
         </a>
         <div className="ros-nav-mobile-actions">
+          <div className="flex items-center justify-center pb-1">
+            <PreferenceControls tone="dark" />
+          </div>
           <Link
             href="/connexion"
             onClick={() => setMenuOpen(false)}
             className="ros-login-link w-full"
           >
-            Connexion
+            {isEn ? "Sign in" : "Connexion"}
           </Link>
           <Link
             href="/inscription"
             onClick={() => setMenuOpen(false)}
             className="ros-cta-btn small w-full"
           >
-            Créer un compte
+            {isEn ? "Create account" : "Créer un compte"}
             <ArrowCircleIcon className="h-4 w-4" />
           </Link>
         </div>
       </nav>
 
       <div className="ros-login-area">
+        <PreferenceControls tone="light" />
         <Link href="/connexion" className="ros-login-link">
-          Connexion
+          {isEn ? "Sign in" : "Connexion"}
         </Link>
         <Link href="/inscription" className="ros-cta-btn small">
-          Créer un compte
+          {isEn ? "Create account" : "Créer un compte"}
           <ArrowCircleIcon className="h-4 w-4" />
         </Link>
         <button
           ref={toggleRef}
           type="button"
           className="ros-menu-toggle"
-          aria-label={menuOpen ? "Fermer le menu" : "Ouvrir le menu"}
+          aria-label={
+            menuOpen
+              ? isEn
+                ? "Close menu"
+                : "Fermer le menu"
+              : isEn
+                ? "Open menu"
+                : "Ouvrir le menu"
+          }
           aria-expanded={menuOpen}
           aria-controls="landing-navigation"
           onClick={() => setMenuOpen((prev) => !prev)}

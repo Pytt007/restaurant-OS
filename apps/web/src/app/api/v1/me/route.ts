@@ -2,6 +2,11 @@ import { apiError, apiSuccess, getRequestId, logServerError } from "@/lib/api-re
 import { getAuthenticatedContext } from "@/lib/auth";
 import { withAppPool } from "@/lib/db-request";
 import { resolveTenantActor } from "@/lib/rbac";
+import {
+  buildRestaurantLogoPublicUrl,
+  buildRestaurantLogoStaffUrl,
+  isMissingLogoColumnError,
+} from "@/lib/restaurant-logo";
 import { meResponseDataSchema } from "@ros/contracts";
 import { withTenantTransaction, withUserContextTransaction } from "@ros/db";
 
@@ -25,6 +30,7 @@ interface RestaurantMembershipRow {
   primary_owner_user_id: string;
   role_code: "owner" | "manager" | "receptionist" | "custom";
   role_id: string;
+  logo_updated_at?: Date | null;
 }
 
 export async function GET(request: Request) {
@@ -43,15 +49,30 @@ export async function GET(request: Request) {
            ORDER BY created_at ASC`,
         );
 
-        const restRes = await client.query<RestaurantMembershipRow>(
-          `SELECT r.id, r.organization_id, r.slug, r.name, r.timezone, r.current_plan_code,
-                  r.status, r.activated_at, r.primary_owner_user_id, m.role_code, m.role_id
-           FROM memberships m
-           INNER JOIN restaurants r ON r.id = m.restaurant_id
-           WHERE m.user_id = $1 AND m.status = 'active'
-           ORDER BY r.created_at ASC`,
-          [authCtx.user.id],
-        );
+        let restRes;
+        try {
+          restRes = await client.query<RestaurantMembershipRow>(
+            `SELECT r.id, r.organization_id, r.slug, r.name, r.timezone, r.current_plan_code,
+                    r.status, r.activated_at, r.primary_owner_user_id, r.logo_updated_at,
+                    m.role_code, m.role_id
+             FROM memberships m
+             INNER JOIN restaurants r ON r.id = m.restaurant_id
+             WHERE m.user_id = $1 AND m.status = 'active'
+             ORDER BY r.created_at ASC`,
+            [authCtx.user.id],
+          );
+        } catch (err) {
+          if (!isMissingLogoColumnError(err)) throw err;
+          restRes = await client.query<RestaurantMembershipRow>(
+            `SELECT r.id, r.organization_id, r.slug, r.name, r.timezone, r.current_plan_code,
+                    r.status, r.activated_at, r.primary_owner_user_id, m.role_code, m.role_id
+             FROM memberships m
+             INNER JOIN restaurants r ON r.id = m.restaurant_id
+             WHERE m.user_id = $1 AND m.status = 'active'
+             ORDER BY r.created_at ASC`,
+            [authCtx.user.id],
+          );
+        }
 
         const activeCtxRes = await client.query<{ active_restaurant_id: string }>(
           `SELECT active_restaurant_id
@@ -139,6 +160,10 @@ export async function GET(request: Request) {
           isPrimaryOwner: r.primary_owner_user_id === authCtx.user.id,
           permissions: permissionsByRestaurantId.get(r.id) ?? [],
           hasPendingOwnershipTransfer: base.pendingTransferRestaurantIds.has(r.id),
+          logoUrl:
+            r.status === "active"
+              ? buildRestaurantLogoPublicUrl(r.slug, r.logo_updated_at)
+              : buildRestaurantLogoStaffUrl(r.id, r.logo_updated_at),
         })),
         activeRestaurantId: base.activeRestaurantId,
       });

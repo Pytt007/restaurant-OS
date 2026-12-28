@@ -1,6 +1,7 @@
 import React from "react";
 import { StyleSheet, Text, View } from "react-native";
-import { ROS_RADIUS, ROS_SPACING, ROS_TOKENS } from "../theme/tokens";
+import { useMobilePreferences } from "../theme/preferences-context";
+import { ROS_RADIUS, ROS_SPACING } from "../theme/tokens";
 
 export function KpiCard({
   label,
@@ -13,14 +14,21 @@ export function KpiCard({
   hint?: string;
   accentColor?: string;
 }) {
+  const { tokens } = useMobilePreferences();
+
   return (
-    <View style={styles.card}>
-      <Text style={styles.label} numberOfLines={1}>
+    <View
+      style={[
+        styles.card,
+        { backgroundColor: tokens.surface, borderColor: tokens.border },
+      ]}
+    >
+      <Text style={[styles.label, { color: tokens.textMuted }]} numberOfLines={1}>
         {label}
       </Text>
-      <Text style={[styles.value, accentColor ? { color: accentColor } : null]}>{value}</Text>
+      <Text style={[styles.value, { color: accentColor ?? tokens.ink }]}>{value}</Text>
       {hint ? (
-        <Text style={styles.hint} numberOfLines={1}>
+        <Text style={[styles.hint, { color: tokens.textMuted }]} numberOfLines={1}>
           {hint}
         </Text>
       ) : null}
@@ -32,26 +40,21 @@ const styles = StyleSheet.create({
   card: {
     flex: 1,
     minWidth: "46%",
-    backgroundColor: ROS_TOKENS.surface,
     borderWidth: 1,
-    borderColor: ROS_TOKENS.border,
     borderRadius: ROS_RADIUS.md,
     padding: ROS_SPACING.md,
   },
   label: {
     fontSize: 12,
     fontWeight: "600",
-    color: ROS_TOKENS.textMuted,
     marginBottom: 4,
   },
   value: {
     fontSize: 22,
     fontWeight: "800",
-    color: ROS_TOKENS.ink,
   },
   hint: {
     fontSize: 11,
-    color: ROS_TOKENS.textMuted,
     marginTop: 2,
   },
 });

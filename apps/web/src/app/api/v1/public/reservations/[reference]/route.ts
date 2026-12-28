@@ -1,6 +1,10 @@
 import { apiError, apiSuccess, getRequestId } from "@/lib/api-response";
 import { withAppPool } from "@/lib/db-request";
 import { hashToken } from "@/lib/rbac";
+import {
+  buildRestaurantLogoPublicUrl,
+  isMissingLogoColumnError,
+} from "@/lib/restaurant-logo";
 import { cleanupExpiredPendingReservationsInTx } from "@/lib/reservation-engine";
 import {
   extractPrivateReservationToken,
@@ -69,9 +73,11 @@ export async function GET(
       const detail = await withTenantTransaction(pool, tokenRow.restaurant_id, async (client) => {
         await cleanupExpiredPendingReservationsInTx(client, tokenRow.restaurant_id, nowUtc);
 
-        const res = await client.query<{
+        type PrivateResRow = {
           public_reference: string;
           restaurant_name: string;
+          restaurant_slug: string;
+          logo_updated_at?: Date | null;
           timezone: string;
           self_cancel_cutoff_hours: SelfCancelCutoffHours;
           party_size: number;
@@ -82,18 +88,36 @@ export async function GET(
           state: ReservationState;
           expires_at: Date | null;
           customer_name: string;
-        }>(
-          `SELECT r.public_reference, rest.name AS restaurant_name, rest.timezone,
-                  rest.self_cancel_cutoff_hours, r.party_size, r.service_name,
-                  r.service_start, r.service_end, r.duration_minutes, r.state,
-                  r.expires_at, c.name AS customer_name
-           FROM reservations r
-           INNER JOIN restaurants rest ON rest.id = r.restaurant_id
-           INNER JOIN customers c ON c.id = r.customer_id AND c.restaurant_id = r.restaurant_id
-           WHERE r.id = $1 AND r.restaurant_id = $2
-           LIMIT 1`,
-          [tokenRow.reservation_id, tokenRow.restaurant_id],
-        );
+        };
+        let res;
+        try {
+          res = await client.query<PrivateResRow>(
+            `SELECT r.public_reference, rest.name AS restaurant_name, rest.slug AS restaurant_slug,
+                    rest.logo_updated_at, rest.timezone, rest.self_cancel_cutoff_hours,
+                    r.party_size, r.service_name, r.service_start, r.service_end,
+                    r.duration_minutes, r.state, r.expires_at, c.name AS customer_name
+             FROM reservations r
+             INNER JOIN restaurants rest ON rest.id = r.restaurant_id
+             INNER JOIN customers c ON c.id = r.customer_id AND c.restaurant_id = r.restaurant_id
+             WHERE r.id = $1 AND r.restaurant_id = $2
+             LIMIT 1`,
+            [tokenRow.reservation_id, tokenRow.restaurant_id],
+          );
+        } catch (err) {
+          if (!isMissingLogoColumnError(err)) throw err;
+          res = await client.query<PrivateResRow>(
+            `SELECT r.public_reference, rest.name AS restaurant_name, rest.slug AS restaurant_slug,
+                    rest.timezone, rest.self_cancel_cutoff_hours,
+                    r.party_size, r.service_name, r.service_start, r.service_end,
+                    r.duration_minutes, r.state, r.expires_at, c.name AS customer_name
+             FROM reservations r
+             INNER JOIN restaurants rest ON rest.id = r.restaurant_id
+             INNER JOIN customers c ON c.id = r.customer_id AND c.restaurant_id = r.restaurant_id
+             WHERE r.id = $1 AND r.restaurant_id = $2
+             LIMIT 1`,
+            [tokenRow.reservation_id, tokenRow.restaurant_id],
+          );
+        }
         const row = res.rows[0];
         if (!row || row.public_reference !== normalizedRef) return null;
 
@@ -104,6 +128,8 @@ export async function GET(
         return {
           reservationReference: row.public_reference,
           restaurantName: row.restaurant_name,
+          restaurantSlug: row.restaurant_slug,
+          restaurantLogoUrl: buildRestaurantLogoPublicUrl(row.restaurant_slug, row.logo_updated_at),
           timezone: row.timezone,
           customerName: row.customer_name,
           partySize: Number(row.party_size),

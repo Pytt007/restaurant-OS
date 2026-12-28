@@ -1,7 +1,8 @@
 import { Ionicons } from "@expo/vector-icons";
 import React from "react";
 import { StyleSheet, Text, View } from "react-native";
-import { ROS_RADIUS, ROS_SPACING, ROS_TOKENS } from "../theme/tokens";
+import { useMobilePreferences } from "../theme/preferences-context";
+import { ROS_RADIUS, ROS_SPACING } from "../theme/tokens";
 
 export function EmptyState({
   icon = "calendar-clear-outline",
@@ -12,20 +13,25 @@ export function EmptyState({
   title: string;
   description: string;
 }) {
+  const { tokens } = useMobilePreferences();
+
   return (
-    <View style={styles.container}>
-      <Ionicons name={icon} size={28} color={ROS_TOKENS.textMuted} />
-      <Text style={styles.title}>{title}</Text>
-      <Text style={styles.description}>{description}</Text>
+    <View
+      style={[
+        styles.container,
+        { backgroundColor: tokens.surface, borderColor: tokens.border },
+      ]}
+    >
+      <Ionicons name={icon} size={28} color={tokens.textMuted} />
+      <Text style={[styles.title, { color: tokens.ink }]}>{title}</Text>
+      <Text style={[styles.description, { color: tokens.textMuted }]}>{description}</Text>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
-    backgroundColor: ROS_TOKENS.surface,
     borderWidth: 1,
-    borderColor: ROS_TOKENS.border,
     borderRadius: ROS_RADIUS.lg,
     padding: ROS_SPACING.xl,
     alignItems: "center",
@@ -34,13 +40,11 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 15,
     fontWeight: "700",
-    color: ROS_TOKENS.ink,
     marginTop: 4,
     textAlign: "center",
   },
   description: {
     fontSize: 13,
-    color: ROS_TOKENS.textMuted,
     textAlign: "center",
     lineHeight: 19,
   },

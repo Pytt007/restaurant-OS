@@ -1,24 +1,36 @@
 import React from "react";
-import { StyleSheet, Text, View } from "react-native";
-import { ROS_SPACING, ROS_TOKENS } from "../theme/tokens";
+import { Image, StyleSheet, Text, View } from "react-native";
+import { useMobilePreferences } from "../theme/preferences-context";
+import { ROS_RADIUS, ROS_SPACING } from "../theme/tokens";
 
 export function ScreenHeader({
   title,
   subtitle,
+  logoUri,
   rightSlot,
 }: {
   title: string;
   subtitle?: string;
+  logoUri?: string | null;
   rightSlot?: React.ReactNode;
 }) {
+  const { tokens } = useMobilePreferences();
+
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { backgroundColor: tokens.shellBg }]}>
+      {logoUri ? (
+        <Image
+          source={{ uri: logoUri }}
+          style={[styles.logo, { borderColor: tokens.shellBorder }]}
+          resizeMode="cover"
+        />
+      ) : null}
       <View style={styles.left}>
-        <Text style={styles.title} numberOfLines={1}>
+        <Text style={[styles.title, { color: tokens.onPrimary }]} numberOfLines={1}>
           {title}
         </Text>
         {subtitle ? (
-          <Text style={styles.subtitle} numberOfLines={1}>
+          <Text style={[styles.subtitle, { color: tokens.shellMuted }]} numberOfLines={1}>
             {subtitle}
           </Text>
         ) : null}
@@ -30,7 +42,6 @@ export function ScreenHeader({
 
 const styles = StyleSheet.create({
   container: {
-    backgroundColor: ROS_TOKENS.shellBg,
     paddingHorizontal: ROS_SPACING.lg,
     paddingTop: ROS_SPACING.md,
     paddingBottom: ROS_SPACING.lg,
@@ -39,17 +50,22 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     gap: ROS_SPACING.md,
   },
+  logo: {
+    width: 36,
+    height: 36,
+    borderRadius: ROS_RADIUS.sm,
+    borderWidth: 1,
+    backgroundColor: "#FFFFFF",
+  },
   left: {
     flex: 1,
   },
   title: {
     fontSize: 20,
     fontWeight: "800",
-    color: ROS_TOKENS.onPrimary,
   },
   subtitle: {
     fontSize: 13,
-    color: ROS_TOKENS.shellMuted,
     marginTop: 2,
   },
   right: {

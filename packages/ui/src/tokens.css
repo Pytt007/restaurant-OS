@@ -142,6 +142,112 @@
   --ros-dur-chart: 300ms;
 }
 
+/* ==============================================================================
+ * Mode Sombre DJI'DÈDI (activé via <html data-theme="dark">, clair par défaut)
+ * Préserve 100 % des tokens :root en mode clair tout en offrant un contraste
+ * WCAG AA/AAA sur surfaces Obsidian (#0E0E10 / #17171A / #202024).
+ * ============================================================================== */
+html[data-theme="dark"] {
+  color-scheme: dark;
+
+  --ros-brand-primary: #FF8604;
+  --ros-brand-primary-hover: #FFA33A;
+  --ros-brand-cream: rgba(255, 134, 4, 0.14);
+
+  --ros-action-primary-bg: #FF8604;
+  --ros-action-primary-hover: #FFA33A;
+  --ros-action-primary-text: #111111;
+
+  --ros-bg: #0E0E10;
+  --ros-surface: #17171A;
+  --ros-surface-subtle: #1D1D21;
+  --ros-ink: #F4F4F5;
+  --ros-text-muted: #A1A1AA;
+  --ros-border: #2B2B31;
+  --ros-border-subtle: #232329;
+
+  --ros-success: #4ADE80;
+  --ros-success-bg: rgba(20, 121, 75, 0.22);
+  --ros-success-border: rgba(74, 222, 128, 0.32);
+  --ros-pending: #FBBF24;
+  --ros-pending-bg: rgba(150, 80, 0, 0.28);
+  --ros-pending-border: rgba(251, 191, 36, 0.34);
+  --ros-danger: #FB7185;
+  --ros-danger-bg: rgba(169, 53, 76, 0.24);
+  --ros-danger-border: rgba(251, 113, 133, 0.36);
+  --ros-info: #60A5FA;
+  --ros-info-bg: rgba(45, 85, 151, 0.28);
+  --ros-info-border: rgba(96, 165, 250, 0.34);
+
+  --ros-neutral-badge-bg: #242429;
+  --ros-neutral-badge-text: #E4E4E7;
+  --ros-neutral-badge-border: #34343B;
+  --ros-neutral-active-border: #484852;
+
+  --ros-shadow-card: 0 6px 20px rgba(0, 0, 0, 0.36);
+}
+
+html[data-theme="dark"] input[type="date"],
+html[data-theme="dark"] input[type="time"],
+html[data-theme="dark"] input[type="datetime-local"] {
+  color-scheme: dark;
+}
+
+html[data-theme="dark"] input[type="checkbox"]:not(.ros-raw-input),
+html[data-theme="dark"] input[type="radio"]:not(.ros-raw-input) {
+  border-color: #484852;
+  background-color: var(--ros-surface-subtle);
+}
+
+html[data-theme="dark"] input[type="checkbox"]:not(.ros-raw-input):checked {
+  border-color: #FF8604;
+  background-color: #FF8604;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14' fill='none'%3E%3Cpath d='M2.8 7.4L5.6 10.2L11.2 4' stroke='%23111111' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+
+html[data-theme="dark"] input[type="radio"]:not(.ros-raw-input):checked {
+  border-color: #FF8604;
+  background-color: #FF8604;
+  box-shadow: inset 0 0 0 4px #FF8604;
+  background-image: radial-gradient(circle, #111111 0%, #111111 38%, transparent 42%);
+}
+
+html[data-theme="dark"] .ros-skeleton {
+  background: linear-gradient(90deg, #222227 0%, #2D2D34 50%, #222227 100%);
+}
+
+html[data-theme="dark"] .ros-scrollbar {
+  scrollbar-color: #3f3f46 transparent;
+}
+
+html[data-theme="dark"] .ros-scrollbar::-webkit-scrollbar-thumb {
+  background-color: #3f3f46;
+}
+
+/* Logo adaptatif sans flash (FOUC) dès le premier paint avant hydratation */
+.ros-brand-logo-dark-theme {
+  display: none !important;
+}
+
+html[data-theme="dark"] .ros-brand-logo-light-theme {
+  display: none !important;
+}
+
+html[data-theme="dark"] .ros-brand-logo-dark-theme {
+  display: block !important;
+}
+
+@media (hover: hover) {
+  html[data-theme="dark"] [data-ros-card="true"]:not([data-ros-stat="true"]):not([data-ros-static-card="true"]):hover {
+    border-color: #3C3C45;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  }
+
+  html[data-theme="dark"] [data-ros-table="true"] tbody tr:hover {
+    background-color: rgba(255, 134, 4, 0.07);
+  }
+}
+
 html {
   scroll-behavior: smooth;
 }
@@ -200,7 +306,7 @@ input[type="checkbox"]:not(.ros-raw-input):hover:not(:disabled) {
 input[type="checkbox"]:not(.ros-raw-input):checked {
   border-color: var(--ros-action-primary-bg);
   background-color: var(--ros-action-primary-bg);
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14' fill='none'%3E%3Cpath d='M2.8 7.4L5.6 10.2L11.2 4' stroke='%23FBBF24' stroke-width='2.1' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14' fill='none'%3E%3Cpath d='M2.8 7.4L5.6 10.2L11.2 4' stroke='%23FFA33A' stroke-width='2.1' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-position: center;
   background-size: 12px 12px;
@@ -638,7 +744,7 @@ body.ros-hide-values .ros-sensitive {
 
   [data-ros-stat="true"][data-ros-tone="dark"]:hover {
     box-shadow: 0 12px 26px rgba(0, 0, 0, 0.24);
-    border-color: rgba(245, 158, 11, 0.36);
+    border-color: rgba(255, 134, 4, 0.4);
   }
 
   [data-ros-card="true"]:not([data-ros-stat="true"]):not([data-ros-static-card="true"]):hover {
@@ -647,7 +753,7 @@ body.ros-hide-values .ros-sensitive {
   }
 
   [data-ros-table="true"] tbody tr:hover {
-    background-color: #fffcf5;
+    background-color: #fffaf4;
   }
 
   .ros-booking-row {

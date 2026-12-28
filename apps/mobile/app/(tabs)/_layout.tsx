@@ -1,18 +1,21 @@
 import { Ionicons } from "@expo/vector-icons";
 import { Tabs } from "expo-router";
 import React from "react";
-import { ROS_TOKENS } from "../../src/theme/tokens";
+import { useMobilePreferences } from "../../src/theme/preferences-context";
 
 export default function TabsLayout() {
+  const { tokens, locale } = useMobilePreferences();
+  const isEn = locale === "en";
+
   return (
     <Tabs
       screenOptions={{
         headerShown: false,
-        tabBarActiveTintColor: ROS_TOKENS.brandGold,
-        tabBarInactiveTintColor: ROS_TOKENS.shellMuted,
+        tabBarActiveTintColor: tokens.brandGold,
+        tabBarInactiveTintColor: tokens.shellMuted,
         tabBarStyle: {
-          backgroundColor: ROS_TOKENS.shellBg,
-          borderTopColor: ROS_TOKENS.shellBorder,
+          backgroundColor: tokens.shellBg,
+          borderTopColor: tokens.shellBorder,
           height: 62,
           paddingBottom: 8,
           paddingTop: 6,
@@ -26,12 +29,12 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="index"
         options={{
-          title: "Service",
+          title: isEn ? "Service" : "Service",
           tabBarIcon: ({ color, size }) => (
             <Ionicons
               name="pulse-outline"
               size={size}
-              color={typeof color === "string" ? color : ROS_TOKENS.shellMuted}
+              color={typeof color === "string" ? color : tokens.shellMuted}
             />
           ),
         }}
@@ -39,12 +42,12 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="reservations"
         options={{
-          title: "Réservations",
+          title: isEn ? "Bookings" : "Réservations",
           tabBarIcon: ({ color, size }) => (
             <Ionicons
               name="calendar-outline"
               size={size}
-              color={typeof color === "string" ? color : ROS_TOKENS.shellMuted}
+              color={typeof color === "string" ? color : tokens.shellMuted}
             />
           ),
         }}
@@ -52,12 +55,12 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="floor"
         options={{
-          title: "Salle",
+          title: isEn ? "Floor" : "Salle",
           tabBarIcon: ({ color, size }) => (
             <Ionicons
               name="grid-outline"
               size={size}
-              color={typeof color === "string" ? color : ROS_TOKENS.shellMuted}
+              color={typeof color === "string" ? color : tokens.shellMuted}
             />
           ),
         }}
@@ -65,12 +68,12 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="profile"
         options={{
-          title: "Établissement",
+          title: isEn ? "Venue" : "Établissement",
           tabBarIcon: ({ color, size }) => (
             <Ionicons
               name="storefront-outline"
               size={size}
-              color={typeof color === "string" ? color : ROS_TOKENS.shellMuted}
+              color={typeof color === "string" ? color : tokens.shellMuted}
             />
           ),
         }}

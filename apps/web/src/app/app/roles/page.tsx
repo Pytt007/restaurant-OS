@@ -16,6 +16,7 @@ import {
   FieldInput,
   LoadingSkeleton,
   NeutralBadge,
+  PageHeader,
   StatusBadge,
 } from "@ros/ui";
 import { useRouter } from "next/navigation";
@@ -213,16 +214,11 @@ export default function RolesPage() {
   if (loading && !data) {
     return (
       <AppShellL02 me={me}>
-        <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h1 className="text-2xl font-semibold text-[var(--ros-ink)]">
-              Rôles &amp; permissions
-            </h1>
-            <p className="mt-1 text-sm text-[var(--ros-text-muted)]">
-              Attribuez les capacités opérationnelles tout en protégeant les actions sensibles.
-            </p>
-          </div>
-        </header>
+        <PageHeader
+          eyebrow="Équipe & accès"
+          title="Rôles & permissions"
+          description="Attribuez les capacités opérationnelles tout en protégeant les actions sensibles."
+        />
         <div
           className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]"
           aria-label="Chargement de la matrice des rôles"
@@ -246,17 +242,14 @@ export default function RolesPage() {
 
   return (
     <AppShellL02 me={me}>
-      <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-semibold text-[var(--ros-ink)]">
-            Rôles &amp; permissions
-          </h1>
-          <p className="mt-1 text-sm text-[var(--ros-text-muted)]">
-            Attribuez les capacités opérationnelles tout en protégeant les actions sensibles.
-          </p>
-        </div>
-        {data ? <NeutralBadge>Formule : {data.planCode.toUpperCase()}</NeutralBadge> : null}
-      </header>
+      <PageHeader
+        eyebrow="Équipe & accès"
+        title="Rôles & permissions"
+        description="Attribuez les capacités opérationnelles tout en protégeant les actions sensibles."
+        actions={
+          data ? <NeutralBadge>Formule : {data.planCode.toUpperCase()}</NeutralBadge> : undefined
+        }
+      />
 
       {feedback ? <AlertBanner variant={feedback.type}>{feedback.message}</AlertBanner> : null}
 

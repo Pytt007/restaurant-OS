@@ -4,10 +4,14 @@ import React, { useEffect } from "react";
 import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { AuthProvider, useAuth } from "../src/lib/auth-context";
-import { ROS_TOKENS } from "../src/theme/tokens";
+import {
+  MobilePreferencesProvider,
+  useMobilePreferences,
+} from "../src/theme/preferences-context";
 
 function RootNavigator() {
   const { status } = useAuth();
+  const { tokens, locale } = useMobilePreferences();
   const segments = useSegments();
   const router = useRouter();
 
@@ -25,9 +29,11 @@ function RootNavigator() {
 
   if (status === "booting") {
     return (
-      <View style={styles.splash}>
-        <ActivityIndicator size="large" color={ROS_TOKENS.brandGold} />
-        <Text style={styles.splashText}>DJI&apos;DÈDI Équipe</Text>
+      <View style={[styles.splash, { backgroundColor: tokens.shellBg }]}>
+        <ActivityIndicator size="large" color={tokens.brandGold} />
+        <Text style={[styles.splashText, { color: tokens.brandGold }]}>
+          {locale === "en" ? "DJI'DÈDI Staff" : "DJI'DÈDI Équipe"}
+        </Text>
       </View>
     );
   }
@@ -36,7 +42,7 @@ function RootNavigator() {
     <Stack
       screenOptions={{
         headerShown: false,
-        contentStyle: { backgroundColor: ROS_TOKENS.bg },
+        contentStyle: { backgroundColor: tokens.bg },
       }}
     >
       <Stack.Screen name="(auth)/login" />
@@ -50,10 +56,12 @@ function RootNavigator() {
 export default function RootLayout() {
   return (
     <SafeAreaProvider>
-      <AuthProvider>
-        <StatusBar style="light" />
-        <RootNavigator />
-      </AuthProvider>
+      <MobilePreferencesProvider>
+        <AuthProvider>
+          <StatusBar style="light" />
+          <RootNavigator />
+        </AuthProvider>
+      </MobilePreferencesProvider>
     </SafeAreaProvider>
   );
 }
@@ -61,13 +69,11 @@ export default function RootLayout() {
 const styles = StyleSheet.create({
   splash: {
     flex: 1,
-    backgroundColor: ROS_TOKENS.shellBg,
     alignItems: "center",
     justifyContent: "center",
     gap: 12,
   },
   splashText: {
-    color: ROS_TOKENS.brandGold,
     fontSize: 16,
     fontWeight: "700",
   },

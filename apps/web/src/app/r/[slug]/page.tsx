@@ -1,8 +1,12 @@
 import { BrandLogo } from "@/components/BrandLogo";
 import { PublicBookingFlow } from "@/components/PublicBookingFlow";
+import {
+  PublicBookingFooter,
+  PublicRestaurantHero,
+} from "@/components/PublicRestaurantHero";
 import { loadPublicRestaurantBySlug } from "@/lib/widget-cors";
 import { AVAILABILITY_POLICY_V42, isWidgetEnabledForPlan } from "@ros/domain";
-import { Card, getActionButtonClassName, NeutralBadge } from "@ros/ui";
+import { Card, getActionButtonClassName } from "@ros/ui";
 import type { Metadata } from "next";
 import Link from "next/link";
 
@@ -21,7 +25,7 @@ export async function generateMetadata({
 }
 
 /**
- * Page publique de réservation client `/r/{slug}` (Lot 5 — Maquettes 02 & 16, ClickUp V0.4).
+ * Page publique de réservation client `/r/{slug}` (Lot 5 — Maquettes 02 & 16, Design System DJI'DÈDI).
  * - Aucun compte client requis.
  * - Zéro UUID interne, zéro table/zone interne, zéro PII équipe/CRM transmis au client.
  */
@@ -35,18 +39,26 @@ export default async function PublicRestaurantBookingPage({
 
   if (!ctx) {
     return (
-      <main className="mx-auto flex min-h-screen max-w-3xl flex-col justify-center gap-6 px-4 py-12">
-        <Card>
+      <main className="mx-auto flex min-h-screen max-w-3xl flex-col justify-center gap-6 px-4 py-10">
+        <header className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--ros-radius-card)] bg-[#0F0F10] px-5 py-4 text-white">
+          <Link href="/" aria-label="DJI'DÈDI, accueil" className="inline-flex items-center">
+            <BrandLogo variant="full" tone="light" height={22} />
+          </Link>
+          <span className="inline-flex items-center rounded-full border border-white/15 bg-white/8 px-3 py-1 text-xs font-medium text-white/80">
+            Réservation en ligne
+          </span>
+        </header>
+        <Card className="p-6 sm:p-8">
           <p className="text-xs font-semibold tracking-wider text-[var(--ros-brand-primary)] uppercase">
             DJI&apos;DÈDI
           </p>
-          <h1 className="mt-2 text-2xl font-semibold text-[var(--ros-ink)]">
+          <h1 className="mt-2 text-2xl font-bold tracking-tight text-[var(--ros-ink)]">
             Établissement introuvable
           </h1>
-          <p className="mt-2 text-sm text-[var(--ros-text-muted)]">
+          <p className="mt-2 text-sm leading-relaxed text-[var(--ros-text-muted)]">
             Cette adresse de réservation publique ne correspond à aucun établissement actif.
           </p>
-          <div className="mt-5">
+          <div className="mt-6">
             <Link href="/" className={getActionButtonClassName("primary")}>
               Retour à DJI&apos;DÈDI
             </Link>
@@ -57,94 +69,26 @@ export default async function PublicRestaurantBookingPage({
   }
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-6xl flex-col gap-6 px-4 py-6 sm:px-6 sm:py-8">
-      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--ros-border)] pb-4">
-        <Link href="/" aria-label="DJI'DÈDI, accueil" className="inline-flex items-center">
-          <BrandLogo variant="full" tone="dark" height={24} />
-        </Link>
-        <div className="flex flex-wrap items-center gap-2">
-          <NeutralBadge>{ctx.timezone}</NeutralBadge>
-          <NeutralBadge>Sans compte client</NeutralBadge>
-        </div>
-      </header>
-
-      <section
-        aria-label="Présentation de l'établissement"
-        className="grid grid-cols-1 gap-5 lg:grid-cols-[1.15fr_0.85fr] lg:items-center"
-      >
-        <div>
-          <p className="text-xs font-semibold tracking-wider text-[var(--ros-brand-primary)] uppercase">
-            {ctx.name}
-          </p>
-          <h1 className="mt-2 text-3xl font-semibold tracking-tight text-[var(--ros-ink)] sm:text-4xl">
-            Réservez votre table.
-          </h1>
-          <p className="mt-3 max-w-xl text-sm leading-relaxed text-[var(--ros-text-muted)]">
-            {ctx.publicDescription ??
-              "Choisissez votre date, le nombre de couverts et un créneau disponible calculé en temps réel selon la capacité de la salle."}
-          </p>
-          <div className="mt-4 flex flex-wrap gap-3 text-xs text-[var(--ros-text-muted)]">
-            <span className="inline-flex items-center gap-1.5">
-              <span
-                aria-hidden="true"
-                className="h-2 w-2 rounded-full bg-[var(--ros-brand-blue)]"
-              />
-              Disponibilités réelles serveur
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span
-                aria-hidden="true"
-                className="h-2 w-2 rounded-full bg-[var(--ros-brand-orange)]"
-              />
-              Préavis {AVAILABILITY_POLICY_V42.minNoticeMinutes} min · horizon{" "}
-              {AVAILABILITY_POLICY_V42.bookingHorizonDays} jours
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span
-                aria-hidden="true"
-                className="h-2 w-2 rounded-full bg-[var(--ros-brand-magenta)]"
-              />
-              Annulation autonome jusqu&apos;à {ctx.selfCancelCutoffHours}h avant
-            </span>
-          </div>
-        </div>
-
-        <Card className="p-5 sm:p-5">
-          <p className="text-xs font-medium text-[var(--ros-text-muted)]">
-            Politique de réservation de {ctx.name}
-          </p>
-          <ul className="mt-3 space-y-2 text-xs text-[var(--ros-ink)]">
-            <li className="flex items-center justify-between gap-2">
-              <span className="text-[var(--ros-text-muted)]">Mode de confirmation</span>
-              <span className="font-medium">
-                {ctx.confirmationMode === "auto"
-                  ? "Automatique"
-                  : `Validation manuelle (${ctx.pendingTtlMinutes} min max)`}
-              </span>
-            </li>
-            <li className="flex items-center justify-between gap-2">
-              <span className="text-[var(--ros-text-muted)]">Pas des créneaux</span>
-              <span className="font-medium">{AVAILABILITY_POLICY_V42.slotStepMinutes} minutes</span>
-            </li>
-            <li className="flex items-center justify-between gap-2">
-              <span className="text-[var(--ros-text-muted)]">Annulation autonome</span>
-              <span className="font-medium">
-                Jusqu&apos;à {ctx.selfCancelCutoffHours}h avant le début
-              </span>
-            </li>
-            <li className="flex items-center justify-between gap-2">
-              <span className="text-[var(--ros-text-muted)]">Acompte en ligne</span>
-              <span className="font-medium">Aucun</span>
-            </li>
-          </ul>
-        </Card>
-      </section>
+    <main className="mx-auto flex min-h-screen max-w-6xl flex-col gap-6 px-4 py-5 sm:px-6 sm:py-8">
+      <PublicRestaurantHero
+        name={ctx.name}
+        logoUrl={ctx.logoUrl}
+        timezone={ctx.timezone}
+        publicDescription={ctx.publicDescription}
+        confirmationMode={ctx.confirmationMode}
+        pendingTtlMinutes={ctx.pendingTtlMinutes}
+        selfCancelCutoffHours={ctx.selfCancelCutoffHours}
+        slotStepMinutes={AVAILABILITY_POLICY_V42.slotStepMinutes}
+        minNoticeMinutes={AVAILABILITY_POLICY_V42.minNoticeMinutes}
+        bookingHorizonDays={AVAILABILITY_POLICY_V42.bookingHorizonDays}
+      />
 
       <PublicBookingFlow
         source="public"
         restaurant={{
           slug: ctx.slug,
           name: ctx.name,
+          logoUrl: ctx.logoUrl,
           timezone: ctx.timezone,
           publicDescription: ctx.publicDescription,
           confirmationMode: ctx.confirmationMode,
@@ -155,6 +99,8 @@ export default async function PublicRestaurantBookingPage({
           minNoticeMinutes: AVAILABILITY_POLICY_V42.minNoticeMinutes,
         }}
       />
+
+      <PublicBookingFooter />
     </main>
   );
 }

@@ -389,7 +389,7 @@ export function LibraryThumbnailSvg({ itemId }: { itemId: string }) {
           <polygon points="24,42 56,42 47,24 33,24" fill="#FDE68A" fillOpacity="0.65" />
           <line x1="40" y1="4" x2="40" y2="16" stroke="#52525B" strokeWidth="1.6" />
           <path d="M 29 24 Q 40 12 51 24 Z" fill="#44403C" stroke="#1C1917" strokeWidth="1.4" />
-          <circle cx="40" cy="25" r="3.5" fill="#F59E0B" />
+          <circle cx="40" cy="25" r="3.5" fill="#FF8604" />
         </svg>
       );
     default:
@@ -1089,7 +1089,7 @@ export function SvgDecorElementNode({
             height={element.height}
             rx={11}
             fill="#1E1E20"
-            stroke="#F59E0B"
+            stroke="#FF8604"
             strokeWidth={2}
           />
           <rect
@@ -1098,14 +1098,14 @@ export function SvgDecorElementNode({
             width={Math.max(12, element.width - 16)}
             height={4}
             rx={2}
-            fill="#F59E0B"
+            fill="#FF8604"
             fillOpacity={0.35}
           />
           <text
             x={0}
             y={6}
             textAnchor="middle"
-            fill="#FBBF24"
+            fill="#FFA33A"
             fontSize={11.5}
             fontWeight={700}
           >
@@ -1144,14 +1144,14 @@ export function SvgDecorElementNode({
             cx={0}
             cy={0}
             r={Math.min(hw, hh)}
-            fill="#FDE68A"
+            fill="#FFE4B5"
             fillOpacity={0.38}
-            stroke="#F59E0B"
+            stroke="#FF8604"
             strokeWidth={1.2}
             strokeDasharray="3 3"
           />
-          <circle cx={0} cy={0} r={8} fill="#272522" stroke="#FBBF24" strokeWidth={2} />
-          <circle cx={0} cy={0} r={3.5} fill="#FBBF24" />
+          <circle cx={0} cy={0} r={8} fill="#272522" stroke="#FFA33A" strokeWidth={2} />
+          <circle cx={0} cy={0} r={3.5} fill="#FFA33A" />
         </g>
       )}
 
@@ -1163,7 +1163,7 @@ export function SvgDecorElementNode({
           height={element.height + 10}
           rx={7}
           fill="none"
-          stroke="#F59E0B"
+          stroke="#FF8604"
           strokeWidth={2}
           strokeDasharray="5 3"
         />
@@ -1218,12 +1218,12 @@ export function SvgTableElementNode({
     subTextColor = "#71717A";
   } else if (mode === "edition") {
     if (isSelected) {
-      fill = "#FFF8EB";
-      innerStroke = "#FDE68A";
-      outerStroke = "#F59E0B";
-      chairFill = "#FEF3C7";
-      chairStroke = "#D97706";
-      subTextColor = "#92400E";
+      fill = "#FFF6EB";
+      innerStroke = "#FFD29E";
+      outerStroke = "#FF8604";
+      chairFill = "#FFEAD1";
+      chairStroke = "#D96B00";
+      subTextColor = "#9A4A00";
     }
   } else {
     // Mode exploitation
@@ -1323,7 +1323,7 @@ export function SvgTableElementNode({
             rx={hw}
             ry={hh}
             fill={fill}
-            stroke={isSelected ? "#F59E0B" : outerStroke}
+            stroke={isSelected ? "#FF8604" : outerStroke}
             strokeWidth={isSelected ? 3 : 2.2}
             filter="url(#ros-floor-shadow)"
           />
@@ -1346,7 +1346,7 @@ export function SvgTableElementNode({
             height={table.height}
             rx={18}
             fill={fill}
-            stroke={isSelected ? "#F59E0B" : outerStroke}
+            stroke={isSelected ? "#FF8604" : outerStroke}
             strokeWidth={isSelected ? 3 : 2.2}
             filter="url(#ros-floor-shadow)"
           />
@@ -1399,7 +1399,7 @@ export function SvgTableElementNode({
                 rx={8}
                 fill="#FFFFFF"
                 fillOpacity={0.92}
-                stroke={isSelected ? "#F59E0B" : innerStroke}
+                stroke={isSelected ? "#FF8604" : innerStroke}
                 strokeWidth={1.1}
               />
               <text
@@ -1436,12 +1436,12 @@ export function SvgTableElementNode({
 
       {table.isLocked && mode === "edition" ? (
         <g transform={`translate(${hw - 13}, ${-hh + 13})`} aria-label="Position verrouillée">
-          <circle cx={0} cy={0} r={9} fill="#181819" stroke="#F59E0B" strokeWidth={1.4} />
-          <rect x={-3.5} y={-0.5} width={7} height={5.5} rx={1.2} fill="#FBBF24" />
+          <circle cx={0} cy={0} r={9} fill="#181819" stroke="#FF8604" strokeWidth={1.4} />
+          <rect x={-3.5} y={-0.5} width={7} height={5.5} rx={1.2} fill="#FFA33A" />
           <path
             d="M -2.2 -0.5 V -2.5 a 2.2 2.2 0 0 1 4.4 0 V -0.5"
             fill="none"
-            stroke="#FBBF24"
+            stroke="#FFA33A"
             strokeWidth={1.3}
           />
         </g>

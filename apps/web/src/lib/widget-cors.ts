@@ -1,6 +1,10 @@
 import "server-only";
 import { apiError } from "@/lib/api-response";
 import { withAppPool } from "@/lib/db-request";
+import {
+  buildRestaurantLogoPublicUrl,
+  isMissingLogoColumnError,
+} from "@/lib/restaurant-logo";
 import { syncAndLoadRestaurantSubscriptionInTx } from "@/lib/subscription-engine";
 import { withPublicSlugLookup, withTenantTransaction } from "@ros/db";
 import { isOriginAllowedForWidget, type PlanCode } from "@ros/domain";
@@ -18,6 +22,7 @@ export interface PublicWidgetContext {
   selfCancelCutoffHours: number;
   publicDescription: string | null;
   widgetAllowedOrigins: string[];
+  logoUrl: string | null;
 }
 
 export function isLocalhostOriginAllowedInEnv(): boolean {
@@ -61,7 +66,7 @@ export async function loadPublicRestaurantBySlug(slug: string): Promise<PublicWi
 
   return withAppPool(async (pool) => {
     const base = await withPublicSlugLookup(pool, normalizedSlug, async (client) => {
-      const res = await client.query<{
+      type PublicRestRow = {
         id: string;
         slug: string;
         name: string;
@@ -73,15 +78,31 @@ export async function loadPublicRestaurantBySlug(slug: string): Promise<PublicWi
         self_cancel_cutoff_hours: number;
         public_description: string | null;
         widget_allowed_origins: string[] | null;
-      }>(
-        `SELECT id, slug, name, status, timezone, current_plan_code, confirmation_mode,
-                pending_ttl_minutes, self_cancel_cutoff_hours, public_description,
-                widget_allowed_origins
-         FROM restaurants
-         WHERE slug = $1
-         LIMIT 1`,
-        [normalizedSlug],
-      );
+        logo_updated_at?: Date | null;
+      };
+      let res;
+      try {
+        res = await client.query<PublicRestRow>(
+          `SELECT id, slug, name, status, timezone, current_plan_code, confirmation_mode,
+                  pending_ttl_minutes, self_cancel_cutoff_hours, public_description,
+                  widget_allowed_origins, logo_updated_at
+           FROM restaurants
+           WHERE slug = $1
+           LIMIT 1`,
+          [normalizedSlug],
+        );
+      } catch (err) {
+        if (!isMissingLogoColumnError(err)) throw err;
+        res = await client.query<PublicRestRow>(
+          `SELECT id, slug, name, status, timezone, current_plan_code, confirmation_mode,
+                  pending_ttl_minutes, self_cancel_cutoff_hours, public_description,
+                  widget_allowed_origins
+           FROM restaurants
+           WHERE slug = $1
+           LIMIT 1`,
+          [normalizedSlug],
+        );
+      }
       const row = res.rows[0];
       // P0-1 : aucune exposition publique ni widget tant que l'établissement n'est pas explicitement actif
       if (!row || row.status !== "active") return null;
@@ -98,6 +119,7 @@ export async function loadPublicRestaurantBySlug(slug: string): Promise<PublicWi
         widgetAllowedOrigins: Array.isArray(row.widget_allowed_origins)
           ? row.widget_allowed_origins
           : [],
+        logoUrl: buildRestaurantLogoPublicUrl(row.slug, row.logo_updated_at),
       };
     });
 

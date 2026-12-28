@@ -1,8 +1,9 @@
 "use client";
 
-import { BrandLogo } from "@/components/BrandLogo";
+import { AuthShell } from "@/components/AuthShell";
 import { clearCachedMeSession } from "@/hooks/useMeSession";
 import { formatAuthErrorFr, type AuthErrorPayload } from "@/lib/auth-errors";
+import { useI18n } from "@/lib/i18n";
 import { sanitizeRelativeNextPath } from "@/lib/invitation-client";
 import { ActionButton, AlertBanner, Card, FieldInput } from "@ros/ui";
 import Link from "next/link";
@@ -11,6 +12,7 @@ import { useEffect, useState, type FormEvent } from "react";
 
 export default function ConnexionPage() {
   const router = useRouter();
+  const { tr } = useI18n();
   const [nextPath, setNextPath] = useState<string>("/app");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -100,11 +102,17 @@ export default function ConnexionPage() {
   }
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center px-4 py-10">
-      <div className="ros-anim-header mb-5 flex items-center justify-between gap-3">
-        <Link href="/" aria-label="DJI'DÈDI, accueil" className="inline-flex items-center">
-          <BrandLogo variant="full" tone="dark" height={24} />
-        </Link>
+    <AuthShell
+      asideBadge={tr("Connexion sécurisée", "Secure sign-in")}
+      asideTitle={tr(
+        "Retrouvez votre salle et vos réservations en un instant.",
+        "Access your dining room and live bookings in a heartbeat.",
+      )}
+      asideDescription={tr(
+        "Accédez à votre cahier de réservations, votre plan de salle 2D et vos alertes de service en temps réel.",
+        "Open your reservation book, 2D floor plan, and live service notifications.",
+      )}
+      topAction={
         <Link
           href={
             nextPath !== "/app"
@@ -113,23 +121,34 @@ export default function ConnexionPage() {
           }
           className="text-sm font-semibold text-[var(--ros-brand-primary)] hover:underline"
         >
-          Créer un compte
+          {tr("Créer un compte", "Create account")}
         </Link>
-      </div>
-
-      <Card>
+      }
+    >
+      <Card className="p-6 sm:p-7">
         {nextPath === "/invitations/rejoindre" ? (
           <div className="mb-4">
-            <AlertBanner variant="pending" title="Invitation collaborateur">
-              Connectez-vous pour rejoindre l&apos;établissement qui vous a invité.
+            <AlertBanner
+              variant="pending"
+              title={tr("Invitation collaborateur", "Team invitation")}
+            >
+              {tr(
+                "Connectez-vous pour rejoindre l'établissement qui vous a invité.",
+                "Sign in to join the venue that invited you.",
+              )}
             </AlertBanner>
           </div>
         ) : null}
         {step === "credentials" ? (
           <>
-            <h1 className="text-xl font-semibold text-[var(--ros-ink)]">Connexion</h1>
+            <h1 className="text-xl font-semibold text-[var(--ros-ink)]">
+              {tr("Connexion", "Sign in")}
+            </h1>
             <p className="mt-1 text-sm text-[var(--ros-text-muted)]">
-              Accédez à votre espace établissement sécurisé.
+              {tr(
+                "Accédez à votre espace établissement sécurisé.",
+                "Sign in to your secure restaurant workspace.",
+              )}
             </p>
 
             <form onSubmit={handleLogin} className="mt-5 flex flex-col gap-4" noValidate>
@@ -137,18 +156,18 @@ export default function ConnexionPage() {
 
               <FieldInput
                 id="login-email"
-                label="Adresse e-mail"
+                label={tr("Adresse e-mail", "Email address")}
                 type="email"
                 autoComplete="email"
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="contact@exemple.test"
+                placeholder="contact@example.com"
               />
 
               <FieldInput
                 id="login-password"
-                label="Mot de passe"
+                label={tr("Mot de passe", "Password")}
                 type="password"
                 autoComplete="current-password"
                 required
@@ -161,24 +180,32 @@ export default function ConnexionPage() {
                   href="/mot-de-passe-oublie"
                   className="text-xs font-semibold text-[var(--ros-brand-primary)] hover:underline"
                 >
-                  Mot de passe oublié ?
+                  {tr("Mot de passe oublié ?", "Forgot password?")}
                 </Link>
               </div>
 
               <ActionButton type="submit" disabled={submitting} className="mt-1 w-full">
-                {submitting ? "Connexion..." : "Se connecter"}
+                {submitting
+                  ? tr("Connexion...", "Signing in...")
+                  : tr("Se connecter", "Sign in")}
               </ActionButton>
             </form>
           </>
         ) : (
           <div key={step} className="ros-anim-panel-swap">
             <h1 className="text-xl font-semibold text-[var(--ros-ink)]">
-              Vérification en deux étapes (2FA)
+              {tr("Vérification en deux étapes (2FA)", "Two-factor verification (2FA)")}
             </h1>
             <p className="mt-1 text-sm text-[var(--ros-text-muted)]">
               {step === "totp"
-                ? "Saisissez le code à 6 chiffres généré par votre application d'authentification."
-                : "Saisissez l'un de vos codes de secours à usage unique."}
+                ? tr(
+                    "Saisissez le code à 6 chiffres généré par votre application d'authentification.",
+                    "Enter the 6-digit code generated by your authenticator app.",
+                  )
+                : tr(
+                    "Saisissez l'un de vos codes de secours à usage unique.",
+                    "Enter one of your single-use backup codes.",
+                  )}
             </p>
 
             <form onSubmit={handleVerify2FA} className="mt-5 flex flex-col gap-4" noValidate>
@@ -187,7 +214,7 @@ export default function ConnexionPage() {
               {step === "totp" ? (
                 <FieldInput
                   id="login-totp"
-                  label="Code TOTP (6 chiffres)"
+                  label={tr("Code TOTP (6 chiffres)", "TOTP code (6 digits)")}
                   type="text"
                   inputMode="numeric"
                   autoComplete="one-time-code"
@@ -200,7 +227,7 @@ export default function ConnexionPage() {
               ) : (
                 <FieldInput
                   id="login-backup"
-                  label="Code de secours"
+                  label={tr("Code de secours", "Backup code")}
                   type="text"
                   autoComplete="off"
                   required
@@ -211,7 +238,9 @@ export default function ConnexionPage() {
               )}
 
               <ActionButton type="submit" disabled={submitting} className="w-full">
-                {submitting ? "Vérification..." : "Valider la connexion"}
+                {submitting
+                  ? tr("Vérification...", "Verifying...")
+                  : tr("Valider la connexion", "Verify & sign in")}
               </ActionButton>
 
               <ActionButton
@@ -222,13 +251,13 @@ export default function ConnexionPage() {
                 }}
               >
                 {step === "totp"
-                  ? "Utiliser un code de secours"
-                  : "Revenir au code TOTP (6 chiffres)"}
+                  ? tr("Utiliser un code de secours", "Use a backup code")
+                  : tr("Revenir au code TOTP (6 chiffres)", "Back to 6-digit TOTP code")}
               </ActionButton>
             </form>
           </div>
         )}
       </Card>
-    </main>
+    </AuthShell>
   );
 }

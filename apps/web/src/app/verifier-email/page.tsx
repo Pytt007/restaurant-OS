@@ -1,12 +1,14 @@
 "use client";
 
-import { BrandLogo } from "@/components/BrandLogo";
+import { AuthShell } from "@/components/AuthShell";
 import { formatAuthErrorFr, type AuthErrorPayload } from "@/lib/auth-errors";
-import { ActionButton, AlertBanner, Card, FieldInput } from "@ros/ui";
+import { useI18n } from "@/lib/i18n";
+import { ActionButton, AlertBanner, Card, FieldInput, getActionButtonClassName } from "@ros/ui";
 import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 
 export default function VerifierEmailPage() {
+  const { tr } = useI18n();
   const [status, setStatus] = useState<"checking" | "verified" | "idle" | "error">("checking");
   const [message, setMessage] = useState<string | null>(null);
   const [email, setEmail] = useState("");
@@ -105,22 +107,28 @@ export default function VerifierEmailPage() {
   }
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center px-4 py-10">
-      <div className="ros-anim-header mb-5 flex items-center justify-between gap-3">
-        <Link href="/" aria-label="DJI'DÈDI, accueil" className="inline-flex items-center">
-          <BrandLogo variant="full" tone="dark" height={24} />
-        </Link>
+    <AuthShell
+      asideBadge={tr("Vérification e-mail", "Email verification")}
+      asideTitle={tr(
+        "Confirmez votre adresse pour sécuriser vos notifications.",
+        "Verify your email address to secure notifications.",
+      )}
+      asideDescription={tr(
+        "La confirmation de votre adresse garantit la réception des alertes de réservation, de sécurité et de facturation.",
+        "Confirming your address ensures reliable delivery of booking, security, and billing alerts.",
+      )}
+      topAction={
         <Link
           href="/connexion"
           className="text-sm font-semibold text-[var(--ros-brand-primary)] hover:underline"
         >
-          Connexion
+          {tr("Connexion", "Sign in")}
         </Link>
-      </div>
-
-      <Card>
+      }
+    >
+      <Card className="p-6 sm:p-7">
         <h1 className="text-xl font-semibold text-[var(--ros-ink)]">
-          Vérification d&apos;adresse e-mail
+          {tr("Vérification d'adresse e-mail", "Email verification")}
         </h1>
 
         {status === "checking" ? (
@@ -134,7 +142,7 @@ export default function VerifierEmailPage() {
             </AlertBanner>
             <Link
               href="/connexion"
-              className="inline-flex h-10 w-full items-center justify-center rounded-[10px] bg-[var(--ros-action-primary-bg)] px-4 text-sm font-semibold text-white hover:opacity-95"
+              className={getActionButtonClassName("primary", "w-full")}
             >
               Accéder à la connexion
             </Link>
@@ -180,6 +188,6 @@ export default function VerifierEmailPage() {
           </div>
         )}
       </Card>
-    </main>
+    </AuthShell>
   );
 }

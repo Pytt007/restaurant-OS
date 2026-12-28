@@ -1,8 +1,55 @@
 /**
- * Palette Obsidian & Ambre V0.4 synchronisée avec `packages/ui/src/tokens.css`.
- * Séparation stricte entre couleurs de marque et statuts métier.
+ * Palette DJI'DÈDI (Obsidian & Orange #FF8604) synchronisée avec `packages/ui/src/tokens.css`.
+ * Supporte le mode clair (par défaut) et le mode sombre complet.
  */
-export const ROS_TOKENS = {
+export interface RosMobilePalette {
+  shellBg: string;
+  shellFrame: string;
+  shellSidebar: string;
+  shellSurface: string;
+  shellActive: string;
+  shellBorder: string;
+  shellText: string;
+  shellMuted: string;
+
+  brandPrimary: string;
+  brandPrimaryHover: string;
+  brandAccent: string;
+  brandGold: string;
+  brandCream: string;
+  onPrimary: string;
+
+  bg: string;
+  surface: string;
+  surfaceSubtle: string;
+  ink: string;
+  textMuted: string;
+  border: string;
+  borderSubtle: string;
+
+  success: string;
+  successBg: string;
+  successBorder: string;
+
+  pending: string;
+  pendingBg: string;
+  pendingBorder: string;
+
+  danger: string;
+  dangerBg: string;
+  dangerBorder: string;
+  onDanger: string;
+
+  info: string;
+  infoBg: string;
+  infoBorder: string;
+
+  neutral: string;
+  neutralBg: string;
+  neutralBorder: string;
+}
+
+export const ROS_LIGHT_TOKENS: RosMobilePalette = {
   // Encadrement sombre Obsidian
   shellBg: "#0F0F10",
   shellFrame: "#161617",
@@ -13,12 +60,12 @@ export const ROS_TOKENS = {
   shellText: "#E4E4E7",
   shellMuted: "#A8A8AD",
 
-  // Marque Ambre & Or
-  brandPrimary: "#B45309",
-  brandPrimaryHover: "#92400E",
-  brandAccent: "#F59E0B",
-  brandGold: "#FBBF24",
-  brandCream: "#FFF8EB",
+  // Marque DJI'DÈDI (Orange #FF8604)
+  brandPrimary: "#D96B00",
+  brandPrimaryHover: "#B85600",
+  brandAccent: "#FF8604",
+  brandGold: "#FFA33A",
+  brandCream: "#FFF6EB",
   onPrimary: "#FFFFFF",
 
   // Surfaces claires
@@ -51,7 +98,57 @@ export const ROS_TOKENS = {
   neutral: "#4B5563",
   neutralBg: "#F3F4F6",
   neutralBorder: "#E5E7EB",
-} as const;
+};
+
+export const ROS_DARK_TOKENS: RosMobilePalette = {
+  shellBg: "#09090B",
+  shellFrame: "#121215",
+  shellSidebar: "#09090B",
+  shellSurface: "#1E1E22",
+  shellActive: "#2A2A30",
+  shellBorder: "rgba(255, 255, 255, 0.12)",
+  shellText: "#F4F4F5",
+  shellMuted: "#A1A1AA",
+
+  brandPrimary: "#FF8604",
+  brandPrimaryHover: "#FFA33A",
+  brandAccent: "#FF8604",
+  brandGold: "#FFA33A",
+  brandCream: "rgba(255, 134, 4, 0.16)",
+  onPrimary: "#FFFFFF",
+
+  bg: "#101012",
+  surface: "#18181B",
+  surfaceSubtle: "#202024",
+  ink: "#F4F4F5",
+  textMuted: "#A1A1AA",
+  border: "#2B2B31",
+  borderSubtle: "#232329",
+
+  success: "#4ADE80",
+  successBg: "rgba(20, 121, 75, 0.24)",
+  successBorder: "rgba(74, 222, 128, 0.34)",
+
+  pending: "#FBBF24",
+  pendingBg: "rgba(150, 80, 0, 0.28)",
+  pendingBorder: "rgba(251, 191, 36, 0.34)",
+
+  danger: "#FB7185",
+  dangerBg: "rgba(169, 53, 76, 0.25)",
+  dangerBorder: "rgba(251, 113, 133, 0.36)",
+  onDanger: "#FFFFFF",
+
+  info: "#60A5FA",
+  infoBg: "rgba(45, 85, 151, 0.28)",
+  infoBorder: "rgba(96, 165, 250, 0.34)",
+
+  neutral: "#D4D4D8",
+  neutralBg: "#27272A",
+  neutralBorder: "#3F3F46",
+};
+
+/** Alias par défaut (mode clair) pour rétrocompatibilité des imports statiques. */
+export const ROS_TOKENS = ROS_LIGHT_TOKENS;
 
 export const ROS_SPACING = {
   xs: 4,

@@ -1508,7 +1508,7 @@ export function FloorPlan2DBoard({
               title="Activer ou désactiver la grille magnétique (20 px)"
               className={`inline-flex min-h-[32px] shrink-0 items-center gap-1 rounded-[8px] border px-2 py-1 text-xs font-semibold whitespace-nowrap ${
                 snapToGrid
-                  ? "border-[var(--ros-brand-accent)] bg-[#F59E0B]/20 text-[var(--ros-brand-gold)]"
+                  ? "border-[var(--ros-brand-accent)] bg-[#FF8604]/20 text-[var(--ros-brand-gold)]"
                   : "border-white/10 bg-[#252527] text-[#E4E4E7]"
               }`}
             >
@@ -1522,7 +1522,7 @@ export function FloorPlan2DBoard({
               title="Activer la sélection multiple au clic (sans touche Shift)"
               className={`inline-flex min-h-[32px] shrink-0 items-center gap-1 rounded-[8px] border px-2 py-1 text-xs font-semibold whitespace-nowrap ${
                 multiSelectToggle
-                  ? "border-[var(--ros-brand-accent)] bg-[#F59E0B]/20 text-[var(--ros-brand-gold)]"
+                  ? "border-[var(--ros-brand-accent)] bg-[#FF8604]/20 text-[var(--ros-brand-gold)]"
                   : "border-white/10 bg-[#252527] text-[#E4E4E7]"
               }`}
             >
@@ -1929,7 +1929,7 @@ export function FloorPlan2DBoard({
                                     y1={0}
                                     x2={gLine.pos}
                                     y2={580}
-                                    stroke="#F59E0B"
+                                    stroke="#FF8604"
                                     strokeWidth={1.5}
                                     strokeDasharray="6 4"
                                   />
@@ -1940,7 +1940,7 @@ export function FloorPlan2DBoard({
                                     y1={gLine.pos}
                                     x2={groupPlanWidth}
                                     y2={gLine.pos}
-                                    stroke="#F59E0B"
+                                    stroke="#FF8604"
                                     strokeWidth={1.5}
                                     strokeDasharray="6 4"
                                   />
@@ -2001,18 +2001,18 @@ export function FloorPlan2DBoard({
                                     height={hh * 2}
                                     rx={6}
                                     fill="none"
-                                    stroke="#F59E0B"
+                                    stroke="#FF8604"
                                     strokeWidth={1.6}
                                     strokeDasharray="5 3"
                                     pointerEvents="none"
                                   />
-                                  {/* Poignée circulaire Ambre de rotation en haut à droite */}
+                                  {/* Poignée circulaire Orange DJI' de rotation en haut à droite */}
                                   <line
                                     x1={hw}
                                     y1={-hh}
                                     x2={hw + 14}
                                     y2={-hh - 14}
-                                    stroke="#F59E0B"
+                                    stroke="#FF8604"
                                     strokeWidth={1.8}
                                   />
                                   <g
@@ -2035,7 +2035,7 @@ export function FloorPlan2DBoard({
                                       cx={0}
                                       cy={0}
                                       r={11}
-                                      fill="#F59E0B"
+                                      fill="#FF8604"
                                       stroke="#FFFFFF"
                                       strokeWidth={2}
                                     />
@@ -2069,8 +2069,8 @@ export function FloorPlan2DBoard({
                                       width={10}
                                       height={10}
                                       rx={2}
-                                      fill="#FFF8EB"
-                                      stroke="#D97706"
+                                      fill="#FFF6EB"
+                                      stroke="#D96B00"
                                       strokeWidth={1.8}
                                       style={{ cursor: "nwse-resize" }}
                                       onPointerDown={(e) => {

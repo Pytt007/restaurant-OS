@@ -1,5 +1,5 @@
 import type { OperationalReservationItem } from "@ros/contracts";
-import { ROS_TOKENS } from "../theme/tokens";
+import { ROS_TOKENS, type RosMobilePalette } from "../theme/tokens";
 
 export type ReservationState = OperationalReservationItem["state"];
 export type FloorTableStatus = "free" | "pending" | "occupied" | "blocked" | "inactive";
@@ -116,6 +116,124 @@ export interface ReservationActionDescriptor {
   requiresReason?: boolean;
 }
 
+export function getReservationStateMeta(
+  state: ReservationState,
+  tokens: RosMobilePalette = ROS_TOKENS,
+  locale: "fr" | "en" = "fr",
+): StatusVisualMeta {
+  const isEn = locale === "en";
+  switch (state) {
+    case "pending":
+      return {
+        label: isEn ? "Pending" : "En attente",
+        color: tokens.pending,
+        bgColor: tokens.pendingBg,
+        borderColor: tokens.pendingBorder,
+      };
+    case "confirmed":
+      return {
+        label: isEn ? "Confirmed" : "Confirmée",
+        color: tokens.info,
+        bgColor: tokens.infoBg,
+        borderColor: tokens.infoBorder,
+      };
+    case "checked_in":
+      return {
+        label: isEn ? "Checked in" : "Arrivée",
+        color: tokens.brandPrimary,
+        bgColor: tokens.brandCream,
+        borderColor: tokens.pendingBorder,
+      };
+    case "seated":
+      return {
+        label: isEn ? "Seated" : "Installée",
+        color: tokens.success,
+        bgColor: tokens.successBg,
+        borderColor: tokens.successBorder,
+      };
+    case "completed":
+      return {
+        label: isEn ? "Completed" : "Terminée",
+        color: tokens.neutral,
+        bgColor: tokens.neutralBg,
+        borderColor: tokens.neutralBorder,
+      };
+    case "canceled":
+      return {
+        label: isEn ? "Canceled" : "Annulée",
+        color: tokens.danger,
+        bgColor: tokens.dangerBg,
+        borderColor: tokens.dangerBorder,
+      };
+    case "rejected":
+      return {
+        label: isEn ? "Rejected" : "Refusée",
+        color: tokens.danger,
+        bgColor: tokens.dangerBg,
+        borderColor: tokens.dangerBorder,
+      };
+    case "expired":
+      return {
+        label: isEn ? "Expired" : "Expirée",
+        color: tokens.neutral,
+        bgColor: tokens.neutralBg,
+        borderColor: tokens.neutralBorder,
+      };
+    case "no_show":
+      return {
+        label: "No-show",
+        color: tokens.danger,
+        bgColor: tokens.dangerBg,
+        borderColor: tokens.dangerBorder,
+      };
+  }
+}
+
+export function getTableStatusMeta(
+  status: FloorTableStatus,
+  tokens: RosMobilePalette = ROS_TOKENS,
+  locale: "fr" | "en" = "fr",
+): StatusVisualMeta {
+  const isEn = locale === "en";
+  switch (status) {
+    case "free":
+      return {
+        label: isEn ? "Free" : "Libre",
+        color: tokens.success,
+        bgColor: tokens.successBg,
+        borderColor: tokens.successBorder,
+      };
+    case "pending":
+      return {
+        label: isEn ? "Pending" : "En attente",
+        color: tokens.pending,
+        bgColor: tokens.pendingBg,
+        borderColor: tokens.pendingBorder,
+      };
+    case "occupied":
+      return {
+        label: isEn ? "Occupied" : "Occupée",
+        color: tokens.info,
+        bgColor: tokens.infoBg,
+        borderColor: tokens.infoBorder,
+      };
+    case "blocked":
+      return {
+        label: isEn ? "Blocked" : "Bloquée",
+        color: tokens.danger,
+        bgColor: tokens.dangerBg,
+        borderColor: tokens.dangerBorder,
+      };
+    case "inactive":
+      return {
+        label: isEn ? "Inactive" : "Inactive",
+        color: tokens.neutral,
+        bgColor: tokens.neutralBg,
+        borderColor: tokens.neutralBorder,
+      };
+  }
+}
+
 /**
  * Transitions autorisées côté mobile en cohérence avec la machine à états serveur
  * et les permissions effectives retournées par `GET /api/v1/me`.
@@ -123,53 +241,91 @@ export interface ReservationActionDescriptor {
 export function getAvailableReservationActions(
   state: ReservationState,
   permissions: readonly string[],
+  locale: "fr" | "en" = "fr",
 ): ReservationActionDescriptor[] {
+  const isEn = locale === "en";
   const permSet = new Set(permissions);
   const actions: ReservationActionDescriptor[] = [];
 
   if (state === "pending") {
     if (permSet.has("reservation:confirm")) {
-      actions.push({ action: "confirm", label: "Confirmer", tone: "primary" });
-      actions.push({ action: "reject", label: "Refuser", tone: "danger", requiresReason: true });
+      actions.push({ action: "confirm", label: isEn ? "Confirm" : "Confirmer", tone: "primary" });
+      actions.push({
+        action: "reject",
+        label: isEn ? "Decline" : "Refuser",
+        tone: "danger",
+        requiresReason: true,
+      });
     }
     if (permSet.has("reservation:cancel")) {
-      actions.push({ action: "cancel", label: "Annuler", tone: "secondary", requiresReason: true });
+      actions.push({
+        action: "cancel",
+        label: isEn ? "Cancel" : "Annuler",
+        tone: "secondary",
+        requiresReason: true,
+      });
     }
     return actions;
   }
 
   if (state === "confirmed") {
     if (permSet.has("reservation:check_in")) {
-      actions.push({ action: "check-in", label: "Enregistrer l'arrivée", tone: "primary" });
+      actions.push({
+        action: "check-in",
+        label: isEn ? "Check in" : "Enregistrer l'arrivée",
+        tone: "primary",
+      });
     }
     if (permSet.has("reservation:seat")) {
-      actions.push({ action: "seat", label: "Installer en salle", tone: "secondary" });
+      actions.push({
+        action: "seat",
+        label: isEn ? "Seat party" : "Installer en salle",
+        tone: "secondary",
+      });
     }
     if (permSet.has("reservation:no_show")) {
       actions.push({ action: "no-show", label: "No-show", tone: "danger" });
     }
     if (permSet.has("reservation:cancel")) {
-      actions.push({ action: "cancel", label: "Annuler", tone: "secondary", requiresReason: true });
+      actions.push({
+        action: "cancel",
+        label: isEn ? "Cancel" : "Annuler",
+        tone: "secondary",
+        requiresReason: true,
+      });
     }
     return actions;
   }
 
   if (state === "checked_in") {
     if (permSet.has("reservation:seat")) {
-      actions.push({ action: "seat", label: "Installer en salle", tone: "primary" });
+      actions.push({
+        action: "seat",
+        label: isEn ? "Seat party" : "Installer en salle",
+        tone: "primary",
+      });
     }
     if (permSet.has("reservation:no_show")) {
       actions.push({ action: "no-show", label: "No-show", tone: "danger" });
     }
     if (permSet.has("reservation:cancel")) {
-      actions.push({ action: "cancel", label: "Annuler", tone: "secondary", requiresReason: true });
+      actions.push({
+        action: "cancel",
+        label: isEn ? "Cancel" : "Annuler",
+        tone: "secondary",
+        requiresReason: true,
+      });
     }
     return actions;
   }
 
   if (state === "seated") {
     if (permSet.has("reservation:complete")) {
-      actions.push({ action: "complete", label: "Clôturer la table", tone: "primary" });
+      actions.push({
+        action: "complete",
+        label: isEn ? "Close table" : "Clôturer la table",
+        tone: "primary",
+      });
     }
     return actions;
   }
@@ -218,11 +374,11 @@ export function formatLocalDate(date: Date, timeZone = "Africa/Abidjan"): string
   }
 }
 
-export function formatReadableDateFr(ymd: string): string {
+export function formatReadableDateFr(ymd: string, locale: "fr" | "en" = "fr"): string {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ymd);
   if (!match) return ymd;
   const dt = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
-  return new Intl.DateTimeFormat("fr-FR", {
+  return new Intl.DateTimeFormat(locale === "en" ? "en-GB" : "fr-FR", {
     timeZone: "UTC",
     weekday: "short",
     day: "numeric",

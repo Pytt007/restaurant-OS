@@ -2,7 +2,8 @@ import { Ionicons } from "@expo/vector-icons";
 import React from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { addDaysToIsoDate, formatReadableDateFr } from "../lib/reservation-helpers";
-import { ROS_RADIUS, ROS_SPACING, ROS_TOKENS } from "../theme/tokens";
+import { useMobilePreferences } from "../theme/preferences-context";
+import { ROS_RADIUS, ROS_SPACING } from "../theme/tokens";
 
 export function DateBar({
   date,
@@ -13,17 +14,24 @@ export function DateBar({
   todayDate: string;
   onChangeDate: (nextDate: string) => void;
 }) {
+  const { tokens, locale } = useMobilePreferences();
   const isToday = date === todayDate;
+  const isEn = locale === "en";
 
   return (
-    <View style={styles.row}>
+    <View
+      style={[
+        styles.row,
+        { backgroundColor: tokens.surface, borderColor: tokens.border },
+      ]}
+    >
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="Jour précédent"
+        accessibilityLabel={isEn ? "Previous day" : "Jour précédent"}
         onPress={() => onChangeDate(addDaysToIsoDate(date, -1))}
-        style={styles.navBtn}
+        style={[styles.navBtn, { backgroundColor: tokens.surfaceSubtle }]}
       >
-        <Ionicons name="chevron-back" size={18} color={ROS_TOKENS.ink} />
+        <Ionicons name="chevron-back" size={18} color={tokens.ink} />
       </Pressable>
 
       <Pressable
@@ -31,18 +39,29 @@ export function DateBar({
         onPress={() => onChangeDate(todayDate)}
         style={styles.centerBtn}
       >
-        <Ionicons name="calendar-outline" size={15} color={ROS_TOKENS.brandPrimary} />
-        <Text style={styles.dateText}>{formatReadableDateFr(date)}</Text>
-        {!isToday ? <Text style={styles.todayChip}>Aujourd&apos;hui</Text> : null}
+        <Ionicons name="calendar-outline" size={15} color={tokens.brandPrimary} />
+        <Text style={[styles.dateText, { color: tokens.ink }]}>
+          {formatReadableDateFr(date, locale)}
+        </Text>
+        {!isToday ? (
+          <Text
+            style={[
+              styles.todayChip,
+              { color: tokens.brandPrimary, backgroundColor: tokens.brandCream },
+            ]}
+          >
+            {isEn ? "Today" : "Aujourd'hui"}
+          </Text>
+        ) : null}
       </Pressable>
 
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="Jour suivant"
+        accessibilityLabel={isEn ? "Next day" : "Jour suivant"}
         onPress={() => onChangeDate(addDaysToIsoDate(date, 1))}
-        style={styles.navBtn}
+        style={[styles.navBtn, { backgroundColor: tokens.surfaceSubtle }]}
       >
-        <Ionicons name="chevron-forward" size={18} color={ROS_TOKENS.ink} />
+        <Ionicons name="chevron-forward" size={18} color={tokens.ink} />
       </Pressable>
     </View>
   );
@@ -53,9 +72,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: ROS_SPACING.sm,
-    backgroundColor: ROS_TOKENS.surface,
     borderWidth: 1,
-    borderColor: ROS_TOKENS.border,
     borderRadius: ROS_RADIUS.md,
     padding: 4,
   },
@@ -65,7 +82,6 @@ const styles = StyleSheet.create({
     borderRadius: ROS_RADIUS.sm,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: ROS_TOKENS.surfaceSubtle,
   },
   centerBtn: {
     flex: 1,
@@ -79,14 +95,11 @@ const styles = StyleSheet.create({
   dateText: {
     fontSize: 14,
     fontWeight: "700",
-    color: ROS_TOKENS.ink,
     textTransform: "capitalize",
   },
   todayChip: {
     fontSize: 11,
     fontWeight: "700",
-    color: ROS_TOKENS.brandPrimary,
-    backgroundColor: ROS_TOKENS.brandCream,
     paddingHorizontal: 8,
     paddingVertical: 2,
     borderRadius: ROS_RADIUS.pill,

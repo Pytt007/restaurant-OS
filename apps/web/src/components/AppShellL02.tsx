@@ -2,6 +2,8 @@
 
 import { NavIcon } from "@/components/AppNavIcons";
 import { BrandLogo } from "@/components/BrandLogo";
+import { PreferenceControls, usePreferences } from "@/components/PreferencesProvider";
+import { RestaurantAvatar } from "@/components/RestaurantAvatar";
 import {
   clearCachedMeSession,
   setCachedMeSession,
@@ -39,6 +41,8 @@ const INITIAL_LOADING_ME: MeResponseData = {
 };
 
 interface AppNavDefinition extends AppShellNavItem {
+  readonly labelEn: string;
+  readonly sectionEn?: string;
   readonly iconName: string;
   readonly requiresRestaurant?: boolean;
   readonly requiresProOrPremium?: boolean;
@@ -53,7 +57,9 @@ const NAV_DEFINITIONS: readonly AppNavDefinition[] = [
   {
     href: "/app/vue-ensemble",
     label: "Tableau de bord",
+    labelEn: "Dashboard",
     section: "Au quotidien",
+    sectionEn: "Daily operations",
     iconName: "grid",
     requiresRestaurant: true,
     requiredAnyPermissions: ["dashboard:read"],
@@ -61,7 +67,9 @@ const NAV_DEFINITIONS: readonly AppNavDefinition[] = [
   {
     href: "/app/calendrier",
     label: "Calendrier",
+    labelEn: "Calendar",
     section: "Au quotidien",
+    sectionEn: "Daily operations",
     iconName: "calendar",
     requiresRestaurant: true,
     requiredAnyPermissions: ["reservation:read"],
@@ -69,7 +77,9 @@ const NAV_DEFINITIONS: readonly AppNavDefinition[] = [
   {
     href: "/app/reservations",
     label: "Réservations",
+    labelEn: "Bookings",
     section: "Au quotidien",
+    sectionEn: "Daily operations",
     iconName: "list",
     requiresRestaurant: true,
     requiredAnyPermissions: ["reservation:read"],
@@ -77,7 +87,9 @@ const NAV_DEFINITIONS: readonly AppNavDefinition[] = [
   {
     href: "/app/notifications",
     label: "Rappels & emails",
+    labelEn: "Reminders & emails",
     section: "Au quotidien",
+    sectionEn: "Daily operations",
     iconName: "bell",
     requiresRestaurant: true,
     requiredAnyPermissions: ["dashboard:read"],
@@ -85,7 +97,9 @@ const NAV_DEFINITIONS: readonly AppNavDefinition[] = [
   {
     href: "/app/salle",
     label: "Salle & tables",
+    labelEn: "Floor & tables",
     section: "Mon restaurant",
+    sectionEn: "My restaurant",
     iconName: "table",
     requiresRestaurant: true,
     requiredAnyPermissions: ["table:read", "table:write", "zone:write"],
@@ -93,7 +107,9 @@ const NAV_DEFINITIONS: readonly AppNavDefinition[] = [
   {
     href: "/app/horaires",
     label: "Horaires",
+    labelEn: "Schedules",
     section: "Mon restaurant",
+    sectionEn: "My restaurant",
     iconName: "clock",
     requiresRestaurant: true,
     requiredAnyPermissions: ["table:read", "schedule:write"],
@@ -101,7 +117,9 @@ const NAV_DEFINITIONS: readonly AppNavDefinition[] = [
   {
     href: "/app/clients",
     label: "Clients",
+    labelEn: "Guests",
     section: "Mon restaurant",
+    sectionEn: "My restaurant",
     iconName: "users",
     requiresRestaurant: true,
     requiredAnyPermissions: ["customer:read"],
@@ -109,7 +127,9 @@ const NAV_DEFINITIONS: readonly AppNavDefinition[] = [
   {
     href: "/app/rapports",
     label: "Rapports",
+    labelEn: "Reports",
     section: "Analyses",
+    sectionEn: "Analytics",
     iconName: "chart",
     requiresRestaurant: true,
     requiresProOrPremium: true,
@@ -118,7 +138,9 @@ const NAV_DEFINITIONS: readonly AppNavDefinition[] = [
   {
     href: "/app/audit",
     label: "Historique d’activité",
+    labelEn: "Activity log",
     section: "Analyses",
+    sectionEn: "Analytics",
     iconName: "shield",
     requiresPremiumOrAdmin: true,
     requiredAnyPermissions: ["audit:read"],
@@ -126,7 +148,9 @@ const NAV_DEFINITIONS: readonly AppNavDefinition[] = [
   {
     href: "/app/equipe",
     label: "Mon équipe",
+    labelEn: "My team",
     section: "Paramètres",
+    sectionEn: "Settings",
     iconName: "team",
     requiresRestaurant: true,
     requiredAnyPermissions: ["member:read"],
@@ -134,7 +158,9 @@ const NAV_DEFINITIONS: readonly AppNavDefinition[] = [
   {
     href: "/app/roles",
     label: "Rôles & accès",
+    labelEn: "Roles & access",
     section: "Paramètres",
+    sectionEn: "Settings",
     iconName: "key",
     requiresRestaurant: true,
     requiredAnyPermissions: ["role:read"],
@@ -142,7 +168,9 @@ const NAV_DEFINITIONS: readonly AppNavDefinition[] = [
   {
     href: "/app/abonnement",
     label: "Abonnement",
+    labelEn: "Subscription",
     section: "Paramètres",
+    sectionEn: "Settings",
     iconName: "crown",
     requiresRestaurant: true,
     requiredAnyPermissions: ["billing:change", "member:read"],
@@ -150,7 +178,9 @@ const NAV_DEFINITIONS: readonly AppNavDefinition[] = [
   {
     href: "/app/import",
     label: "Importer",
+    labelEn: "Import",
     section: "Paramètres",
+    sectionEn: "Settings",
     iconName: "upload",
     requiresRestaurant: true,
     requiresPrimaryOwner: true,
@@ -159,7 +189,9 @@ const NAV_DEFINITIONS: readonly AppNavDefinition[] = [
   {
     href: "/app/export",
     label: "Exporter",
+    labelEn: "Export",
     section: "Paramètres",
+    sectionEn: "Settings",
     iconName: "download",
     requiresRestaurant: true,
     requiresPrimaryOwner: true,
@@ -168,17 +200,35 @@ const NAV_DEFINITIONS: readonly AppNavDefinition[] = [
   {
     href: "/app/transfert-propriete",
     label: "Céder l’établissement",
+    labelEn: "Transfer ownership",
     section: "Paramètres",
+    sectionEn: "Settings",
     iconName: "transfer",
     requiresRestaurant: true,
     requiresOwnerOrTransferRecipient: true,
   },
-  { href: "/app", label: "Profil & sécurité", section: "Mon compte", iconName: "settings" },
-  { href: "/app/onboarding", label: "Ajouter un restaurant", section: "Mon compte", iconName: "plus" },
+  {
+    href: "/app",
+    label: "Profil & sécurité",
+    labelEn: "Profile & security",
+    section: "Mon compte",
+    sectionEn: "My account",
+    iconName: "settings",
+  },
+  {
+    href: "/app/onboarding",
+    label: "Ajouter un restaurant",
+    labelEn: "Add a restaurant",
+    section: "Mon compte",
+    sectionEn: "My account",
+    iconName: "plus",
+  },
   {
     href: "/app/admin/finance",
     label: "Admin Finance SaaS",
+    labelEn: "SaaS Finance Admin",
     section: "Super Admin SaaS",
+    sectionEn: "SaaS Super Admin",
     iconName: "finance",
     requiresSaasAdmin: true,
   },
@@ -187,18 +237,23 @@ const NAV_DEFINITIONS: readonly AppNavDefinition[] = [
 const COMPACT_STORAGE_KEY = "ros_ui_compact";
 const PRIVACY_STORAGE_KEY = "ros_ui_hide_values";
 
-function formatRoleLabelFr(roleCode: string | undefined, isSaasAdmin: boolean): string {
+function formatRoleLabel(
+  roleCode: string | undefined,
+  isSaasAdmin: boolean,
+  locale: "fr" | "en",
+): string {
+  const isEn = locale === "en";
   switch (roleCode) {
     case "owner":
-      return "Propriétaire";
+      return isEn ? "Owner" : "Propriétaire";
     case "manager":
       return "Manager";
     case "receptionist":
-      return "Réceptionniste";
+      return isEn ? "Receptionist" : "Réceptionniste";
     case "custom":
-      return "Rôle personnalisé";
+      return isEn ? "Custom role" : "Rôle personnalisé";
     default:
-      return isSaasAdmin ? "Super Admin SaaS" : "Collaborateur";
+      return isSaasAdmin ? "Super Admin SaaS" : isEn ? "Staff member" : "Collaborateur";
   }
 }
 
@@ -211,9 +266,10 @@ function getInitials(name: string): string {
     .join("");
 }
 
-function formatTodayInTimezone(timeZone: string): string {
+function formatTodayInTimezone(timeZone: string, locale: "fr" | "en"): string {
+  const intlLoc = locale === "en" ? "en-GB" : "fr-FR";
   try {
-    return new Intl.DateTimeFormat("fr-FR", {
+    return new Intl.DateTimeFormat(intlLoc, {
       timeZone,
       weekday: "short",
       day: "numeric",
@@ -221,7 +277,7 @@ function formatTodayInTimezone(timeZone: string): string {
       year: "numeric",
     }).format(new Date());
   } catch {
-    return new Intl.DateTimeFormat("fr-FR", {
+    return new Intl.DateTimeFormat(intlLoc, {
       weekday: "short",
       day: "numeric",
       month: "short",
@@ -277,6 +333,7 @@ export function AppShellL02({ me, children }: AppShellL02Props) {
 function AppShellL02Inner({ me, children }: AppShellL02Props) {
   const pathname = usePathname();
   const router = useRouter();
+  const { theme, toggleTheme, locale, toggleLocale } = usePreferences();
   const [loggingOut, setLoggingOut] = useState(false);
   const [globalSearch, setGlobalSearch] = useState("");
   const [openPopover, setOpenPopover] = useState<"notifications" | "profile" | null>(null);
@@ -290,18 +347,27 @@ function AppShellL02Inner({ me, children }: AppShellL02Props) {
     me.restaurants.find((r) => r.id === me.activeRestaurantId) ?? null;
 
   const activeTimezone = activeRestaurant?.timezone ?? "Africa/Abidjan";
-  const todayFormatted = useMemo(() => formatTodayInTimezone(activeTimezone), [activeTimezone]);
+  const todayFormatted = useMemo(
+    () => formatTodayInTimezone(activeTimezone, locale),
+    [activeTimezone, locale],
+  );
   const userInitials = useMemo(() => getInitials(me.user.name), [me.user.name]);
-  const roleLabel = formatRoleLabelFr(activeRestaurant?.roleCode, me.isSaasAdmin);
+  const roleLabel = formatRoleLabel(activeRestaurant?.roleCode, me.isSaasAdmin, locale);
 
   // Titre de l'onglet navigateur cohérent par vue (FIX-07)
   useEffect(() => {
     const matched = NAV_DEFINITIONS.find((item) => item.href === pathname);
-    const sectionTitle = matched?.label ?? "Espace restaurateur";
+    const sectionTitle = matched
+      ? locale === "en"
+        ? matched.labelEn
+        : matched.label
+      : locale === "en"
+        ? "Restaurant workspace"
+        : "Espace restaurateur";
     document.title = activeRestaurant
       ? `${sectionTitle} — ${activeRestaurant.name} | DJI'DÈDI`
       : `${sectionTitle} — DJI'DÈDI`;
-  }, [pathname, activeRestaurant]);
+  }, [pathname, activeRestaurant, locale]);
 
   // Synchronisation des préférences d'affichage locales (purement visuelles, localStorage)
   useEffect(() => {
@@ -426,10 +492,10 @@ function AppShellL02Inner({ me, children }: AppShellL02Props) {
       return false;
     }
     return true;
-  }).map(({ href, label, section, iconName }) => ({
+  }).map(({ href, label, labelEn, section, sectionEn, iconName }) => ({
     href,
-    label,
-    section,
+    label: locale === "en" ? labelEn : label,
+    section: locale === "en" ? (sectionEn ?? section) : section,
     icon: <NavIcon name={iconName} className="h-4 w-4" />,
   }));
 
@@ -482,15 +548,22 @@ function AppShellL02Inner({ me, children }: AppShellL02Props) {
       brandName="DJI'DÈDI"
       brandSubtitle=""
       brandBadge={
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex items-center gap-2">
           {activeRestaurant ? (
             <>
-              <span className="inline-flex items-center rounded-full border border-[#FF8604]/35 bg-[#FF8604]/12 px-2.5 py-0.5 text-[10px] font-bold tracking-wider text-[var(--ros-brand-gold)] uppercase">
-                {activeRestaurant.currentPlanCode}
-              </span>
-              <span className="max-w-[130px] truncate text-xs font-medium text-[#D4D4D8]">
-                {activeRestaurant.name}
-              </span>
+              <RestaurantAvatar
+                name={activeRestaurant.name}
+                logoUrl={activeRestaurant.logoUrl}
+                size="xs"
+              />
+              <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                <span className="inline-flex items-center rounded-full border border-[#FF8604]/35 bg-[#FF8604]/12 px-2 py-0.5 text-[10px] font-bold tracking-wider text-[var(--ros-brand-gold)] uppercase">
+                  {activeRestaurant.currentPlanCode}
+                </span>
+                <span className="max-w-[115px] truncate text-xs font-medium text-[#D4D4D8]">
+                  {activeRestaurant.name}
+                </span>
+              </div>
             </>
           ) : (
             <span className="inline-flex items-center rounded-full border border-white/15 bg-white/[0.08] px-2.5 py-0.5 text-[10px] font-bold tracking-wider text-[#E4E4E7] uppercase">
@@ -531,8 +604,16 @@ function AppShellL02Inner({ me, children }: AppShellL02Props) {
                 type="search"
                 value={globalSearch}
                 onChange={(e) => setGlobalSearch(e.target.value)}
-                placeholder="Rechercher une réservation, un client…"
-                aria-label="Rechercher une réservation ou un client"
+                placeholder={
+                  locale === "en"
+                    ? "Search a booking or guest…"
+                    : "Rechercher une réservation, un client…"
+                }
+                aria-label={
+                  locale === "en"
+                    ? "Search a booking or guest"
+                    : "Rechercher une réservation ou un client"
+                }
                 className="h-full min-h-[38px] w-full min-w-0 border-0 bg-transparent py-2 text-xs text-[#F4F4F5] outline-none placeholder:text-[#84848D]"
               />
               <kbd className="hidden rounded border border-white/15 px-1.5 py-0.5 font-mono text-[10px] text-[#9A9AA3] sm:inline-block">
@@ -547,15 +628,17 @@ function AppShellL02Inner({ me, children }: AppShellL02Props) {
         )
       }
       topbarRight={
-        <div ref={popoverRootRef} className="flex items-center gap-2 sm:gap-3">
+        <div ref={popoverRootRef} className="flex items-center gap-2 sm:gap-2.5">
           {/* Date réelle dans le fuseau IANA du restaurant actif */}
           <div
-            className="hidden items-center gap-2 rounded-[8px] border border-white/[0.07] bg-[var(--ros-shell-surface)] px-3 py-1.5 text-xs text-[#D4D4D8] md:flex"
+            className="hidden items-center gap-2 rounded-[8px] border border-white/[0.07] bg-[var(--ros-shell-surface)] px-3 py-1.5 text-xs text-[#D4D4D8] xl:flex"
             title={`Fuseau horaire : ${activeTimezone}`}
           >
             <NavIcon name="calendar" className="h-3.5 w-3.5 text-[var(--ros-brand-gold)]" />
             <span className="capitalize whitespace-nowrap">{todayFormatted}</span>
           </div>
+
+          <PreferenceControls tone="dark" />
 
           {/* Popover Notifications & raccourcis */}
           {activeRestaurant ? (
@@ -581,28 +664,34 @@ function AppShellL02Inner({ me, children }: AppShellL02Props) {
                 <section
                   id="ros-topbar-notifications"
                   aria-label="Raccourcis notifications"
-                  className="ros-anim-popover fixed top-[72px] right-4 z-40 w-[min(300px,calc(100vw-32px))] rounded-[14px] border border-[var(--ros-border)] bg-white p-4 text-[var(--ros-ink)] shadow-2xl sm:absolute sm:top-11 sm:right-0"
+                  className="ros-anim-popover fixed top-[72px] right-4 z-40 w-[min(300px,calc(100vw-32px))] rounded-[14px] border border-[var(--ros-border)] bg-[var(--ros-surface)] p-4 text-[var(--ros-ink)] shadow-2xl sm:absolute sm:top-11 sm:right-0"
                 >
                   <h2 className="text-sm font-bold text-[var(--ros-ink)]">
-                    Suivi des notifications
+                    {locale === "en" ? "Notifications overview" : "Suivi des notifications"}
                   </h2>
                   <p className="mt-1 text-xs leading-relaxed text-[var(--ros-text-muted)]">
-                    Établissement actif : <strong>{activeRestaurant.name}</strong> ({activeTimezone}
-                    ).
+                    {locale === "en" ? "Active venue:" : "Établissement actif :"}{" "}
+                    <strong>{activeRestaurant.name}</strong> ({activeTimezone}).
                   </p>
                   <div className="mt-3 flex flex-col gap-2 border-t border-[var(--ros-border)] pt-3">
                     <Link
                       href="/app/notifications"
-                      className="flex min-h-[38px] items-center justify-between rounded-[9px] bg-[var(--ros-bg)] px-3 py-2 text-xs font-semibold text-[var(--ros-ink)] hover:bg-[#ECECEF]"
+                      className="flex min-h-[38px] items-center justify-between rounded-[9px] bg-[var(--ros-bg)] px-3 py-2 text-xs font-semibold text-[var(--ros-ink)] hover:opacity-85"
                     >
-                      <span>File des notifications &amp; rappels</span>
+                      <span>
+                        {locale === "en"
+                          ? "Notification queue & reminders"
+                          : "File des notifications & rappels"}
+                      </span>
                       <span aria-hidden="true">→</span>
                     </Link>
                     <Link
                       href="/app/reservations?state=pending"
-                      className="flex min-h-[38px] items-center justify-between rounded-[9px] bg-[var(--ros-bg)] px-3 py-2 text-xs font-semibold text-[var(--ros-ink)] hover:bg-[#ECECEF]"
+                      className="flex min-h-[38px] items-center justify-between rounded-[9px] bg-[var(--ros-bg)] px-3 py-2 text-xs font-semibold text-[var(--ros-ink)] hover:opacity-85"
                     >
-                      <span>Demandes en attente</span>
+                      <span>
+                        {locale === "en" ? "Pending requests" : "Demandes en attente"}
+                      </span>
                       <span aria-hidden="true">→</span>
                     </Link>
                   </div>
@@ -643,7 +732,7 @@ function AppShellL02Inner({ me, children }: AppShellL02Props) {
             {openPopover === "profile" ? (
               <div
                 id="ros-topbar-profile"
-                className="ros-anim-popover fixed top-[72px] right-4 z-40 w-[min(280px,calc(100vw-32px))] rounded-[14px] border border-[var(--ros-border)] bg-white p-4 text-[var(--ros-ink)] shadow-2xl sm:absolute sm:top-11 sm:right-0"
+                className="ros-anim-popover fixed top-[72px] right-4 z-40 w-[min(280px,calc(100vw-32px))] rounded-[14px] border border-[var(--ros-border)] bg-[var(--ros-surface)] p-4 text-[var(--ros-ink)] shadow-2xl sm:absolute sm:top-11 sm:right-0"
               >
                 <div className="border-b border-[var(--ros-border)] pb-3">
                   <p className="truncate text-sm font-bold text-[var(--ros-ink)]">{me.user.name}</p>
@@ -667,10 +756,45 @@ function AppShellL02Inner({ me, children }: AppShellL02Props) {
                 {/* Préférences d'affichage purement visuelles (localStorage) */}
                 <div className="space-y-2.5 border-b border-[var(--ros-border)] py-3">
                   <p className="text-[10px] font-bold tracking-wider text-[var(--ros-text-muted)] uppercase">
-                    Affichage local
+                    {locale === "en" ? "Display & language" : "Affichage & langue"}
                   </p>
                   <div className="flex items-center justify-between gap-2 text-xs">
-                    <span className="font-medium text-[var(--ros-ink)]">Affichage compact</span>
+                    <span className="font-medium text-[var(--ros-ink)]">
+                      {locale === "en" ? "Dark mode" : "Mode sombre"}
+                    </span>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={theme === "dark"}
+                      aria-label={locale === "en" ? "Toggle dark mode" : "Activer le mode sombre"}
+                      onClick={toggleTheme}
+                      className={`relative h-5 w-9 shrink-0 rounded-full transition-colors ${
+                        theme === "dark" ? "bg-[var(--ros-brand-accent)]" : "bg-[#D4D4D8]"
+                      }`}
+                    >
+                      <span
+                        className={`block h-4 w-4 translate-y-[2px] rounded-full bg-white shadow-xs transition-transform ${
+                          theme === "dark" ? "translate-x-[18px]" : "translate-x-[2px]"
+                        }`}
+                      />
+                    </button>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className="font-medium text-[var(--ros-ink)]">
+                      {locale === "en" ? "Language" : "Langue"}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={toggleLocale}
+                      className="rounded-full border border-[var(--ros-border)] bg-[var(--ros-bg)] px-2.5 py-0.5 text-[11px] font-bold text-[var(--ros-ink)] hover:border-[var(--ros-brand-primary)]"
+                    >
+                      {locale === "en" ? "English (EN)" : "Français (FR)"}
+                    </button>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className="font-medium text-[var(--ros-ink)]">
+                      {locale === "en" ? "Compact view" : "Affichage compact"}
+                    </span>
                     <button
                       type="button"
                       role="switch"
@@ -716,7 +840,9 @@ function AppShellL02Inner({ me, children }: AppShellL02Props) {
                     href="/app"
                     className="flex min-h-[36px] items-center justify-between rounded-[8px] px-2.5 py-1.5 text-xs font-semibold text-[var(--ros-ink)] hover:bg-[var(--ros-bg)]"
                   >
-                    <span>Contexte &amp; Sécurité</span>
+                    <span>
+                      {locale === "en" ? "Profile & security" : "Contexte & Sécurité"}
+                    </span>
                     <span aria-hidden="true">→</span>
                   </Link>
                   <ActionButton
@@ -725,7 +851,13 @@ function AppShellL02Inner({ me, children }: AppShellL02Props) {
                     disabled={loggingOut}
                     className="mt-2 w-full"
                   >
-                    {loggingOut ? "Déconnexion..." : "Déconnexion"}
+                    {loggingOut
+                      ? locale === "en"
+                        ? "Signing out..."
+                        : "Déconnexion..."
+                      : locale === "en"
+                        ? "Sign out"
+                        : "Déconnexion"}
                   </ActionButton>
                 </div>
               </div>
@@ -738,16 +870,19 @@ function AppShellL02Inner({ me, children }: AppShellL02Props) {
           <div className="rounded-[14px] border border-white/[0.06] bg-gradient-to-br from-[#282826] to-[#1B1B1B] p-3.5">
             <NavIcon name="crown" className="h-5 w-5 text-[var(--ros-brand-accent)]" />
             <strong className="mt-2 block text-xs font-bold text-[#F4F4F5]">
-              Formule {activeRestaurant?.currentPlanCode.toUpperCase()}
+              {locale === "en" ? "Plan" : "Formule"}{" "}
+              {activeRestaurant?.currentPlanCode.toUpperCase()}
             </strong>
             <p className="mt-1 text-[11px] leading-relaxed text-[#A1A1AA]">
-              Consultez vos quotas, options salle 2D et formules disponibles.
+              {locale === "en"
+                ? "Review your quotas, 2D floor plan options, and available plans."
+                : "Consultez vos quotas, options salle 2D et formules disponibles."}
             </p>
             <Link
               href="/app/abonnement"
               className="mt-3 flex min-h-[34px] w-full items-center justify-between rounded-full bg-[var(--ros-brand-accent)] px-3 py-1.5 text-[11px] font-bold text-[#140B02] transition-colors hover:bg-[var(--ros-brand-gold)]"
             >
-              <span>Gérer l&apos;abonnement</span>
+              <span>{locale === "en" ? "Manage subscription" : "Gérer l'abonnement"}</span>
               <NavIcon name="arrow" className="h-3.5 w-3.5" />
             </Link>
           </div>
@@ -769,7 +904,7 @@ function AppShellL02Inner({ me, children }: AppShellL02Props) {
               disabled={loggingOut}
               className="text-[11px] font-semibold text-[#A8A8AD] underline hover:text-white disabled:opacity-50"
             >
-              {loggingOut ? "..." : "Déconnexion"}
+              {loggingOut ? "..." : locale === "en" ? "Sign out" : "Déconnexion"}
             </button>
           </div>
         </div>

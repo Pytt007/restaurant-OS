@@ -92,6 +92,8 @@ export const crmCustomerItemSchema = z.object({
   completedVisitsCount: z.number().int().nonnegative(),
   totalReservationsCount: z.number().int().nonnegative(),
   noShowCount: z.number().int().nonnegative(),
+  totalSpendXof: z.number().int().nonnegative().optional(),
+  averageTicketXof: z.number().int().nonnegative().optional(),
   createdAt: z.string().datetime(),
   updatedAt: z.string().datetime(),
 });

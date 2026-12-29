@@ -167,6 +167,7 @@ export const depositPaymentMethodSchema = z.enum([
   "mtn",
   "moov",
   "djamo",
+  "card",
 ]);
 export type DepositPaymentMethodDto = z.infer<typeof depositPaymentMethodSchema>;
 
@@ -184,6 +185,7 @@ export type DepositRefundCutoffHoursDto = z.infer<typeof depositRefundCutoffHour
 
 export const depositStateSchema = z.enum([
   "pending",
+  "authorized_hold",
   "paid",
   "failed",
   "expired",
@@ -199,6 +201,8 @@ export const publicDepositPolicySchema = z.object({
   amountXof: z.number().int().min(500).max(500000),
   refundCutoffHours: depositRefundCutoffHoursSchema,
   simulatorAvailable: z.boolean().optional(),
+  cardEnabled: z.boolean().optional(),
+  cardHoldOnly: z.boolean().optional(),
 });
 export type PublicDepositPolicyDto = z.infer<typeof publicDepositPolicySchema>;
 
@@ -208,7 +212,13 @@ export const reservationDepositSummarySchema = z.object({
   amountXof: z.number().int().positive(),
   currency: z.literal("XOF"),
   paymentMethod: depositPaymentMethodSchema,
-  provider: z.enum(["jeko_simulator", "jeko"]),
+  provider: z.enum([
+    "jeko_simulator",
+    "jeko",
+    "card_simulator",
+    "paystack",
+    "stripe",
+  ]),
   state: depositStateSchema,
   checkoutUrl: z.string().nullable(),
   paidAt: z.string().datetime().nullable(),
@@ -258,7 +268,7 @@ export type InitiateGuestDepositCheckoutBody = z.infer<
 >;
 
 export const staffManageDepositBodySchema = z.object({
-  action: z.enum(["mark_paid", "waive", "mark_refunded"]),
+  action: z.enum(["mark_paid", "capture_hold", "release_hold", "waive", "mark_refunded"]),
   paymentMethod: depositPaymentMethodSchema.optional(),
   notes: z.string().trim().max(300).nullable().optional(),
 });

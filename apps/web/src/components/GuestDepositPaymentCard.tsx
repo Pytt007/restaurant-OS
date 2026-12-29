@@ -17,6 +17,7 @@ const MOBILE_MONEY_METHODS: Array<{
   { code: "mtn", label: "MTN MoMo" },
   { code: "moov", label: "Moov Money" },
   { code: "djamo", label: "Djamo" },
+  { code: "card", label: "Carte Visa / Mastercard (Empreinte CB)" },
 ];
 
 export function formatDepositXof(amount: number): string {
@@ -51,6 +52,7 @@ export function GuestDepositPaymentCard({
   const [error, setError] = useState<string | null>(null);
 
   const isPaid = deposit.state === "paid";
+  const isHold = deposit.state === "authorized_hold";
   const isWaived = deposit.state === "waived";
   const isRefunded = deposit.state === "refunded";
   const needsPayment = deposit.state === "pending" || deposit.state === "failed";
@@ -105,7 +107,11 @@ export function GuestDepositPaymentCard({
         return;
       }
 
-      if (json.data.simulatedPaid || json.data.deposit.state === "paid") {
+      if (
+        json.data.simulatedPaid ||
+        json.data.deposit.state === "paid" ||
+        json.data.deposit.state === "authorized_hold"
+      ) {
         onPaid?.({
           deposit: json.data.deposit,
           reservationState: json.data.reservationState,
@@ -152,6 +158,10 @@ export function GuestDepositPaymentCard({
             <StatusBadge variant="success">
               {tr("✓ Acompte réglé", "✓ Deposit paid")}
             </StatusBadge>
+          ) : isHold ? (
+            <StatusBadge variant="success">
+              {tr("✓ Empreinte CB active (0 débité)", "✓ Card hold active (0 charged)")}
+            </StatusBadge>
           ) : isWaived ? (
             <StatusBadge variant="success">
               {tr("Exonéré", "Waived")}
@@ -171,6 +181,13 @@ export function GuestDepositPaymentCard({
           {tr(
             `Votre acompte (${deposit.paymentMethod.toUpperCase()}) a bien été reçu et votre table est garantie.`,
             `Your deposit (${deposit.paymentMethod.toUpperCase()}) has been received and your table is guaranteed.`,
+          )}
+        </p>
+      ) : isHold ? (
+        <p className="mt-2 text-xs text-[var(--ros-ink)]">
+          {tr(
+            "Votre empreinte Carte Bancaire (0 FCFA débité aujourd'hui) est enregistrée et votre réservation est confirmée. Aucun prélèvement n'a lieu si vous honorez votre réservation.",
+            "Your bank card hold (0 XOF charged today) is active and your booking is confirmed. Nothing is charged when you attend.",
           )}
         </p>
       ) : needsPayment ? (

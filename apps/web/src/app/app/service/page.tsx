@@ -52,8 +52,11 @@ export default function LiveServiceTabletPage() {
   const [walkInGuestName, setWalkInGuestName] = useState("");
   const [walkInPhone, setWalkInPhone] = useState("");
 
-  // Barre de scan / saisie code ROS- ou EVT-
+  // Barre de scan / saisie code ROS-, EVT- ou PASS-
   const [quickCode, setQuickCode] = useState("");
+
+  // Clôture d'addition rapide POS (A5 — alimente le ticket moyen CRM)
+  const [closeBillXof, setCloseBillXof] = useState("");
 
   const [feedback, setFeedback] = useState<{
     type: "success" | "danger";
@@ -248,6 +251,48 @@ export default function LiveServiceTabletPage() {
       setFeedback({
         type: "danger",
         message: err instanceof Error ? err.message : "Transition refusée.",
+      });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleCloseBillAndReleaseTable(reservationId: string) {
+    if (!restaurantId) return;
+    setBusy(true);
+    setFeedback(null);
+    try {
+      const amount = Number(closeBillXof);
+      if (Number.isFinite(amount) && amount > 0) {
+        const res = await fetch(`/api/v1/restaurants/${restaurantId}/pos-bills`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            reservationId,
+            amountXof: Math.round(amount),
+            paymentChannel: "mixed",
+            completeReservation: true,
+          }),
+        });
+        if (!res.ok) {
+          const json = (await res.json().catch(() => ({}))) as { error?: { message?: string } };
+          throw new Error(json.error?.message ?? "Clôture d'addition impossible.");
+        }
+        setCloseBillXof("");
+        await loadSnapshot();
+        setFeedback({
+          type: "success",
+          message: tr(
+            `Addition de ${Math.round(amount).toLocaleString("fr-FR")} FCFA enregistrée dans le CRM et table libérée ✓`,
+            `Bill of ${Math.round(amount).toLocaleString("fr-FR")} XOF recorded in CRM and table released ✓`,
+          ),
+        });
+        return;
+      }
+    } catch (err) {
+      setFeedback({
+        type: "danger",
+        message: err instanceof Error ? err.message : "Erreur POS.",
       });
     } finally {
       setBusy(false);
@@ -803,20 +848,51 @@ export default function LiveServiceTabletPage() {
                               </ActionButton>
                             ) : null}
                             {selectedTableReservation.state === "seated" ? (
-                              <ActionButton
-                                variant="primary"
-                                className="flex-1"
-                                disabled={busy}
-                                onClick={() =>
-                                  void handleReservationAction(
-                                    selectedTableReservation.id,
-                                    selectedTableReservation.version,
-                                    "complete",
-                                  )
-                                }
-                              >
-                                {tr("Libérer la table ✓", "Release table ✓")}
-                              </ActionButton>
+                              <div className="flex w-full flex-col gap-2">
+                                <FieldInput
+                                  id="live-pos-bill-xof"
+                                  type="number"
+                                  min={0}
+                                  step={500}
+                                  label={tr(
+                                    "Addition encaissée FCFA (optionnel — enrichit le ticket moyen CRM)",
+                                    "Final bill XOF (optional — updates CRM avg ticket)",
+                                  )}
+                                  placeholder="Ex. 45000"
+                                  value={closeBillXof}
+                                  onChange={(e) => setCloseBillXof(e.target.value)}
+                                />
+                                {Number(closeBillXof) > 0 ? (
+                                  <ActionButton
+                                    variant="primary"
+                                    disabled={busy}
+                                    onClick={() =>
+                                      void handleCloseBillAndReleaseTable(
+                                        selectedTableReservation.id,
+                                      )
+                                    }
+                                  >
+                                    {tr(
+                                      "Encaisser dans le CRM & Libérer la table ✓",
+                                      "Record bill in CRM & Release table ✓",
+                                    )}
+                                  </ActionButton>
+                                ) : (
+                                  <ActionButton
+                                    variant="primary"
+                                    disabled={busy}
+                                    onClick={() =>
+                                      void handleReservationAction(
+                                        selectedTableReservation.id,
+                                        selectedTableReservation.version,
+                                        "complete",
+                                      )
+                                    }
+                                  >
+                                    {tr("Libérer la table ✓", "Release table ✓")}
+                                  </ActionButton>
+                                )}
+                              </div>
                             ) : null}
                           </div>
                         ) : null}

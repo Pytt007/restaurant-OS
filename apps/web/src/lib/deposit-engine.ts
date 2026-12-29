@@ -28,9 +28,11 @@ import {
 import { actorHasPermission, hashToken, type TenantActor } from "@/lib/rbac";
 import { transitionReservationInTransaction } from "@/lib/reservation-engine";
 import type {
+  CardGuaranteeSettingsData,
   DepositPaymentMethodDto,
   DepositSettingsData,
   DepositStateDto,
+  PutCardGuaranteeSettingsBody,
   PutDepositSettingsBody,
   ReservationDepositSummaryDto,
 } from "@ros/contracts";
@@ -46,6 +48,7 @@ import {
   type ReservationState,
 } from "@ros/domain";
 import {
+  CardGuaranteeGateway,
   JekoLiveGateway,
   JekoProductionBlockedError,
   parseLiveJekoWebhookPayload,
@@ -358,6 +361,10 @@ function buildRestaurantJekoGateway(params: {
     const mult = process.env.JEKO_AMOUNT_MULTIPLIER?.trim()
       ? Number.parseInt(process.env.JEKO_AMOUNT_MULTIPLIER.trim(), 10)
       : 100;
+    const jekoMethod =
+      params.paymentMethod && params.paymentMethod !== "card"
+        ? params.paymentMethod
+        : "wave";
     const live = new JekoLiveGateway({
       apiKey: decryptMerchantSecret(params.apiKeyEnc),
       apiKeyId: params.apiKeyId,
@@ -365,7 +372,7 @@ function buildRestaurantJekoGateway(params: {
       storeId: params.storeId,
       webhookSecret: decryptMerchantSecret(params.webhookSecretEnc),
       appBaseUrl: resolveAppBaseUrl(),
-      defaultPaymentMethod: params.paymentMethod ?? "wave",
+      defaultPaymentMethod: jekoMethod,
       amountMultiplier: mult,
     });
     return { gateway: live, amountMultiplier: mult };
@@ -506,6 +513,20 @@ async function finalizeVerifiedDepositPaymentInTx(
         [params.restaurantId, params.reservationId],
       );
     }
+      const hasDayPassBookings = await client.query<{ ok: boolean }>(
+        `SELECT (to_regclass('public.daypass_bookings') IS NOT NULL) AS ok`,
+      );
+      if (hasDayPassBookings.rows[0]?.ok) {
+        await client.query(
+          `UPDATE daypass_bookings
+           SET pass_state = 'valid',
+               updated_at = now()
+           WHERE restaurant_id = $1
+             AND reservation_id = $2
+             AND pass_state = 'pending_payment'`,
+          [params.restaurantId, params.reservationId],
+        );
+      }
     await client.query("RELEASE SAVEPOINT sp_sync_event_ticket_paid");
   } catch {
     await client.query("ROLLBACK TO SAVEPOINT sp_sync_event_ticket_paid").catch(() => undefined);
@@ -629,10 +650,200 @@ export async function initiateGuestDepositCheckout(
     { readOnly: true },
   );
 
-  if (prep.dep.state === "paid" || prep.dep.state === "waived") {
+  if (
+    prep.dep.state === "paid" ||
+    prep.dep.state === "authorized_hold" ||
+    prep.dep.state === "waived"
+  ) {
     return {
       deposit: mapDepositSummary(prep.dep),
       checkoutUrl: null,
+      reservationState: prep.rRow.state,
+      simulatedPaid: false,
+    };
+  }
+
+  // Vague 5 (A4) : Carte Bancaire Visa / Mastercard & Empreinte CB anti no-show
+  if (params.paymentMethod === "card") {
+    const cardCfg = await withTenantTransaction(
+      pool,
+      tokenRow.restaurant_id,
+      async (client) => {
+        const hasCardRes = await client.query<{ ok: boolean }>(
+          `SELECT EXISTS (
+             SELECT 1
+             FROM pg_attribute
+             WHERE attrelid = to_regclass('public.restaurants')
+               AND attname = 'card_payments_enabled'
+               AND NOT attisdropped
+           ) AS ok`,
+        );
+        if (!hasCardRes.rows[0]?.ok) {
+          return {
+            holdOnly: true,
+            mode: "simulator" as const,
+            apiBaseUrl: null,
+            secretKey: null,
+            customerEmail: null,
+          };
+        }
+        const cRes = await client.query<{
+          card_hold_only_enabled: boolean;
+          card_provider: "simulator" | "paystack_byok" | "stripe_byok";
+          card_api_base_url: string | null;
+          card_secret_key_enc: string | null;
+          customer_email: string | null;
+        }>(
+          `SELECT rest.card_hold_only_enabled, rest.card_provider,
+                  rest.card_api_base_url, rest.card_secret_key_enc,
+                  c.email_normalized AS customer_email
+           FROM reservations r
+           INNER JOIN restaurants rest ON rest.id = r.restaurant_id
+           INNER JOIN customers c ON c.id = r.customer_id AND c.restaurant_id = r.restaurant_id
+           WHERE r.restaurant_id = $1 AND r.id = $2
+           LIMIT 1`,
+          [tokenRow.restaurant_id, tokenRow.reservation_id],
+        );
+        const row = cRes.rows[0];
+        return {
+          holdOnly: row ? Boolean(row.card_hold_only_enabled) : true,
+          mode: params.simulateInstantPay
+            ? ("simulator" as const)
+            : (row?.card_provider ?? "simulator"),
+          apiBaseUrl: row?.card_api_base_url ?? null,
+          secretKey: row?.card_secret_key_enc
+            ? decryptMerchantSecret(row.card_secret_key_enc)
+            : null,
+          customerEmail: row?.customer_email ?? null,
+        };
+      },
+      { readOnly: true },
+    );
+
+    const appBaseCard = resolveAppBaseUrl();
+    const returnBaseCard = `${appBaseCard}/reservations/${encodeURIComponent(normalizedRef)}`;
+    const cardGateway = new CardGuaranteeGateway({
+      mode: cardCfg.mode,
+      apiBaseUrl: cardCfg.apiBaseUrl,
+      secretKey: cardCfg.secretKey,
+      allowInsecureHttp: process.env.APP_ENV === "local",
+    });
+    const cardInit = await cardGateway.initiateCardGuarantee({
+      idempotencyKey: `card:${prep.dep.id}`,
+      orderReference: prep.dep.deposit_reference,
+      amountXof: Number(prep.dep.amount_xof),
+      customerEmail: cardCfg.customerEmail,
+      holdOnly: cardCfg.holdOnly,
+      successUrl: `${returnBaseCard}?deposit=card_return`,
+      cancelUrl: `${returnBaseCard}?deposit=card_cancel`,
+    });
+
+    if (cardInit.state === "authorized_hold" || cardInit.state === "paid") {
+      const cardOutcome = await withTenantTransaction(
+        pool,
+        tokenRow.restaurant_id,
+        async (client) => {
+          const upd = await client.query<DepositRow>(
+            `UPDATE reservation_deposits
+             SET provider = $3,
+                 provider_ref = $4,
+                 payment_method = 'card',
+                 state = $5,
+                 paid_at = CASE WHEN $5 = 'paid' THEN now() ELSE paid_at END,
+                 updated_at = now()
+             WHERE restaurant_id = $1 AND id = $2
+             RETURNING id, deposit_reference, amount_xof, currency, payment_method,
+                       provider, provider_ref, checkout_url, state, paid_at, refunded_at`,
+            [
+              tokenRow.restaurant_id,
+              prep.dep.id,
+              cardInit.provider,
+              cardInit.providerRef,
+              cardInit.state,
+            ],
+          );
+
+          let finalState = prep.rRow.state;
+          if (prep.rRow.state === "pending") {
+            try {
+              const tr = await transitionReservationInTransaction(client, {
+                restaurantId: tokenRow.restaurant_id,
+                reservationId: tokenRow.reservation_id,
+                targetState: "confirmed",
+                actorUserId: null,
+                actorKind: "guest",
+                nowUtc,
+              });
+              finalState = tr.state;
+            } catch {
+              // Ignore
+            }
+          }
+
+          await client.query("SAVEPOINT sp_sync_card_tickets");
+          try {
+            const evOk = await client.query<{ ok: boolean }>(
+              `SELECT (to_regclass('public.event_bookings') IS NOT NULL) AS ok`,
+            );
+            if (evOk.rows[0]?.ok) {
+              await client.query(
+                `UPDATE event_bookings SET ticket_state = 'valid', updated_at = now()
+                 WHERE restaurant_id = $1 AND reservation_id = $2 AND ticket_state = 'pending_payment'`,
+                [tokenRow.restaurant_id, tokenRow.reservation_id],
+              );
+            }
+            const dpOk = await client.query<{ ok: boolean }>(
+              `SELECT (to_regclass('public.daypass_bookings') IS NOT NULL) AS ok`,
+            );
+            if (dpOk.rows[0]?.ok) {
+              await client.query(
+                `UPDATE daypass_bookings SET pass_state = 'valid', updated_at = now()
+                 WHERE restaurant_id = $1 AND reservation_id = $2 AND pass_state = 'pending_payment'`,
+                [tokenRow.restaurant_id, tokenRow.reservation_id],
+              );
+            }
+            await client.query("RELEASE SAVEPOINT sp_sync_card_tickets");
+          } catch {
+            await client.query("ROLLBACK TO SAVEPOINT sp_sync_card_tickets").catch(() => undefined);
+          }
+
+          return { deposit: mapDepositSummary(upd.rows[0]!), reservationState: finalState };
+        },
+      );
+      await flushLiveEmailOutboxBestEffort(pool, tokenRow.restaurant_id);
+      return {
+        deposit: cardOutcome.deposit,
+        checkoutUrl: null,
+        reservationState: cardOutcome.reservationState,
+        simulatedPaid: true,
+      };
+    }
+
+    const pendingCard = await withTenantTransaction(pool, tokenRow.restaurant_id, async (client) => {
+      const upd = await client.query<DepositRow>(
+        `UPDATE reservation_deposits
+         SET provider = $3,
+             provider_ref = $4,
+             payment_method = 'card',
+             checkout_url = $5,
+             state = 'pending',
+             updated_at = now()
+         WHERE restaurant_id = $1 AND id = $2
+         RETURNING id, deposit_reference, amount_xof, currency, payment_method,
+                   provider, provider_ref, checkout_url, state, paid_at, refunded_at`,
+        [
+          tokenRow.restaurant_id,
+          prep.dep.id,
+          cardInit.provider,
+          cardInit.providerRef,
+          cardInit.checkoutUrl,
+        ],
+      );
+      return mapDepositSummary(upd.rows[0]!);
+    });
+    return {
+      deposit: pendingCard,
+      checkoutUrl: cardInit.checkoutUrl,
       reservationState: prep.rRow.state,
       simulatedPaid: false,
     };
@@ -906,7 +1117,7 @@ export async function staffManageReservationDepositInTx(
     restaurantId: string;
     actor: TenantActor;
     reservationId: string;
-    action: "mark_paid" | "waive" | "mark_refunded";
+    action: "mark_paid" | "capture_hold" | "release_hold" | "waive" | "mark_refunded";
     paymentMethod?: DepositPaymentMethodDto | undefined;
     notes?: string | null | undefined;
   },
@@ -939,7 +1150,7 @@ export async function staffManageReservationDepositInTx(
   }
 
   const nowUtc = new Date();
-  if (params.action === "mark_paid") {
+  if (params.action === "mark_paid" || params.action === "capture_hold") {
     const res = await finalizeVerifiedDepositPaymentInTx(client, {
       restaurantId: params.restaurantId,
       reservationId: params.reservationId,
@@ -952,7 +1163,8 @@ export async function staffManageReservationDepositInTx(
     return res.deposit;
   }
 
-  const nextState: DepositStateDto = params.action === "waive" ? "waived" : "refunded";
+  const nextState: DepositStateDto =
+    params.action === "waive" || params.action === "release_hold" ? "waived" : "refunded";
   const upd = await client.query<DepositRow>(
     `UPDATE reservation_deposits
      SET state = $3,
@@ -1031,4 +1243,164 @@ export async function staffManageReservationDepositInTx(
   });
 
   return mapDepositSummary(upd.rows[0]!);
+}
+
+export async function getCardGuaranteeSettingsInTx(
+  client: PoolClient,
+  restaurantId: string,
+  actor: TenantActor,
+): Promise<CardGuaranteeSettingsData> {
+  if (
+    !actor.isPrimaryOwner &&
+    !actorHasPermission(actor, "payment_method:manage") &&
+    !actorHasPermission(actor, "schedule:write")
+  ) {
+    throw new DepositEngineError(403, "FORBIDDEN", "Droits insuffisants.");
+  }
+
+  const hasCardRes = await client.query<{ ok: boolean }>(
+    `SELECT EXISTS (
+       SELECT 1
+       FROM pg_attribute
+       WHERE attrelid = to_regclass('public.restaurants')
+         AND attname = 'card_payments_enabled'
+         AND NOT attisdropped
+     ) AS ok`,
+  );
+  if (!hasCardRes.rows[0]?.ok) {
+    return {
+      restaurantId,
+      cardPaymentsEnabled: false,
+      cardHoldOnlyEnabled: true,
+      cardProvider: "simulator",
+      cardApiBaseUrl: null,
+      cardPublicKeyMasked: null,
+      hasCardSecretKey: false,
+      hasCardWebhookSecret: false,
+      migrationReady: false,
+    };
+  }
+
+  const res = await client.query<{
+    card_payments_enabled: boolean;
+    card_hold_only_enabled: boolean;
+    card_provider: "simulator" | "paystack_byok" | "stripe_byok";
+    card_api_base_url: string | null;
+    card_public_key: string | null;
+    card_secret_key_enc: string | null;
+    card_webhook_secret_enc: string | null;
+  }>(
+    `SELECT card_payments_enabled, card_hold_only_enabled, card_provider,
+            card_api_base_url, card_public_key, card_secret_key_enc, card_webhook_secret_enc
+     FROM restaurants
+     WHERE id = $1
+     LIMIT 1`,
+    [restaurantId],
+  );
+  const row = res.rows[0];
+  if (!row) {
+    throw new DepositEngineError(404, "NOT_FOUND", "Établissement introuvable.");
+  }
+
+  return {
+    restaurantId,
+    cardPaymentsEnabled: Boolean(row.card_payments_enabled),
+    cardHoldOnlyEnabled: Boolean(row.card_hold_only_enabled),
+    cardProvider: row.card_provider,
+    cardApiBaseUrl: row.card_api_base_url,
+    cardPublicKeyMasked: maskMerchantIdentifier(row.card_public_key),
+    hasCardSecretKey: Boolean(row.card_secret_key_enc),
+    hasCardWebhookSecret: Boolean(row.card_webhook_secret_enc),
+    migrationReady: true,
+  };
+}
+
+export async function updateCardGuaranteeSettingsInTx(
+  client: PoolClient,
+  restaurantId: string,
+  actor: TenantActor,
+  body: PutCardGuaranteeSettingsBody,
+): Promise<CardGuaranteeSettingsData> {
+  if (
+    !actor.isPrimaryOwner &&
+    !actorHasPermission(actor, "payment_method:manage") &&
+    !actorHasPermission(actor, "schedule:write")
+  ) {
+    throw new DepositEngineError(403, "FORBIDDEN", "Droits insuffisants.");
+  }
+
+  const curRes = await client.query<{
+    card_public_key: string | null;
+    card_secret_key_enc: string | null;
+    card_webhook_secret_enc: string | null;
+  }>(
+    `SELECT card_public_key, card_secret_key_enc, card_webhook_secret_enc
+     FROM restaurants
+     WHERE id = $1
+     FOR UPDATE`,
+    [restaurantId],
+  );
+  const cur = curRes.rows[0];
+  if (!cur) {
+    throw new DepositEngineError(404, "NOT_FOUND", "Établissement introuvable.");
+  }
+
+  const nextPub =
+    body.cardPublicKey === "__CLEAR__"
+      ? null
+      : body.cardPublicKey?.trim()
+        ? body.cardPublicKey.trim()
+        : cur.card_public_key;
+  const nextSecEnc =
+    body.cardSecretKey === "__CLEAR__"
+      ? null
+      : body.cardSecretKey?.trim()
+        ? encryptMerchantSecret(body.cardSecretKey.trim())
+        : cur.card_secret_key_enc;
+  const nextWhEnc =
+    body.cardWebhookSecret === "__CLEAR__"
+      ? null
+      : body.cardWebhookSecret?.trim()
+        ? encryptMerchantSecret(body.cardWebhookSecret.trim())
+        : cur.card_webhook_secret_enc;
+
+  await client.query(
+    `UPDATE restaurants
+     SET card_payments_enabled = $2,
+         card_hold_only_enabled = $3,
+         card_provider = $4,
+         card_api_base_url = $5,
+         card_public_key = $6,
+         card_secret_key_enc = $7,
+         card_webhook_secret_enc = $8,
+         updated_at = now()
+     WHERE id = $1`,
+    [
+      restaurantId,
+      body.cardPaymentsEnabled,
+      body.cardHoldOnlyEnabled,
+      body.cardProvider,
+      body.cardApiBaseUrl?.trim() || null,
+      nextPub,
+      nextSecEnc,
+      nextWhEnc,
+    ],
+  );
+
+  await recordAuditEventNonBlockingInTx(client, {
+    restaurantId,
+    actorUserId: actor.userId,
+    actorKind: actor.isPrimaryOwner ? "owner" : "staff",
+    eventFamily: "sensitive_settings",
+    action: "card_guarantee_settings_updated",
+    objectKind: "restaurant",
+    objectId: restaurantId,
+    diff: {
+      cardPaymentsEnabled: body.cardPaymentsEnabled,
+      cardHoldOnlyEnabled: body.cardHoldOnlyEnabled,
+      cardProvider: body.cardProvider,
+    },
+  });
+
+  return getCardGuaranteeSettingsInTx(client, restaurantId, actor);
 }

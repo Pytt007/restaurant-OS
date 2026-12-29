@@ -80,6 +80,13 @@ async function hasEnrichedCrmColumnsInTx(client: PoolClient): Promise<boolean> {
   return Boolean(res.rows[0]?.ok);
 }
 
+async function hasPosSpendTableInTx(client: PoolClient): Promise<boolean> {
+  const res = await client.query<{ ok: boolean }>(
+    `SELECT (to_regclass('public.pos_transactions') IS NOT NULL) AS ok`,
+  );
+  return Boolean(res.rows[0]?.ok);
+}
+
 function mapCustomerRow(
   row: {
     id: string;
@@ -93,6 +100,8 @@ function mapCustomerRow(
     completed_visits_count: number;
     total_reservations_count: number;
     no_show_count: number;
+    total_spend_xof?: number | null;
+    average_ticket_xof?: number | null;
     created_at: Date;
     updated_at: Date;
   },
@@ -112,6 +121,8 @@ function mapCustomerRow(
     completedVisitsCount: Number(row.completed_visits_count ?? 0),
     totalReservationsCount: Number(row.total_reservations_count ?? 0),
     noShowCount: Number(row.no_show_count ?? 0),
+    totalSpendXof: Number(row.total_spend_xof ?? 0),
+    averageTicketXof: Number(row.average_ticket_xof ?? 0),
     createdAt: new Date(row.created_at).toISOString(),
     updatedAt: new Date(row.updated_at).toISOString(),
   };
@@ -205,9 +216,24 @@ export async function listCrmCustomersInTx(
   const fetchLimit = Math.min(Math.max(params.limit, 1), 100) + 1;
   values.push(fetchLimit);
 
+  const hasPosSpend = await hasPosSpendTableInTx(client);
   const enrichedSelect = hasEnriched
     ? `c.tags, c.dietary_notes,`
     : `'{}'::text[] AS tags, NULL::text AS dietary_notes,`;
+  const posSelect = hasPosSpend
+    ? `COALESCE(pos_stats.total_spend_xof, 0)::int AS total_spend_xof,
+       COALESCE(pos_stats.average_ticket_xof, 0)::int AS average_ticket_xof,`
+    : `0::int AS total_spend_xof, 0::int AS average_ticket_xof,`;
+  const posJoin = hasPosSpend
+    ? `LEFT JOIN (
+         SELECT customer_id,
+                COALESCE(SUM(amount_xof), 0)::int AS total_spend_xof,
+                COALESCE(ROUND(AVG(amount_xof)), 0)::int AS average_ticket_xof
+         FROM pos_transactions
+         WHERE restaurant_id = $1 AND customer_id IS NOT NULL
+         GROUP BY customer_id
+       ) pos_stats ON pos_stats.customer_id = c.id`
+    : ``;
 
   const listRes = await client.query<{
     id: string;
@@ -221,6 +247,8 @@ export async function listCrmCustomersInTx(
     completed_visits_count: number;
     total_reservations_count: number;
     no_show_count: number;
+    total_spend_xof: number;
+    average_ticket_xof: number;
     created_at: Date;
     updated_at: Date;
   }>(
@@ -234,6 +262,7 @@ export async function listCrmCustomersInTx(
             COALESCE(stats.completed_visits_count, 0)::int AS completed_visits_count,
             COALESCE(stats.total_reservations_count, 0)::int AS total_reservations_count,
             COALESCE(stats.no_show_count, 0)::int AS no_show_count,
+            ${posSelect}
             c.created_at,
             c.updated_at
      FROM customers c
@@ -247,6 +276,7 @@ export async function listCrmCustomersInTx(
        WHERE restaurant_id = $1
        GROUP BY customer_id
      ) stats ON stats.customer_id = c.id
+     ${posJoin}
      WHERE ${conditions.join(" AND ")}
      ORDER BY c.created_at DESC, c.id DESC
      LIMIT $${idx}`,
@@ -329,9 +359,14 @@ export async function getCrmCustomerInTx(
   const canWrite = actorHasPermission(params.actor, "customer:write");
 
   const hasEnriched = await hasEnrichedCrmColumnsInTx(client);
+  const hasPosSpend = await hasPosSpendTableInTx(client);
   const enrichedSelect = hasEnriched
     ? `c.tags, c.dietary_notes,`
     : `'{}'::text[] AS tags, NULL::text AS dietary_notes,`;
+  const posDetailSelect = hasPosSpend
+    ? `COALESCE((SELECT SUM(amount_xof)::int FROM pos_transactions WHERE restaurant_id = $1 AND customer_id = $2), 0) AS total_spend_xof,
+       COALESCE((SELECT ROUND(AVG(amount_xof))::int FROM pos_transactions WHERE restaurant_id = $1 AND customer_id = $2), 0) AS average_ticket_xof,`
+    : `0::int AS total_spend_xof, 0::int AS average_ticket_xof,`;
 
   const res = await client.query<{
     id: string;
@@ -345,6 +380,8 @@ export async function getCrmCustomerInTx(
     completed_visits_count: number;
     total_reservations_count: number;
     no_show_count: number;
+    total_spend_xof: number;
+    average_ticket_xof: number;
     created_at: Date;
     updated_at: Date;
   }>(
@@ -358,6 +395,7 @@ export async function getCrmCustomerInTx(
             COALESCE(stats.completed_visits_count, 0)::int AS completed_visits_count,
             COALESCE(stats.total_reservations_count, 0)::int AS total_reservations_count,
             COALESCE(stats.no_show_count, 0)::int AS no_show_count,
+            ${posDetailSelect}
             c.created_at,
             c.updated_at
      FROM customers c

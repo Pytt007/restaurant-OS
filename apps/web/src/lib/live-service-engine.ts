@@ -1,6 +1,10 @@
 import "server-only";
 import { randomBytes } from "node:crypto";
 import { recordAuditEventNonBlockingInTx } from "@/lib/audit-engine";
+import {
+  DayPassEngineError,
+  checkInDayPassByCodeInTx,
+} from "@/lib/daypass-engine";
 import { hasDepositSchemaInTx } from "@/lib/deposit-policy-db";
 import { hasDigitalMenuSchemaInTx } from "@/lib/digital-menu-engine";
 import {
@@ -827,7 +831,7 @@ export async function quickCheckInByCodeInTx(
   actor: TenantActor,
   body: QuickCheckInCodeBody,
 ): Promise<{
-  kind: "event_ticket" | "reservation";
+  kind: "event_ticket" | "day_pass" | "reservation";
   code: string;
   guestName: string;
   partySize: number;
@@ -843,6 +847,32 @@ export async function quickCheckInByCodeInTx(
   }
 
   const cleanCode = body.code.trim().toUpperCase();
+
+  if (cleanCode.startsWith("PASS-")) {
+    try {
+      const checked = await checkInDayPassByCodeInTx(
+        client,
+        restaurantId,
+        actor,
+        cleanCode,
+      );
+      return {
+        kind: "day_pass",
+        code: checked.passCode,
+        guestName: checked.guestName,
+        partySize: checked.guestsCount,
+        resultingState: "checked_in",
+        message: checked.alreadyCheckedIn
+          ? `Attention : le Day-Pass ${checked.passCode} (${checked.guestName}) avait déjà été validé.`
+          : `Day-Pass validé ✓ — ${checked.guestName} (${checked.guestsCount} pers.) · ${checked.offerTitle}.`,
+      };
+    } catch (err) {
+      if (err instanceof DayPassEngineError) {
+        throw new LiveServiceEngineError(err.status, err.code, err.message);
+      }
+      throw err;
+    }
+  }
 
   if (cleanCode.startsWith("EVT-")) {
     try {

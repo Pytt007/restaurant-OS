@@ -1,6 +1,7 @@
 "use client";
 
 import { AppShellL02 } from "@/components/AppShellL02";
+import { PosWebhookSettingsCard } from "@/components/PosWebhookSettingsCard";
 import { CrmCustomersView } from "@/components/l12/CrmCustomersView";
 import { useCrmCustomers } from "@/hooks/useCrmCustomers";
 import { useMeSession } from "@/hooks/useMeSession";
@@ -67,26 +68,29 @@ export default function ClientsPage() {
           </Card>
         )
       ) : (
-        <CrmCustomersView
-          data={crm.data}
-          selectedDetail={crm.selectedDetail}
-          search={crm.search}
-          period={crm.period}
-          tag={crm.tag}
-          loading={crm.loading}
-          detailLoading={crm.detailLoading}
-          submitting={crm.submitting}
-          error={crm.error}
-          feedback={crm.feedback}
-          onSearchChange={crm.setSearch}
-          onPeriodChange={crm.setPeriod}
-          onTagChange={crm.setTag}
-          onRefresh={() => void crm.refresh()}
-          onSelectCustomer={(id) => void crm.selectCustomer(id)}
-          onCloseDetail={() => crm.setSelectedDetail(null)}
-          onCreateCustomer={crm.handleCreateCustomer}
-          onUpdateCustomer={crm.handleUpdateCustomer}
-        />
+        <>
+          <CrmCustomersView
+            data={crm.data}
+            selectedDetail={crm.selectedDetail}
+            search={crm.search}
+            period={crm.period}
+            tag={crm.tag}
+            loading={crm.loading}
+            detailLoading={crm.detailLoading}
+            submitting={crm.submitting}
+            error={crm.error}
+            feedback={crm.feedback}
+            onSearchChange={crm.setSearch}
+            onPeriodChange={crm.setPeriod}
+            onTagChange={crm.setTag}
+            onRefresh={() => void crm.refresh()}
+            onSelectCustomer={(id) => void crm.selectCustomer(id)}
+            onCloseDetail={() => crm.setSelectedDetail(null)}
+            onCreateCustomer={crm.handleCreateCustomer}
+            onUpdateCustomer={crm.handleUpdateCustomer}
+          />
+          <PosWebhookSettingsCard restaurantId={activeRestaurantId} />
+        </>
       )}
     </AppShellL02>
   );

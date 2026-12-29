@@ -527,6 +527,11 @@ export function CrmCustomersView({
                     <span>
                       {tr("Dernière visite", "Last visit")} : {formatDate(customer.lastVisitAt)}
                     </span>
+                    {(customer.totalSpendXof ?? 0) > 0 ? (
+                      <span className="font-semibold text-[var(--ros-brand-primary)]">
+                        {tr("Dépensé", "Spent")} : {(customer.totalSpendXof ?? 0).toLocaleString("fr-FR")} FCFA
+                      </span>
+                    ) : null}
                   </div>
                   <div className="mt-3">
                     <ActionButton
@@ -551,6 +556,7 @@ export function CrmCustomersView({
                     <th className="py-3 px-3 font-medium">{tr("Tags & allergies", "Tags & allergies")}</th>
                     <th className="py-3 px-3 font-medium">{tr("Dernière visite", "Last visit")}</th>
                     <th className="py-3 px-3 font-medium">{tr("Visites / No-show", "Visits / No-show")}</th>
+                    <th className="py-3 px-3 font-medium">{tr("Dépenses & Ticket moyen", "Spend & Avg Ticket")}</th>
                     <th className="py-3 pl-3 text-right font-medium">{tr("Action", "Action")}</th>
                   </tr>
                 </thead>
@@ -593,6 +599,21 @@ export function CrmCustomersView({
                             </StatusBadge>
                           </span>
                         ) : null}
+                      </td>
+                      <td className="py-3 px-3 text-[var(--ros-ink)]">
+                        {(customer.totalSpendXof ?? 0) > 0 ? (
+                          <div>
+                            <p className="font-bold text-[var(--ros-brand-primary)]">
+                              {(customer.totalSpendXof ?? 0).toLocaleString("fr-FR")} FCFA
+                            </p>
+                            <p className="text-[11px] text-[var(--ros-text-muted)]">
+                              {tr("Moy.", "Avg.")}{" "}
+                              {(customer.averageTicketXof ?? 0).toLocaleString("fr-FR")} FCFA
+                            </p>
+                          </div>
+                        ) : (
+                          <span className="text-xs text-[var(--ros-text-muted)]">—</span>
+                        )}
                       </td>
                       <td className="py-3 pl-3 text-right">
                         <ActionButton

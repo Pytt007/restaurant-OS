@@ -49,7 +49,9 @@ export function StaffReservationDepositCard({
 
   if (!deposit) return null;
 
-  async function runAction(action: "mark_paid" | "waive" | "mark_refunded") {
+  async function runAction(
+    action: "mark_paid" | "capture_hold" | "release_hold" | "waive" | "mark_refunded",
+  ) {
     setBusy(true);
     setError(null);
     try {
@@ -97,6 +99,10 @@ export function StaffReservationDepositCard({
 
         {deposit.state === "paid" ? (
           <StatusBadge variant="success">{tr("Payé", "Paid")}</StatusBadge>
+        ) : deposit.state === "authorized_hold" ? (
+          <StatusBadge variant="success">
+            {tr("Empreinte CB (0 débité)", "Card hold (0 charged)")}
+          </StatusBadge>
         ) : deposit.state === "waived" ? (
           <StatusBadge variant="success">{tr("Exonéré (VIP)", "Waived (VIP)")}</StatusBadge>
         ) : deposit.state === "refunded" ? (
@@ -129,6 +135,24 @@ export function StaffReservationDepositCard({
                 onClick={() => void runAction("waive")}
               >
                 {tr("Exonérer VIP", "Waive VIP")}
+              </ActionButton>
+            </>
+          ) : null}
+          {deposit.state === "authorized_hold" ? (
+            <>
+              <ActionButton
+                variant="danger"
+                disabled={busy}
+                onClick={() => void runAction("capture_hold")}
+              >
+                {tr("Capturer l'empreinte CB (No-Show)", "Capture card hold (No-Show)")}
+              </ActionButton>
+              <ActionButton
+                variant="secondary"
+                disabled={busy}
+                onClick={() => void runAction("release_hold")}
+              >
+                {tr("Libérer l'empreinte CB", "Release card hold")}
               </ActionButton>
             </>
           ) : null}

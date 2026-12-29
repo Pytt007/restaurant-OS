@@ -4,6 +4,7 @@ import { LocalQrCodeBadge } from "@/components/LocalQrCodeBadge";
 import { formatXofPrice } from "@/components/PublicDigitalMenuView";
 import { useI18n } from "@/lib/i18n";
 import type {
+  DayPassTicketSummaryDto,
   EventTicketSummaryDto,
   MenuCategoryDto,
   ReservationPreorderSummaryDto,
@@ -23,12 +24,14 @@ export function GuestTicketAndPreorderSection({
   rawToken,
   reservationState,
   eventTicket,
+  dayPassTicket,
   initialPreorder,
 }: {
   reference: string;
   rawToken: string | null;
   reservationState: string;
   eventTicket?: EventTicketSummaryDto | null | undefined;
+  dayPassTicket?: DayPassTicketSummaryDto | null | undefined;
   initialPreorder?: ReservationPreorderSummaryDto | null | undefined;
 }) {
   const { tr, isEn } = useI18n();
@@ -159,6 +162,72 @@ export function GuestTicketAndPreorderSection({
 
   return (
     <div className="flex flex-col gap-5">
+      {/* 0. PASS QR DAY-PASS / BEACH CLUB / CABANA VIP */}
+      {dayPassTicket ? (
+        <Card className="p-5 sm:p-6">
+          <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-center">
+            <div className="flex-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="text-xs font-semibold tracking-wider text-[var(--ros-brand-primary)] uppercase">
+                  {tr("Day-Pass Digital & Minimum Spend", "Digital Day-Pass & Minimum Spend")}
+                </p>
+                {dayPassTicket.passState === "checked_in" ? (
+                  <StatusBadge variant="success">
+                    {tr("Entrée validée ✓", "Checked in ✓")}
+                  </StatusBadge>
+                ) : dayPassTicket.passState === "valid" ? (
+                  <StatusBadge variant="success">
+                    {tr("Pass actif", "Valid pass")}
+                  </StatusBadge>
+                ) : dayPassTicket.passState === "pending_payment" ? (
+                  <StatusBadge variant="pending">
+                    {tr(
+                      "Activé dès garantie Mobile Money / Empreinte CB",
+                      "Activates upon Mobile Money / Card Hold",
+                    )}
+                  </StatusBadge>
+                ) : (
+                  <StatusBadge variant="danger">{tr("Annulé", "Canceled")}</StatusBadge>
+                )}
+              </div>
+
+              <h2 className="mt-1.5 text-xl font-bold text-[var(--ros-ink)]">
+                {isEn && dayPassTicket.offerTitleEn
+                  ? dayPassTicket.offerTitleEn
+                  : dayPassTicket.offerTitleFr}
+              </h2>
+              <p className="mt-0.5 text-xs font-medium text-[var(--ros-text-muted)]">
+                {dayPassTicket.bookingDate} · {dayPassTicket.checkInTime} –{" "}
+                {dayPassTicket.checkOutTime}
+              </p>
+
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <code className="rounded-[var(--ros-radius-icon)] border border-[var(--ros-border)] bg-[var(--ros-bg)] px-3 py-1 font-mono text-sm font-bold tracking-wider text-[var(--ros-ink)]">
+                  {dayPassTicket.passCode}
+                </code>
+                <NeutralBadge>
+                  {dayPassTicket.unitsCount}× · {dayPassTicket.guestsCount}{" "}
+                  {tr("pers.", "guests")}
+                </NeutralBadge>
+                {dayPassTicket.totalGuaranteeXof > 0 ? (
+                  <NeutralBadge>
+                    {formatXofPrice(dayPassTicket.totalGuaranteeXof)}
+                  </NeutralBadge>
+                ) : null}
+              </div>
+            </div>
+
+            <LocalQrCodeBadge
+              value={dayPassTicket.passCode}
+              size={152}
+              downloadFilename={`daypass-${dayPassTicket.passCode}.png`}
+              caption={dayPassTicket.passCode}
+              showDownload
+            />
+          </div>
+        </Card>
+      ) : null}
+
       {/* 1. BILLET ÉVÉNEMENTIEL QR CODE (si réservation rattachée à un événement) */}
       {eventTicket ? (
         <Card className="p-5 sm:p-6">

@@ -187,6 +187,20 @@ export function NavIcon({ name, className }: { name: string; className?: string 
           <path d="M13 6v2m0 3v2m0 3v2" />
         </Icon>
       );
+    case "megaphone":
+      return (
+        <Icon className={className}>
+          <path d="m3 11 15-6v14L3 13v-2Zm0 2v5a2 2 0 0 0 2 2h2l-1-6" />
+          <path d="M21 9.5a3.5 3.5 0 0 1 0 5" />
+        </Icon>
+      );
+    case "sun":
+      return (
+        <Icon className={className}>
+          <circle cx="12" cy="12" r="4" />
+          <path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
+        </Icon>
+      );
     default:
       return (
         <Icon className={className}>

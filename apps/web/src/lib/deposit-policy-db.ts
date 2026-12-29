@@ -73,7 +73,7 @@ export interface DepositRowRecord {
   amount_xof: number;
   currency: "XOF";
   payment_method: DepositPaymentMethodDto;
-  provider: "jeko_simulator" | "jeko";
+  provider: "jeko_simulator" | "jeko" | "card_simulator" | "paystack" | "stripe";
   provider_ref: string | null;
   checkout_url: string | null;
   state: DepositStateDto;
@@ -103,6 +103,17 @@ export async function loadPublicDepositPolicyInTx(
   const ready = await hasDepositSchemaInTx(client);
   if (!ready) return null;
 
+  const hasCardColsRes = await client.query<{ ok: boolean }>(
+    `SELECT EXISTS (
+       SELECT 1
+       FROM pg_attribute
+       WHERE attrelid = to_regclass('public.restaurants')
+         AND attname = 'card_payments_enabled'
+         AND NOT attisdropped
+     ) AS ok`,
+  );
+  const hasCardCols = Boolean(hasCardColsRes.rows[0]?.ok);
+
   const res = await client.query<{
     deposit_enabled: boolean;
     deposit_min_party_size: number;
@@ -113,20 +124,34 @@ export async function loadPublicDepositPolicyInTx(
     deposit_jeko_api_key_id: string | null;
     deposit_jeko_api_key_enc: string | null;
     deposit_jeko_webhook_secret_enc: string | null;
+    card_payments_enabled?: boolean;
+    card_hold_only_enabled?: boolean;
   }>(
-    `SELECT deposit_enabled, deposit_min_party_size, deposit_mode,
-            deposit_amount_xof, deposit_refund_cutoff_hours,
-            deposit_jeko_store_id, deposit_jeko_api_key_id,
-            deposit_jeko_api_key_enc, deposit_jeko_webhook_secret_enc
-     FROM restaurants
-     WHERE id = $1
-     LIMIT 1`,
+    hasCardCols
+      ? `SELECT deposit_enabled, deposit_min_party_size, deposit_mode,
+                deposit_amount_xof, deposit_refund_cutoff_hours,
+                deposit_jeko_store_id, deposit_jeko_api_key_id,
+                deposit_jeko_api_key_enc, deposit_jeko_webhook_secret_enc,
+                card_payments_enabled, card_hold_only_enabled
+         FROM restaurants
+         WHERE id = $1
+         LIMIT 1`
+      : `SELECT deposit_enabled, deposit_min_party_size, deposit_mode,
+                deposit_amount_xof, deposit_refund_cutoff_hours,
+                deposit_jeko_store_id, deposit_jeko_api_key_id,
+                deposit_jeko_api_key_enc, deposit_jeko_webhook_secret_enc
+         FROM restaurants
+         WHERE id = $1
+         LIMIT 1`,
     [restaurantId],
   );
   const row = res.rows[0];
   if (!row || !row.deposit_enabled) return null;
 
   const simulatorAvailable = isDepositSimulatorAvailable();
+  const cardEnabled = Boolean(row.card_payments_enabled) || simulatorAvailable;
+  const cardHoldOnly =
+    row.card_hold_only_enabled !== undefined ? Boolean(row.card_hold_only_enabled) : true;
   const hasLiveKeys = Boolean(
     row.deposit_jeko_store_id &&
       row.deposit_jeko_api_key_id &&
@@ -134,7 +159,7 @@ export async function loadPublicDepositPolicyInTx(
       row.deposit_jeko_webhook_secret_enc,
   );
 
-  if (!hasLiveKeys && !simulatorAvailable) {
+  if (!hasLiveKeys && !cardEnabled && !simulatorAvailable) {
     return null;
   }
 
@@ -145,6 +170,8 @@ export async function loadPublicDepositPolicyInTx(
     amountXof: Number(row.deposit_amount_xof),
     refundCutoffHours: normalizeDepositCutoff(row.deposit_refund_cutoff_hours),
     simulatorAvailable,
+    cardEnabled,
+    cardHoldOnly,
   };
 }
 

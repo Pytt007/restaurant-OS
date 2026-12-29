@@ -7,6 +7,7 @@ import { PreferenceControls } from "@/components/PreferencesProvider";
 import { RestaurantAvatar } from "@/components/RestaurantAvatar";
 import { getIntlLocale, useI18n } from "@/lib/i18n";
 import type {
+  DayPassTicketSummaryDto,
   EventTicketSummaryDto,
   ReservationDepositSummaryDto,
   ReservationPreorderSummaryDto,
@@ -43,6 +44,7 @@ interface PrivateReservationDetail {
   depositSimulatorAvailable?: boolean | undefined;
   preorder?: ReservationPreorderSummaryDto | null | undefined;
   eventTicket?: EventTicketSummaryDto | null | undefined;
+  dayPassTicket?: DayPassTicketSummaryDto | null | undefined;
 }
 
 function formatDateTimeInTz(
@@ -469,6 +471,11 @@ export default function PrivateReservationManagePage() {
                             prev.eventTicket.ticketState === "pending_payment"
                               ? { ...prev.eventTicket, ticketState: "valid" }
                               : prev.eventTicket,
+                          dayPassTicket:
+                            prev.dayPassTicket &&
+                            prev.dayPassTicket.passState === "pending_payment"
+                              ? { ...prev.dayPassTicket, passState: "valid" }
+                              : prev.dayPassTicket,
                         }
                       : prev,
                   );
@@ -482,6 +489,7 @@ export default function PrivateReservationManagePage() {
                 rawToken={tokenRef.current}
                 reservationState={detail.state}
                 eventTicket={detail.eventTicket}
+                dayPassTicket={detail.dayPassTicket}
                 initialPreorder={detail.preorder}
               />
             </div>

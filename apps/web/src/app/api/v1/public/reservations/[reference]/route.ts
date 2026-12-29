@@ -1,5 +1,6 @@
 import { apiError, apiSuccess, getRequestId } from "@/lib/api-response";
 import { withAppPool } from "@/lib/db-request";
+import { loadReservationDayPassTicketInTx } from "@/lib/daypass-engine";
 import {
   isDepositSimulatorAvailable,
   loadReservationDepositSummaryInTx,
@@ -130,7 +131,7 @@ export async function GET(
         const selfCancelAllowed =
           (row.state === "pending" || row.state === "confirmed") &&
           canSelfCancelReservation(nowUtc, new Date(row.service_start), row.self_cancel_cutoff_hours);
-        const [deposit, preorder, eventTicket] = await Promise.all([
+        const [deposit, preorder, eventTicket, dayPassTicket] = await Promise.all([
           loadReservationDepositSummaryInTx(
             client,
             tokenRow.restaurant_id,
@@ -142,6 +143,11 @@ export async function GET(
             tokenRow.reservation_id,
           ),
           loadReservationEventTicketInTx(
+            client,
+            tokenRow.restaurant_id,
+            tokenRow.reservation_id,
+          ),
+          loadReservationDayPassTicketInTx(
             client,
             tokenRow.restaurant_id,
             tokenRow.reservation_id,
@@ -168,6 +174,7 @@ export async function GET(
           depositSimulatorAvailable: isDepositSimulatorAvailable(),
           preorder,
           eventTicket,
+          dayPassTicket,
         };
       });
 

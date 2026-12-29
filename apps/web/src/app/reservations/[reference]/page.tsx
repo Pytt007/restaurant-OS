@@ -2,10 +2,15 @@
 
 import { BrandLogo } from "@/components/BrandLogo";
 import { GuestDepositPaymentCard } from "@/components/GuestDepositPaymentCard";
+import { GuestTicketAndPreorderSection } from "@/components/GuestTicketAndPreorderSection";
 import { PreferenceControls } from "@/components/PreferencesProvider";
 import { RestaurantAvatar } from "@/components/RestaurantAvatar";
 import { getIntlLocale, useI18n } from "@/lib/i18n";
-import type { ReservationDepositSummaryDto } from "@ros/contracts";
+import type {
+  EventTicketSummaryDto,
+  ReservationDepositSummaryDto,
+  ReservationPreorderSummaryDto,
+} from "@ros/contracts";
 import {
   ActionButton,
   AlertBanner,
@@ -34,8 +39,10 @@ interface PrivateReservationDetail {
   expiresAt: string | null;
   selfCancelCutoffHours: number;
   canSelfCancel: boolean;
-  deposit?: ReservationDepositSummaryDto | null;
-  depositSimulatorAvailable?: boolean;
+  deposit?: ReservationDepositSummaryDto | null | undefined;
+  depositSimulatorAvailable?: boolean | undefined;
+  preorder?: ReservationPreorderSummaryDto | null | undefined;
+  eventTicket?: EventTicketSummaryDto | null | undefined;
 }
 
 function formatDateTimeInTz(
@@ -452,11 +459,32 @@ export default function PrivateReservationManagePage() {
                 getPrivateToken={() => tokenRef.current}
                 onPaid={({ deposit, reservationState }) => {
                   setDetail((prev) =>
-                    prev ? { ...prev, deposit, state: reservationState } : prev,
+                    prev
+                      ? {
+                          ...prev,
+                          deposit,
+                          state: reservationState,
+                          eventTicket:
+                            prev.eventTicket &&
+                            prev.eventTicket.ticketState === "pending_payment"
+                              ? { ...prev.eventTicket, ticketState: "valid" }
+                              : prev.eventTicket,
+                        }
+                      : prev,
                   );
                 }}
               />
             ) : null}
+
+            <div className="mt-5">
+              <GuestTicketAndPreorderSection
+                reference={detail.reservationReference}
+                rawToken={tokenRef.current}
+                reservationState={detail.state}
+                eventTicket={detail.eventTicket}
+                initialPreorder={detail.preorder}
+              />
+            </div>
 
             {detail.canSelfCancel ? (
               <div className="mt-5 border-t border-[var(--ros-border)] pt-5 print:hidden">

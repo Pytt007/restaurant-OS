@@ -4,6 +4,8 @@ import {
   isDepositSimulatorAvailable,
   loadReservationDepositSummaryInTx,
 } from "@/lib/deposit-policy-db";
+import { loadReservationPreorderSummaryInTx } from "@/lib/digital-menu-engine";
+import { loadReservationEventTicketInTx } from "@/lib/events-engine";
 import { hashToken } from "@/lib/rbac";
 import {
   buildRestaurantLogoPublicUrl,
@@ -128,11 +130,23 @@ export async function GET(
         const selfCancelAllowed =
           (row.state === "pending" || row.state === "confirmed") &&
           canSelfCancelReservation(nowUtc, new Date(row.service_start), row.self_cancel_cutoff_hours);
-        const deposit = await loadReservationDepositSummaryInTx(
-          client,
-          tokenRow.restaurant_id,
-          tokenRow.reservation_id,
-        );
+        const [deposit, preorder, eventTicket] = await Promise.all([
+          loadReservationDepositSummaryInTx(
+            client,
+            tokenRow.restaurant_id,
+            tokenRow.reservation_id,
+          ),
+          loadReservationPreorderSummaryInTx(
+            client,
+            tokenRow.restaurant_id,
+            tokenRow.reservation_id,
+          ),
+          loadReservationEventTicketInTx(
+            client,
+            tokenRow.restaurant_id,
+            tokenRow.reservation_id,
+          ),
+        ]);
 
         return {
           reservationReference: row.public_reference,
@@ -152,6 +166,8 @@ export async function GET(
           canSelfCancel: selfCancelAllowed,
           deposit,
           depositSimulatorAvailable: isDepositSimulatorAvailable(),
+          preorder,
+          eventTicket,
         };
       });
 

@@ -1,10 +1,14 @@
 import { BrandLogo } from "@/components/BrandLogo";
 import { PublicBookingFlow } from "@/components/PublicBookingFlow";
+import { PublicEventsShowcase } from "@/components/PublicEventsShowcase";
 import {
   PublicBookingFooter,
   PublicRestaurantHero,
 } from "@/components/PublicRestaurantHero";
+import { withAppPool } from "@/lib/db-request";
+import { loadPublicDigitalMenuInTx } from "@/lib/digital-menu-engine";
 import { loadPublicRestaurantBySlug } from "@/lib/widget-cors";
+import { withTenantTransaction } from "@ros/db";
 import { AVAILABILITY_POLICY_V42, isWidgetEnabledForPlan } from "@ros/domain";
 import { Card, getActionButtonClassName } from "@ros/ui";
 import type { Metadata } from "next";
@@ -68,6 +72,18 @@ export default async function PublicRestaurantBookingPage({
     );
   }
 
+  const hasDigitalMenu = await withAppPool(async (pool) =>
+    withTenantTransaction(
+      pool,
+      ctx.id,
+      async (client) => {
+        const menu = await loadPublicDigitalMenuInTx(client, ctx.id);
+        return Boolean(menu?.restaurant.digitalMenuEnabled && menu.categories.length > 0);
+      },
+      { readOnly: true },
+    ),
+  ).catch(() => false);
+
   return (
     <main className="mx-auto flex min-h-screen max-w-6xl flex-col gap-6 px-4 py-5 sm:px-6 sm:py-8">
       <PublicRestaurantHero
@@ -81,6 +97,12 @@ export default async function PublicRestaurantBookingPage({
         slotStepMinutes={AVAILABILITY_POLICY_V42.slotStepMinutes}
         minNoticeMinutes={AVAILABILITY_POLICY_V42.minNoticeMinutes}
         bookingHorizonDays={AVAILABILITY_POLICY_V42.bookingHorizonDays}
+      />
+
+      <PublicEventsShowcase
+        slug={ctx.slug}
+        timezone={ctx.timezone}
+        hasDigitalMenu={hasDigitalMenu}
       />
 
       <PublicBookingFlow

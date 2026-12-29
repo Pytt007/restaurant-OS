@@ -489,6 +489,28 @@ async function finalizeVerifiedDepositPaymentInTx(
     }
   }
 
+  // Vague 4 : si la réservation correspond à un billet d'événement en attente de paiement, le valide automatiquement
+  await client.query("SAVEPOINT sp_sync_event_ticket_paid");
+  try {
+    const hasEventBookings = await client.query<{ ok: boolean }>(
+      `SELECT (to_regclass('public.event_bookings') IS NOT NULL) AS ok`,
+    );
+    if (hasEventBookings.rows[0]?.ok) {
+      await client.query(
+        `UPDATE event_bookings
+         SET ticket_state = 'valid',
+             updated_at = now()
+         WHERE restaurant_id = $1
+           AND reservation_id = $2
+           AND ticket_state = 'pending_payment'`,
+        [params.restaurantId, params.reservationId],
+      );
+    }
+    await client.query("RELEASE SAVEPOINT sp_sync_event_ticket_paid");
+  } catch {
+    await client.query("ROLLBACK TO SAVEPOINT sp_sync_event_ticket_paid").catch(() => undefined);
+  }
+
   await recordAuditEventNonBlockingInTx(client, {
     restaurantId: params.restaurantId,
     actorUserId: params.actorUserId,
@@ -962,6 +984,39 @@ export async function staffManageReservationDepositInTx(
     } catch {
       // Ignore si déjà confirmée ou état incompatible
     }
+  }
+
+  await client.query("SAVEPOINT sp_sync_event_ticket_staff");
+  try {
+    const hasEventBookings = await client.query<{ ok: boolean }>(
+      `SELECT (to_regclass('public.event_bookings') IS NOT NULL) AS ok`,
+    );
+    if (hasEventBookings.rows[0]?.ok) {
+      if (params.action === "waive") {
+        await client.query(
+          `UPDATE event_bookings
+           SET ticket_state = 'valid',
+               updated_at = now()
+           WHERE restaurant_id = $1
+             AND reservation_id = $2
+             AND ticket_state = 'pending_payment'`,
+          [params.restaurantId, params.reservationId],
+        );
+      } else if (params.action === "mark_refunded") {
+        await client.query(
+          `UPDATE event_bookings
+           SET ticket_state = 'canceled',
+               updated_at = now()
+           WHERE restaurant_id = $1
+             AND reservation_id = $2
+             AND ticket_state <> 'checked_in'`,
+          [params.restaurantId, params.reservationId],
+        );
+      }
+    }
+    await client.query("RELEASE SAVEPOINT sp_sync_event_ticket_staff");
+  } catch {
+    await client.query("ROLLBACK TO SAVEPOINT sp_sync_event_ticket_staff").catch(() => undefined);
   }
 
   await recordAuditEventNonBlockingInTx(client, {

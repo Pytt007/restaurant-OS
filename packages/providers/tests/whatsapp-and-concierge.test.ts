@@ -96,5 +96,27 @@ describe("@ros/providers — Vague 3 WhatsApp Cloud API & Agent IA Concierge", (
       partySize: 2,
       preferredTime: null,
     });
+
+    const menuReply = evaluateDeterministicConciergeIntent({
+      ...baseCtx,
+      publicMenuUrl: "http://localhost:3000/r/maquis-ebene/carte",
+      menuSummary: "• Spécialités : Bar entier braisé (14 500 FCFA [signature, halal])",
+      latestGuestMessage: "Bonjour, quelle est votre carte et vos prix ?",
+    });
+    expect(menuReply.action).toBe("reply_only");
+    if (menuReply.action === "reply_only") {
+      expect(menuReply.replyText).toContain("Bar entier braisé");
+      expect(menuReply.replyText).toContain("/r/maquis-ebene/carte");
+    }
+
+    const eventReply = evaluateDeterministicConciergeIntent({
+      ...baseCtx,
+      upcomingEventsSummary: "• Grand Brunch Lagune (10 janv. 11:30) — 25 000 FCFA/pers.",
+      latestGuestMessage: "Vous organisez un brunch ce week-end ?",
+    });
+    expect(eventReply.action).toBe("reply_only");
+    if (eventReply.action === "reply_only") {
+      expect(eventReply.replyText).toContain("Grand Brunch Lagune");
+    }
   });
 });

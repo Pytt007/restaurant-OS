@@ -168,6 +168,25 @@ export function NavIcon({ name, className }: { name: string; className?: string 
           <path d="M4 12h16m-6-6 6 6-6 6" />
         </Icon>
       );
+    case "bolt":
+      return (
+        <Icon className={className}>
+          <path d="M13 2 4 14h7l-1 8 9-12h-7l1-8Z" />
+        </Icon>
+      );
+    case "menu":
+      return (
+        <Icon className={className}>
+          <path d="M4 4h7v16H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1Zm9 0h7a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-7V4Zm-6 4h3m-3 4h3m7-4h3m-3 4h3" />
+        </Icon>
+      );
+    case "ticket":
+      return (
+        <Icon className={className}>
+          <path d="M3 9V6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v3a2 2 0 0 0 0 6v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-3a2 2 0 0 0 0-6Z" />
+          <path d="M13 6v2m0 3v2m0 3v2" />
+        </Icon>
+      );
     default:
       return (
         <Icon className={className}>

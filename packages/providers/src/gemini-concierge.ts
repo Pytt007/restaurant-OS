@@ -33,9 +33,12 @@ export interface ConciergeContext {
   readonly todayLocalDate: string;
   readonly tomorrowLocalDate: string;
   readonly publicBookingUrl: string | null;
+  readonly publicMenuUrl?: string | null;
   readonly customInstructions: string | null;
   readonly scheduleSummary: string;
   readonly depositPolicySummary: string | null;
+  readonly menuSummary?: string | null;
+  readonly upcomingEventsSummary?: string | null;
   readonly guestName: string | null;
   readonly guestPhoneE164: string;
   readonly recentHistory: ReadonlyArray<{
@@ -147,10 +150,20 @@ export function evaluateDeterministicConciergeIntent(
 
   const lower = msg.toLowerCase();
   const asksWaitlist = /\b(liste d'attente|attente|waitlist)\b/.test(lower);
-  const asksHoursOrInfo =
-    /\b(horaires?|ouvert|fermé|menu|carte|adresse|parking|terrasse|allerg|hours|open|address|where)\b/.test(
+  const asksMenuOrDishes =
+    /\b(menu|carte|plat|plats|spécialité|specialite|poisson|viande|végétarien|vegetarien|vegan|halal|allerg|prix|tarif|fcfa|boisson|cocktail|dessert|dish|dishes|food|price|vegetarian)\b/.test(
       lower,
     );
+  const asksEvents =
+    /\b(événement|evenement|soirée|soiree|brunch|concert|live|billet|ticket|event|events)\b/.test(
+      lower,
+    );
+  const asksHoursOrInfo =
+    /\b(horaires?|ouvert|fermé|adresse|parking|terrasse|hours|open|address|where)\b/.test(
+      lower,
+    ) ||
+    asksMenuOrDishes ||
+    asksEvents;
   const wantsBookingOrSlots =
     /\b(réserv|reserv|table|dispo|créneau|creneau|place|book|slot|availab|confirmer|confirm)\b/.test(
       lower,
@@ -186,15 +199,48 @@ export function evaluateDeterministicConciergeIntent(
   }
 
   if (asksHoursOrInfo && !wantsBookingOrSlots) {
+    if (asksMenuOrDishes && ctx.menuSummary) {
+      const menuLink = ctx.publicMenuUrl
+        ? isEn
+          ? `\n\nFull digital menu: ${ctx.publicMenuUrl}`
+          : `\n\nCarte complète en ligne : ${ctx.publicMenuUrl}`
+        : "";
+      return {
+        action: "reply_only",
+        replyText: isEn
+          ? `Here is a live overview of our menu at *${ctx.restaurantName}*:\n${ctx.menuSummary}${menuLink}\n\nWould you like to book a table? Tell me the *date*, *time*, *party size*, and *your name*!`
+          : `Voici un aperçu en direct de la carte de *${ctx.restaurantName}* :\n${ctx.menuSummary}${menuLink}\n\nSouhaitez-vous réserver une table ? Indiquez-moi la *date*, l'*heure*, le *nombre de personnes* et *votre nom* !`,
+      };
+    }
+
+    if (asksEvents && ctx.upcomingEventsSummary) {
+      const bookLink = ctx.publicBookingUrl
+        ? isEn
+          ? `\n\nTickets & reservations: ${ctx.publicBookingUrl}`
+          : `\n\nBillets & réservations : ${ctx.publicBookingUrl}`
+        : "";
+      return {
+        action: "reply_only",
+        replyText: isEn
+          ? `Here are our upcoming special events at *${ctx.restaurantName}*:\n${ctx.upcomingEventsSummary}${bookLink}`
+          : `Voici nos prochains événements chez *${ctx.restaurantName}* :\n${ctx.upcomingEventsSummary}${bookLink}`,
+      };
+    }
+
     const infoExtra = ctx.customInstructions
       ? `\n\n${ctx.customInstructions}`
       : "";
     const depExtra = ctx.depositPolicySummary ? `\n${ctx.depositPolicySummary}` : "";
+    const menuHint = ctx.publicMenuUrl
+      ? isEn
+        ? `\nDigital menu: ${ctx.publicMenuUrl}`
+        : `\nCarte digitale : ${ctx.publicMenuUrl}`
+      : "";
     return {
       action: "reply_only",
       replyText: isEn
-        ? `Welcome to *${ctx.restaurantName}*! Here are our service hours:\n${ctx.scheduleSummary}${infoExtra}${depExtra}\n\nTo book a table right here, simply tell me the *date*, *time*, *number of guests*, and *your name* (e.g. "Table for 4 tomorrow at 20:00 under Awa Koné").`
-        : `Bienvenue chez *${ctx.restaurantName}* ! Voici nos horaires d'accueil :\n${ctx.scheduleSummary}${infoExtra}${depExtra}\n\nPour réserver directement ici, indiquez-moi la *date*, l'*heure*, le *nombre de personnes* et *votre nom* (ex. « Table pour 4 demain à 20h00 au nom de Awa Koné »).`,
+        ? `Welcome to *${ctx.restaurantName}*! Here are our service hours:\n${ctx.scheduleSummary}${infoExtra}${depExtra}${menuHint}\n\nTo book a table right here, simply tell me the *date*, *time*, *number of guests*, and *your name* (e.g. "Table for 4 tomorrow at 20:00 under Awa Koné").`
+        : `Bienvenue chez *${ctx.restaurantName}* ! Voici nos horaires d'accueil :\n${ctx.scheduleSummary}${infoExtra}${depExtra}${menuHint}\n\nPour réserver directement ici, indiquez-moi la *date*, l'*heure*, le *nombre de personnes* et *votre nom* (ex. « Table pour 4 demain à 20h00 au nom de Awa Koné »).`,
     };
   }
 
@@ -244,6 +290,12 @@ export async function resolveConciergeIntentWithGeminiOrFallback(
     `Service hours: ${ctx.scheduleSummary}`,
     ctx.customInstructions ? `Restaurant FAQ & rules: ${ctx.customInstructions}` : "",
     ctx.depositPolicySummary ? `Deposit policy: ${ctx.depositPolicySummary}` : "",
+    ctx.menuSummary
+      ? `Live Digital Menu (FCFA prices & dietary tags, accurate right now):\n${ctx.menuSummary}${ctx.publicMenuUrl ? `\nFull menu URL: ${ctx.publicMenuUrl}` : ""}`
+      : "",
+    ctx.upcomingEventsSummary
+      ? `Upcoming Special Events & Brunchs:\n${ctx.upcomingEventsSummary}`
+      : "",
     ctx.guestName ? `Known guest name: ${ctx.guestName}` : "Guest name not yet known.",
     `Respond strictly in JSON matching ONE of these actions:`,
     `1) {"action":"check_availability","date":"YYYY-MM-DD","partySize":number,"preferredTime":"HH:MM"|null} when the guest asks for availability or wants to book on a date+partySize without all 4 fields (date, HH:MM time, partySize, guestName).`,

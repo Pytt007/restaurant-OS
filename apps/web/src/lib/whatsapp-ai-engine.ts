@@ -6,6 +6,7 @@ import {
   computeRequiredDepositAmountXof,
   loadPublicDepositPolicyInTx,
 } from "@/lib/deposit-policy-db";
+import { buildConciergeMenuSummaryInTx } from "@/lib/digital-menu-engine";
 import {
   decryptMerchantSecret,
   encryptMerchantSecret,
@@ -585,6 +586,67 @@ async function buildDepositPolicySummaryInTx(
   return `Acompte Mobile Money (${unitLabel}) requis à partir de ${policy.minPartySize} couverts.`;
 }
 
+async function loadConciergeUpcomingEventsSummaryInTx(
+  client: PoolClient,
+  restaurantId: string,
+  timeZone: string,
+  locale: "fr" | "en",
+): Promise<string | null> {
+  const schemaCheck = await client.query<{ ok: boolean }>(
+    `SELECT (to_regclass('public.restaurant_events') IS NOT NULL) AS ok`,
+  );
+  if (!schemaCheck.rows[0]?.ok) return null;
+
+  const evRes = await client.query<{
+    title_fr: string;
+    title_en: string | null;
+    starts_at: Date;
+    price_per_guest_xof: number;
+    capacity_seats: number;
+    booked_seats: number;
+  }>(
+    `SELECT e.title_fr, e.title_en, e.starts_at, e.price_per_guest_xof, e.capacity_seats,
+            COALESCE((
+              SELECT SUM(eb.seats_count)::int
+              FROM event_bookings eb
+              WHERE eb.restaurant_id = e.restaurant_id
+                AND eb.event_id = e.id
+                AND eb.ticket_state <> 'canceled'
+            ), 0) AS booked_seats
+     FROM restaurant_events e
+     WHERE e.restaurant_id = $1
+       AND e.is_published = true
+       AND e.ends_at >= now()
+     ORDER BY e.starts_at ASC
+     LIMIT 4`,
+    [restaurantId],
+  );
+  if (evRes.rows.length === 0) return null;
+
+  const isEn = locale === "en";
+  return evRes.rows
+    .map((ev) => {
+      const title = isEn && ev.title_en ? ev.title_en : ev.title_fr;
+      const dt = new Intl.DateTimeFormat(isEn ? "en-GB" : "fr-FR", {
+        timeZone,
+        day: "2-digit",
+        month: "short",
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: false,
+      }).format(new Date(ev.starts_at));
+      const price =
+        Number(ev.price_per_guest_xof) > 0
+          ? `${Number(ev.price_per_guest_xof).toLocaleString("fr-FR")} FCFA/pers.`
+          : isEn
+            ? "Free entry"
+            : "Entrée libre";
+      const rem = Math.max(0, Number(ev.capacity_seats) - Number(ev.booked_seats));
+      return `• ${title} (${dt}) — ${price} (${rem} ${isEn ? "seats left" : "places restantes"})`;
+    })
+    .join("\n");
+}
+
 function selectSuggestedTimes(
   openTimes: string[],
   preferredTime?: string | null,
@@ -856,7 +918,19 @@ export async function processInboundWhatsAppOrSandboxMessage(
         params.restaurantId,
         detectedLocale,
       );
+      const menuSummary = await buildConciergeMenuSummaryInTx(
+        client,
+        params.restaurantId,
+        detectedLocale,
+      );
+      const upcomingEventsSummary = await loadConciergeUpcomingEventsSummaryInTx(
+        client,
+        params.restaurantId,
+        restaurant.timezone,
+        detectedLocale,
+      );
       const publicBookingUrl = `${resolveAppBaseUrl()}/r/${restaurant.slug}`;
+      const publicMenuUrl = `${resolveAppBaseUrl()}/r/${restaurant.slug}/carte`;
 
       const conciergeCtx: ConciergeContext = {
         restaurantName: restaurant.name,
@@ -864,9 +938,12 @@ export async function processInboundWhatsAppOrSandboxMessage(
         todayLocalDate,
         tomorrowLocalDate,
         publicBookingUrl,
+        publicMenuUrl,
         customInstructions: restaurant.whatsapp_ai_custom_instructions,
         scheduleSummary,
         depositPolicySummary,
+        menuSummary,
+        upcomingEventsSummary,
         guestName: conv.guest_name,
         guestPhoneE164: normalizedPhone,
         recentHistory,

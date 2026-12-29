@@ -8,7 +8,9 @@ import {
 } from "@/lib/merchant-secret-crypto";
 import {
   computeEffectiveMonthlyMessagingCap,
+  deriveRestaurantSmsSenderId,
   getPlatformMessagingPlanLimits,
+  isWhiteLabelGuestMessagingEnabled,
   normalizePlanCode,
 } from "@/lib/platform-messaging-quota";
 import { actorHasPermission, type TenantActor } from "@/lib/rbac";
@@ -33,6 +35,7 @@ import {
   maskPhoneForDisplay,
 } from "@ros/domain";
 import {
+  BrevoSmsProvider,
   HttpByokSmsProvider,
   LocalSmsSimulator,
   WhatsAppCloudProvider,
@@ -65,6 +68,7 @@ const CLEAR_SECRET_SENTINEL = "__CLEAR__";
 const sharedSmsSimulator = new LocalSmsSimulator();
 
 export interface PlatformSmsConfig {
+  kind: "brevo" | "http_byok";
   apiUrl: string;
   apiKey: string;
   senderId: string | null;
@@ -72,17 +76,32 @@ export interface PlatformSmsConfig {
 
 /**
  * Fallback plateforme centralisé SMS (optionnel, 0 clé requise côté restaurant).
- * Activé dès que `PLATFORM_SMS_API_URL` et `PLATFORM_SMS_API_KEY` sont configurés sur le serveur.
+ * - Mode Brevo SMS (`PLATFORM_SMS_PROVIDER=brevo`) : réutilise directement `BREVO_API_BASE_URL` + `BREVO_API_KEY`.
+ * - Mode HTTP générique : utilise `PLATFORM_SMS_API_URL` + `PLATFORM_SMS_API_KEY`.
  */
 export function resolvePlatformSmsConfigFromEnv(
   env: Record<string, string | undefined> = process.env,
 ): PlatformSmsConfig | null {
+  const senderId =
+    env.PLATFORM_SMS_SENDER_ID?.trim().replace(/[^A-Za-z0-9 ]/g, "").slice(0, 11) || null;
+  const providerMode = env.PLATFORM_SMS_PROVIDER?.trim().toLowerCase() ?? "";
+
+  if (providerMode === "brevo") {
+    const brevoBase = env.BREVO_API_BASE_URL?.trim() ?? "";
+    const brevoKey = env.BREVO_API_KEY?.trim() ?? "";
+    if (!brevoBase || !brevoKey) return null;
+    return {
+      kind: "brevo",
+      apiUrl: brevoBase,
+      apiKey: brevoKey,
+      senderId: senderId ?? "DJIDEDI",
+    };
+  }
+
   const apiUrl = env.PLATFORM_SMS_API_URL?.trim() ?? "";
   const apiKey = env.PLATFORM_SMS_API_KEY?.trim() ?? "";
   if (!apiUrl || !apiKey) return null;
-  const senderId =
-    env.PLATFORM_SMS_SENDER_ID?.trim().replace(/[^A-Za-z0-9 ]/g, "").slice(0, 11) || null;
-  return { apiUrl, apiKey, senderId };
+  return { kind: "http_byok", apiUrl, apiKey, senderId };
 }
 
 export function resolveEffectiveSmsTransport(
@@ -121,6 +140,7 @@ function buildCampaignEmailHtml(params: {
   subject: string;
   bodyText: string;
   ctaUrl: string | null;
+  whiteLabel: boolean;
 }): string {
   const paragraphs = escapeHtml(params.bodyText)
     .split(/\r?\n/)
@@ -137,6 +157,9 @@ function buildCampaignEmailHtml(params: {
          </a>
        </div>`
     : "";
+  const footerText = params.whiteLabel
+    ? `Vous recevez ce message suite à votre visite ou réservation chez ${escapeHtml(params.restaurantName)}.`
+    : `Vous recevez ce message suite à votre visite ou réservation chez ${escapeHtml(params.restaurantName)} · Propulsé par DJI'DÈDI.`;
 
   return `<!doctype html>
 <html lang="fr">
@@ -155,7 +178,7 @@ function buildCampaignEmailHtml(params: {
       ${ctaHtml}
     </div>
     <div style="padding:14px 24px;background:#F7F7F8;border-top:1px solid #E8E8EB;font-size:11px;color:#5E5E66;">
-      Vous recevez ce message suite à votre visite ou réservation chez ${escapeHtml(params.restaurantName)} · Propulsé par DJI'DÈDI.
+      ${footerText}
     </div>
   </div>
 </body>
@@ -604,6 +627,7 @@ export async function getCampaignsOverviewInTx(
 
 function buildSmsProviderFromRow(
   row: {
+    name?: string | null;
     current_plan_code?: string | null;
     sms_provider: string;
     sms_sender_id: string | null;
@@ -616,6 +640,11 @@ function buildSmsProviderFromRow(
   effectiveSenderId: string | null;
   transport: SmsActiveTransportDto;
 } {
+  const whiteLabel = isWhiteLabelGuestMessagingEnabled(row.current_plan_code);
+  const resolvedRestaurantSender =
+    row.sms_sender_id?.trim() ||
+    (whiteLabel ? deriveRestaurantSmsSenderId(row.name) : null);
+
   if (row.sms_provider === "http_byok" && row.sms_api_url && row.sms_api_key_enc) {
     const apiKey = decryptMerchantSecret(row.sms_api_key_enc);
     if (apiKey) {
@@ -623,10 +652,10 @@ function buildSmsProviderFromRow(
         provider: new HttpByokSmsProvider({
           apiUrl: row.sms_api_url,
           apiKey,
-          defaultSenderId: row.sms_sender_id,
+          defaultSenderId: resolvedRestaurantSender,
           allowInsecureHttp: env.APP_ENV === "local",
         }),
-        effectiveSenderId: row.sms_sender_id,
+        effectiveSenderId: resolvedRestaurantSender,
         transport: "restaurant_byok",
       };
     }
@@ -634,21 +663,30 @@ function buildSmsProviderFromRow(
   const platform = resolvePlatformSmsConfigFromEnv(env);
   const planLimits = getPlatformMessagingPlanLimits(row.current_plan_code);
   if (platform && planLimits.smsPlatformMonthlyCap > 0) {
-    const sender = row.sms_sender_id || platform.senderId;
+    // Pro & Premium : marque blanche 100 % au nom du restaurant (jamais DJIDEDI)
+    const sender = resolvedRestaurantSender || platform.senderId;
     return {
-      provider: new HttpByokSmsProvider({
-        apiUrl: platform.apiUrl,
-        apiKey: platform.apiKey,
-        defaultSenderId: sender,
-        allowInsecureHttp: env.APP_ENV === "local",
-      }),
+      provider:
+        platform.kind === "brevo"
+          ? new BrevoSmsProvider({
+              apiBaseUrl: platform.apiUrl,
+              apiKey: platform.apiKey,
+              defaultSenderId: sender,
+              allowInsecureHttp: env.APP_ENV === "local",
+            })
+          : new HttpByokSmsProvider({
+              apiUrl: platform.apiUrl,
+              apiKey: platform.apiKey,
+              defaultSenderId: sender,
+              allowInsecureHttp: env.APP_ENV === "local",
+            }),
       effectiveSenderId: sender,
       transport: "platform_shared",
     };
   }
   return {
     provider: sharedSmsSimulator,
-    effectiveSenderId: row.sms_sender_id,
+    effectiveSenderId: resolvedRestaurantSender,
     transport: "simulator",
   };
 }
@@ -726,11 +764,14 @@ export async function sendTestSmsForRestaurant(
   );
 
   const { provider, effectiveSenderId } = buildSmsProviderFromRow(prep);
+  const whiteLabel = isWhiteLabelGuestMessagingEnabled(prep.current_plan_code);
   return provider.sendSms({
     idempotencyKey: `sms-test-${randomUUID()}`,
     toPhoneE164: params.toPhoneE164,
     senderId: effectiveSenderId,
-    textBody: `[${prep.name}] Test SMS DJI'DÈDI réussi — Vos rappels et campagnes SMS sont prêts.`,
+    textBody: whiteLabel
+      ? `[${prep.name}] Test SMS réussi — Vos rappels et campagnes SMS sont prêts.`
+      : `[${prep.name}] Test SMS DJI'DÈDI réussi — Vos rappels et campagnes SMS sont prêts.`,
   });
 }
 
@@ -888,6 +929,7 @@ export async function createAndDispatchCrmCampaign(
       subject: prep.cleanSubject,
       bodyText: params.body.bodyText.trim(),
       ctaUrl: prep.cleanCta,
+      whiteLabel: isWhiteLabelGuestMessagingEnabled(prep.rest.current_plan_code),
     });
 
     for (const c of prep.reachable) {

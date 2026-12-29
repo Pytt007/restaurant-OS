@@ -5,6 +5,7 @@ import {
   isLocalEmailSimulatorAllowed,
   resolveEmailChannelMetadata,
 } from "@/lib/email-provider";
+import { isWhiteLabelGuestMessagingEnabled } from "@/lib/platform-messaging-quota";
 import {
   buildAbsoluteRestaurantLogoUrl,
   isMissingLogoColumnError,
@@ -927,18 +928,19 @@ export async function processDueNotificationOutbox(
           name: string;
           timezone: string;
           slug: string | null;
+          current_plan_code: string;
           logo_updated_at?: Date | null;
         };
         let restRes;
         try {
           restRes = await client.query<RestNotifRow>(
-            `SELECT name, timezone, slug, logo_updated_at FROM restaurants WHERE id = $1 LIMIT 1`,
+            `SELECT name, timezone, slug, current_plan_code, logo_updated_at FROM restaurants WHERE id = $1 LIMIT 1`,
             [params.restaurantId],
           );
         } catch (err) {
           if (!isMissingLogoColumnError(err)) throw err;
           restRes = await client.query<RestNotifRow>(
-            `SELECT name, timezone, slug FROM restaurants WHERE id = $1 LIMIT 1`,
+            `SELECT name, timezone, slug, current_plan_code FROM restaurants WHERE id = $1 LIMIT 1`,
             [params.restaurantId],
           );
         }
@@ -973,6 +975,7 @@ export async function processDueNotificationOutbox(
           outboxLeaseOwner: outboxRes.rows[0]?.lease_owner ?? null,
           restaurantName: restRes.rows[0]?.name ?? "DJI'DÈDI",
           restaurantSlug: restRes.rows[0]?.slug ?? null,
+          currentPlanCode: restRes.rows[0]?.current_plan_code ?? "starter",
           logoUpdatedAt: restRes.rows[0]?.logo_updated_at ?? null,
           timezone: restRes.rows[0]?.timezone ?? "Africa/Abidjan",
           reservationState,
@@ -1212,6 +1215,7 @@ export async function processDueNotificationOutbox(
       eventType: job.eventType,
       restaurantName: liveContext.restaurantName,
       brandLogoUrl,
+      whiteLabel: isWhiteLabelGuestMessagingEnabled(liveContext.currentPlanCode),
       locale: job.payloadRedacted.locale === "en" ? "en" : "fr",
       reference:
         liveContext.reservationRef ??

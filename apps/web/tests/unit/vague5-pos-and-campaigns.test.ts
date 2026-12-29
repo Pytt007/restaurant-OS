@@ -6,7 +6,9 @@ import {
 } from "../../src/lib/campaigns-sms-engine";
 import {
   computeEffectiveMonthlyMessagingCap,
+  deriveRestaurantSmsSenderId,
   getPlatformMessagingPlanLimits,
+  isWhiteLabelGuestMessagingEnabled,
 } from "../../src/lib/platform-messaging-quota";
 import {
   buildRestaurantPosWebhookUrl,
@@ -46,9 +48,23 @@ describe("Vague 5 — Mode Plateforme centralisé SMS & WhatsApp (0 clé côté 
     expect(resolvePlatformSmsConfigFromEnv(emptyEnv)).toBeNull();
     const cfg = resolvePlatformSmsConfigFromEnv(platformEnv);
     expect(cfg).toEqual({
+      kind: "http_byok",
       apiUrl: "https://sms.example.test/v1/messages",
       apiKey: "test_platform_sms_key_123",
       senderId: "DJIDEDICI",
+    });
+
+    const brevoCfg = resolvePlatformSmsConfigFromEnv({
+      PLATFORM_SMS_PROVIDER: "brevo",
+      BREVO_API_BASE_URL: "https://api.example.test/v3",
+      BREVO_API_KEY: "test_brevo_key",
+      PLATFORM_SMS_SENDER_ID: "DJIDEDI",
+    });
+    expect(brevoCfg).toEqual({
+      kind: "brevo",
+      apiUrl: "https://api.example.test/v3",
+      apiKey: "test_brevo_key",
+      senderId: "DJIDEDI",
     });
 
     // Sans BYOK et sans plateforme -> simulator
@@ -164,6 +180,12 @@ describe("Vague 5 — Mode Plateforme centralisé SMS & WhatsApp (0 clé côté 
         planCode: "starter",
       }),
     ).toBe(25_000);
+
+    // Marque blanche clients : désactivée en Starter, activée en Pro & Premium
+    expect(isWhiteLabelGuestMessagingEnabled("starter")).toBe(false);
+    expect(isWhiteLabelGuestMessagingEnabled("pro")).toBe(true);
+    expect(isWhiteLabelGuestMessagingEnabled("premium")).toBe(true);
+    expect(deriveRestaurantSmsSenderId("Le Maquis d'Abidjan")).toBe("LEMAQUISDAB");
   });
 
   it("résout le fallback WhatsApp plateforme uniquement quand base URL + phoneNumberId + accessToken sont définis", () => {

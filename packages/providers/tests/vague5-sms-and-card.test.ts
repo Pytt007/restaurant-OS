@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  BrevoSmsProvider,
   CardGuaranteeGateway,
   HttpByokSmsProvider,
   LocalSmsSimulator,
@@ -31,6 +32,39 @@ describe("@ros/providers — Vague 5 SMS Gateway BYOK & Card Hold Guarantee", ()
     expect(liveRes).toEqual({
       status: "sent",
       providerRef: "msg-ci-991",
+    });
+
+    let capturedUrl = "";
+    let capturedApiKey = "";
+    let capturedBody: Record<string, unknown> = {};
+    const brevoSms = new BrevoSmsProvider({
+      apiBaseUrl: "https://api.example.test/v3",
+      apiKey: "test-brevo-sms-key",
+      defaultSenderId: "DJIDEDI",
+      fetchImpl: async (url, init) => {
+        capturedUrl = url;
+        const headers = (init?.headers ?? {}) as Record<string, string>;
+        capturedApiKey = headers["api-key"] ?? "";
+        capturedBody = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>;
+        return new Response(
+          JSON.stringify({ reference: "ref-1", messageId: 998877, smsCount: 1 }),
+          { status: 201 },
+        );
+      },
+    });
+    const brevoRes = await brevoSms.sendSms({
+      idempotencyKey: "sms-brevo-1",
+      toPhoneE164: "+2250701020304",
+      textBody: "Votre table est confirmée",
+    });
+    expect(brevoRes).toEqual({ status: "sent", providerRef: "998877" });
+    expect(capturedUrl).toBe("https://api.example.test/v3/transactionalSMS/sms");
+    expect(capturedApiKey).toBe("test-brevo-sms-key");
+    expect(capturedBody).toEqual({
+      sender: "DJIDEDI",
+      recipient: "+2250701020304",
+      content: "Votre table est confirmée",
+      type: "transactional",
     });
   });
 

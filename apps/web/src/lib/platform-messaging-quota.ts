@@ -50,6 +50,32 @@ export function getPlatformMessagingPlanLimits(
   return PLATFORM_MESSAGING_PLAN_LIMITS[normalizePlanCode(planCode)];
 }
 
+/**
+ * Marque blanche sur les messages envoyés aux clients du restaurant (SMS, WhatsApp, E-mails) :
+ * - Starter : conserve la signature plateforme DJI'DÈDI
+ * - Pro & Premium : 100 % marque blanche au nom du restaurant uniquement (aucune mention DJI'DÈDI)
+ */
+export function isWhiteLabelGuestMessagingEnabled(
+  planCode: string | null | undefined,
+): boolean {
+  const normalized = normalizePlanCode(planCode);
+  return normalized === "pro" || normalized === "premium";
+}
+
+/**
+ * Dérive un Sender ID SMS alphanumérique (11 car. max) à partir du nom du restaurant
+ * pour les formules marque blanche (Pro & Premium) lorsque aucun Sender ID personnalisé n'est saisi.
+ */
+export function deriveRestaurantSmsSenderId(restaurantName: string | null | undefined): string {
+  const normalized = (restaurantName ?? "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^A-Za-z0-9]/g, "")
+    .toUpperCase()
+    .slice(0, 11);
+  return normalized.length >= 3 ? normalized : "RESERVATION";
+}
+
 export function computeEffectiveMonthlyMessagingCap(params: {
   requestedCap: number;
   usingPlatformShared: boolean;

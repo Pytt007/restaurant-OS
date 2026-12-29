@@ -110,9 +110,104 @@ export class HttpByokSmsProvider implements SmsProviderPort {
       const providerRef =
         typeof json.messageId === "string"
           ? json.messageId
-          : typeof json.id === "string"
-            ? json.id
-            : `sms-${randomUUID()}`;
+          : typeof json.messageId === "number"
+            ? String(json.messageId)
+            : typeof json.id === "string"
+              ? json.id
+              : `sms-${randomUUID()}`;
+      return {
+        status: "sent",
+        providerRef,
+      };
+    } catch {
+      return {
+        status: "failed",
+        errorCode: "NETWORK_OR_TIMEOUT",
+      };
+    }
+  }
+}
+
+export interface BrevoSmsConfig {
+  /** URL de base API Brevo (ex. depuis secret serveur BREVO_API_BASE_URL, sans domaine codé en dur). */
+  readonly apiBaseUrl: string;
+  readonly apiKey: string;
+  readonly defaultSenderId?: string | null | undefined;
+  readonly allowInsecureHttp?: boolean | undefined;
+  readonly timeoutMs?: number | undefined;
+  readonly fetchImpl?: SmsFetchLike | undefined;
+}
+
+/**
+ * Adaptateur Brevo Transactional SMS (`POST <apiBaseUrl>/transactionalSMS/sms`).
+ * Réutilise le compte et la clé API Brevo déjà configurés sur la plateforme — 0 nouveau fournisseur requis.
+ */
+export class BrevoSmsProvider implements SmsProviderPort {
+  private readonly endpointUrl: string;
+  private readonly apiKey: string;
+  private readonly defaultSenderId: string;
+  private readonly timeoutMs: number;
+  private readonly fetchImpl: SmsFetchLike;
+
+  constructor(config: BrevoSmsConfig) {
+    const cleanBase = config.apiBaseUrl.trim().replace(/\/+$/, "");
+    if (!cleanBase) {
+      throw new Error("URL de base API Brevo SMS manquante.");
+    }
+    if (!config.allowInsecureHttp && !/^https:\/\//i.test(cleanBase)) {
+      throw new Error("HTTPS obligatoire pour Brevo SMS en production.");
+    }
+    if (!config.apiKey.trim()) {
+      throw new Error("Clé API Brevo SMS manquante.");
+    }
+    this.endpointUrl = cleanBase.toLowerCase().endsWith("/transactionalsms/sms")
+      ? cleanBase
+      : `${cleanBase}/transactionalSMS/sms`;
+    this.apiKey = config.apiKey.trim();
+    const cleanedSender = (config.defaultSenderId ?? "DJIDEDI")
+      .replace(/[^A-Za-z0-9]/g, "")
+      .slice(0, 11);
+    this.defaultSenderId = cleanedSender || "DJIDEDI";
+    this.timeoutMs = config.timeoutMs ?? 8_000;
+    this.fetchImpl = config.fetchImpl ?? ((input, init) => fetch(input, init));
+  }
+
+  async sendSms(msg: SmsMessage): Promise<SmsSendResult> {
+    const sender =
+      (msg.senderId ?? this.defaultSenderId)
+        .replace(/[^A-Za-z0-9]/g, "")
+        .slice(0, 11) || this.defaultSenderId;
+    try {
+      const res = await this.fetchImpl(this.endpointUrl, {
+        method: "POST",
+        headers: {
+          accept: "application/json",
+          "content-type": "application/json",
+          "api-key": this.apiKey,
+        },
+        body: JSON.stringify({
+          sender,
+          recipient: msg.toPhoneE164,
+          content: msg.textBody.slice(0, 480),
+          type: "transactional",
+        }),
+        signal: AbortSignal.timeout(this.timeoutMs),
+      });
+
+      if (!res.ok) {
+        return {
+          status: "failed",
+          errorCode: `HTTP_${res.status}`,
+        };
+      }
+
+      const json = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+      const providerRef =
+        typeof json.messageId === "number" || typeof json.messageId === "string"
+          ? String(json.messageId)
+          : typeof json.reference === "string"
+            ? json.reference
+            : `brevo-sms-${randomUUID()}`;
       return {
         status: "sent",
         providerRef,

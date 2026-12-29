@@ -557,6 +557,8 @@ export interface NotificationTemplateInput {
   /** Optionnel pour l'envoi temps réel uniquement ; JAMAIS copié dans `redactedPreview`. */
   securePrivateLink?: string | null;
   reason?: string | null;
+  /** Marque blanche (Pro & Premium) : supprime toute mention de la plateforme DJI'DÈDI dans l'e-mail client. */
+  whiteLabel?: boolean;
 }
 
 export interface RenderedNotificationTemplate {
@@ -595,6 +597,7 @@ export interface BrandedEmailHtmlOptions {
   readonly ctaStyle?: "amber" | "obsidian";
   readonly footerLeft?: string | null;
   readonly footerRight?: string | null;
+  readonly whiteLabel?: boolean;
   readonly preheader?: string | null;
 }
 
@@ -819,9 +822,11 @@ export function renderBrandedEmailHtml(opts: BrandedEmailHtmlOptions): string {
   const htmlLang = opts.locale === "en" ? "en" : "fr";
   const footerRightHtml = opts.footerRight
     ? escapeEmailHtml(opts.footerRight)
-    : opts.locale === "en"
-      ? "Powered by <strong style=\"color:#181411;\">DJI<span style=\"color:#FF8604;\">'</span>D&Egrave;DI</strong>"
-      : "Propuls&eacute; par <strong style=\"color:#181411;\">DJI<span style=\"color:#FF8604;\">'</span>D&Egrave;DI</strong>";
+    : opts.whiteLabel
+      ? ""
+      : opts.locale === "en"
+        ? "Powered by <strong style=\"color:#181411;\">DJI<span style=\"color:#FF8604;\">'</span>D&Egrave;DI</strong>"
+        : "Propuls&eacute; par <strong style=\"color:#181411;\">DJI<span style=\"color:#FF8604;\">'</span>D&Egrave;DI</strong>";
 
   return `<!DOCTYPE html>
 <html lang="${htmlLang}">
@@ -1689,6 +1694,7 @@ export function renderNotificationTemplate(
     htmlBody: renderBrandedEmailHtml({
       ...htmlOpts,
       ...(input.brandLogoUrl !== undefined ? { brandLogoUrl: input.brandLogoUrl } : {}),
+      ...(input.whiteLabel ? { whiteLabel: true } : {}),
       locale,
     }),
     redactedPreview,

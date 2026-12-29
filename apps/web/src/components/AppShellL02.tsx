@@ -65,6 +65,16 @@ const NAV_DEFINITIONS: readonly AppNavDefinition[] = [
     requiredAnyPermissions: ["dashboard:read"],
   },
   {
+    href: "/app/groupe",
+    label: "Vue Groupe (Multi-lieux)",
+    labelEn: "Group Overview",
+    section: "Au quotidien",
+    sectionEn: "Daily operations",
+    iconName: "building",
+    requiresRestaurant: true,
+    requiredAnyPermissions: ["dashboard:read", "report:read"],
+  },
+  {
     href: "/app/service",
     label: "Service en direct",
     labelEn: "Live floor",
@@ -173,6 +183,16 @@ const NAV_DEFINITIONS: readonly AppNavDefinition[] = [
     iconName: "megaphone",
     requiresRestaurant: true,
     requiredAnyPermissions: ["customer:read", "customer:write", "dashboard:read"],
+  },
+  {
+    href: "/app/avis",
+    label: "Avis & Filtre IA",
+    labelEn: "Reviews & AI Filter",
+    section: "Mon restaurant",
+    sectionEn: "My restaurant",
+    iconName: "star",
+    requiresRestaurant: true,
+    requiredAnyPermissions: ["customer:read", "reservation:read", "dashboard:read"],
   },
   {
     href: "/app/horaires",

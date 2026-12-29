@@ -704,20 +704,56 @@ export async function enqueueGoogleReviewRequestNonBlockingInTx(
       return;
     }
 
+    const filterColRes = await client.query<{ ok: boolean }>(
+      `SELECT EXISTS (
+         SELECT 1
+         FROM pg_attribute
+         WHERE attrelid = to_regclass('public.restaurants')
+           AND attname = 'review_filter_enabled'
+           AND NOT attisdropped
+       ) AS ok`,
+    );
+    const hasFilterCol = Boolean(filterColRes.rows[0]?.ok);
+
     const cfgRes = await client.query<{
+      slug: string | null;
       google_review_enabled: boolean;
       google_review_url: string | null;
       google_review_delay_hours: number;
+      review_filter_enabled?: boolean;
     }>(
-      `SELECT google_review_enabled, google_review_url, google_review_delay_hours
-       FROM restaurants
-       WHERE id = $1
-       LIMIT 1`,
+      hasFilterCol
+        ? `SELECT slug, google_review_enabled, google_review_url, google_review_delay_hours, review_filter_enabled
+           FROM restaurants
+           WHERE id = $1
+           LIMIT 1`
+        : `SELECT slug, google_review_enabled, google_review_url, google_review_delay_hours
+           FROM restaurants
+           WHERE id = $1
+           LIMIT 1`,
       [params.restaurantId],
     );
     const cfg = cfgRes.rows[0];
-    const reviewUrl = cfg?.google_review_url?.trim() || null;
-    if (!cfg?.google_review_enabled || !reviewUrl || !/^https:\/\/\S+$/i.test(reviewUrl)) {
+    if (!cfg?.google_review_enabled) {
+      await client.query("RELEASE SAVEPOINT sp_l16_google_review_hook");
+      return;
+    }
+
+    const appBaseUrl =
+      process.env.APP_URL?.trim().replace(/\/+$/, "") ||
+      process.env.BETTER_AUTH_URL?.trim().replace(/\/+$/, "") ||
+      "";
+    const directGoogleUrl =
+      cfg.google_review_url?.trim() && /^https:\/\/\S+$/i.test(cfg.google_review_url.trim())
+        ? cfg.google_review_url.trim()
+        : null;
+    const useSmartFilter = Boolean(cfg.review_filter_enabled ?? false);
+    const smartFilterUrl =
+      useSmartFilter && cfg.slug && /^https?:\/\/\S+$/i.test(appBaseUrl)
+        ? `${appBaseUrl}/r/${encodeURIComponent(cfg.slug)}/avis?ref=${encodeURIComponent(params.publicReference)}`
+        : null;
+    const reviewUrl = smartFilterUrl ?? directGoogleUrl;
+    if (!reviewUrl) {
       await client.query("RELEASE SAVEPOINT sp_l16_google_review_hook");
       return;
     }

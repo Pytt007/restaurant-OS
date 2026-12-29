@@ -201,6 +201,18 @@ export function NavIcon({ name, className }: { name: string; className?: string 
           <path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
         </Icon>
       );
+    case "star":
+      return (
+        <Icon className={className}>
+          <path d="m12 2.5 2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9L12 2.5Z" />
+        </Icon>
+      );
+    case "building":
+      return (
+        <Icon className={className}>
+          <path d="M3 21h18M5 21V5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v16M15 9h2a2 2 0 0 1 2 2v10M9 7h2M9 11h2M9 15h2" />
+        </Icon>
+      );
     default:
       return (
         <Icon className={className}>

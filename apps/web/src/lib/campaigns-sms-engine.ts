@@ -762,7 +762,16 @@ export async function createAndDispatchCrmCampaign(
     : params.body.bodyText.trim();
 
   if (params.body.channel === "email") {
-    const emailProvider = getActiveEmailProvider();
+    let emailProvider;
+    try {
+      emailProvider = getActiveEmailProvider();
+    } catch {
+      throw new CampaignsSmsEngineError(
+        503,
+        "PROVIDER_UNAVAILABLE",
+        "Fournisseur e-mail Brevo non configuré sur cet environnement serveur (vérifiez BREVO_API_KEY et BREVO_API_BASE_URL).",
+      );
+    }
     const htmlBody = buildCampaignEmailHtml({
       restaurantName: prep.rest.name,
       subject: prep.cleanSubject,
@@ -835,13 +844,11 @@ export async function createAndDispatchCrmCampaign(
       whatsappOptInPaidEnabled: Boolean(prep.rest.whatsapp_notifications_enabled),
     });
     const waApiBase = process.env.WHATSAPP_API_BASE_URL?.trim() ?? "";
-    const waGlobalEnabled = process.env.WHATSAPP_ENABLED === "true";
     const waToken = prep.rest.whatsapp_access_token_enc
       ? decryptMerchantSecret(prep.rest.whatsapp_access_token_enc)
       : null;
     const liveWaProvider =
       waPolicy.allowed &&
-      waGlobalEnabled &&
       waApiBase &&
       prep.rest.whatsapp_phone_number_id &&
       waToken
@@ -962,4 +969,64 @@ export async function createAndDispatchCrmCampaign(
     },
     { userId: params.userId },
   );
+}
+
+/**
+ * Envoi SMS transactionnel best-effort lors d'une réservation, d'un billet d'événement ou d'un Day-Pass
+ * lorsque l'établissement a activé `sms_enabled = true` et dispose de quota mensuel.
+ * Ne bloque jamais une réservation client.
+ */
+export async function sendOptInSmsBookingNotificationBestEffort(
+  pool: Pool,
+  params: {
+    restaurantId: string;
+    toPhoneE164: string;
+    bodyText: string;
+  },
+): Promise<void> {
+  const cleanPhone = params.toPhoneE164.trim().replace(/[\s().-]+/g, "");
+  if (!/^\+[1-9][0-9]{6,15}$/.test(cleanPhone)) return;
+
+  try {
+    const prep = await withTenantTransaction(pool, params.restaurantId, async (client) => {
+      if (!(await hasVague5CampaignsSmsSchemaInTx(client))) return null;
+
+      const rRes = await client.query<{
+        name: string;
+        sms_enabled: boolean;
+        sms_provider: string;
+        sms_sender_id: string | null;
+        sms_api_url: string | null;
+        sms_api_key_enc: string | null;
+        sms_monthly_cap: number;
+      }>(
+        `SELECT name, sms_enabled, sms_provider, sms_sender_id, sms_api_url, sms_api_key_enc, sms_monthly_cap
+         FROM restaurants
+         WHERE id = $1
+         LIMIT 1`,
+        [params.restaurantId],
+      );
+      const rest = rRes.rows[0];
+      if (!rest || !rest.sms_enabled) return null;
+
+      const quota = await checkAndConsumeMonthlySmsQuotaInTx(client, {
+        restaurantId: params.restaurantId,
+        monthlyCap: Number(rest.sms_monthly_cap ?? 300),
+      });
+      if (!quota.allowed) return null;
+
+      return rest;
+    });
+
+    if (!prep) return;
+    const provider = buildSmsProviderFromRow(prep);
+    await provider.sendSms({
+      idempotencyKey: `sms-notif-${randomUUID()}`,
+      toPhoneE164: cleanPhone,
+      senderId: prep.sms_sender_id,
+      textBody: params.bodyText.slice(0, 480),
+    });
+  } catch {
+    // Non-bloquant par conception
+  }
 }

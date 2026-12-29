@@ -5,6 +5,7 @@ import {
   getRequestId,
   parseJsonBody,
 } from "@/lib/api-response";
+import { sendOptInSmsBookingNotificationBestEffort } from "@/lib/campaigns-sms-engine";
 import { withAppPool } from "@/lib/db-request";
 import { flushLiveEmailOutboxBestEffort } from "@/lib/notification-engine";
 import { sendOptInWhatsAppBookingNotificationBestEffort } from "@/lib/whatsapp-ai-engine";
@@ -160,6 +161,11 @@ export async function POST(
             locale: guestLocale,
             bodyText: waText,
             linkedReservationId: resSummary.id,
+          });
+          await sendOptInSmsBookingNotificationBestEffort(pool, {
+            restaurantId: resolved.id,
+            toPhoneE164: parsed.data.phone,
+            bodyText: waText.replace(/\*/g, ""),
           });
         }
       }

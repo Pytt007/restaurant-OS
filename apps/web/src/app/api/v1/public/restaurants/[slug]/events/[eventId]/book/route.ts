@@ -6,6 +6,7 @@ import {
   logServerError,
   parseJsonBody,
 } from "@/lib/api-response";
+import { sendOptInSmsBookingNotificationBestEffort } from "@/lib/campaigns-sms-engine";
 import { withAppPool } from "@/lib/db-request";
 import {
   EventsEngineError,
@@ -71,6 +72,11 @@ export async function POST(
         locale: guestLocale,
         bodyText: waText,
         linkedReservationId: created.reservationId,
+      });
+      await sendOptInSmsBookingNotificationBestEffort(pool, {
+        restaurantId: resolved.id,
+        toPhoneE164: parsed.data.phone,
+        bodyText: waText.replace(/\*/g, ""),
       });
 
       const res = apiSuccess(

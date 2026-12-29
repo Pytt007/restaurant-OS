@@ -1,0 +1,76 @@
+name: Migrations SQL Neon (Staging & Production)
+
+on:
+  push:
+    branches: ["main"]
+    paths:
+      - "packages/db/migrations/**"
+      - "packages/db/scripts/migrate.ts"
+      - ".github/workflows/db-migrate.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: db-migrate-neon
+  cancel-in-progress: false
+
+jobs:
+  migrate-neon-staging:
+    name: Appliquer les migrations SQL sur Neon Staging
+    runs-on: ubuntu-latest
+    environment: staging
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: ".nvmrc"
+
+      - name: Enable Corepack & pnpm
+        run: corepack enable
+
+      - name: Install dependencies (frozen lockfile)
+        run: pnpm install --frozen-lockfile
+
+      - name: Exécuter db:migrate sur Neon Staging (ros_migrator)
+        env:
+          DATABASE_URL_MIGRATOR: ${{ secrets.STAGING_DATABASE_URL_MIGRATOR }}
+        run: |
+          if [ -z "$DATABASE_URL_MIGRATOR" ]; then
+            echo "::error::Secret STAGING_DATABASE_URL_MIGRATOR manquant dans GitHub (Settings > Environments > staging ou Actions secrets)."
+            exit 1
+          fi
+          pnpm --filter @ros/db db:migrate
+
+  migrate-neon-production:
+    name: Appliquer les migrations SQL sur Neon Production
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: ".nvmrc"
+
+      - name: Enable Corepack & pnpm
+        run: corepack enable
+
+      - name: Install dependencies (frozen lockfile)
+        run: pnpm install --frozen-lockfile
+
+      - name: Exécuter db:migrate sur Neon Production (ros_migrator)
+        env:
+          DATABASE_URL_MIGRATOR: ${{ secrets.PROD_DATABASE_URL_MIGRATOR }}
+        run: |
+          if [ -z "$DATABASE_URL_MIGRATOR" ]; then
+            echo "::error::Secret PROD_DATABASE_URL_MIGRATOR manquant dans GitHub (Settings > Environments > production ou Actions secrets)."
+            exit 1
+          fi
+          pnpm --filter @ros/db db:migrate

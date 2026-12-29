@@ -576,7 +576,11 @@ describe("L11 Portability Import/Export Full Integration (MIG-001..030, DEC-081.
         email_normalized: string | null;
         notes_redacted: string | null;
         consent_metadata: { marketingOptInVerified?: boolean };
-      }>(`SELECT name, phone_e164, email_normalized, notes_redacted, consent_metadata FROM customers ORDER BY created_at ASC`);
+      }>(
+        `SELECT name, phone_e164, email_normalized, notes_redacted, consent_metadata
+         FROM customers
+         ORDER BY phone_e164 DESC`,
+      );
       expect(custs.rows).toHaveLength(3);
       expect(custs.rows[0]?.phone_e164).toBe("+2250701020304");
       expect(custs.rows[0]?.consent_metadata.marketingOptInVerified).toBe(false); // MIG-016

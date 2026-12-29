@@ -32,7 +32,7 @@ function RootNavigator() {
       <View style={[styles.splash, { backgroundColor: tokens.shellBg }]}>
         <ActivityIndicator size="large" color={tokens.brandGold} />
         <Text style={[styles.splashText, { color: tokens.brandGold }]}>
-          {locale === "en" ? "DJI'DÈDI Staff" : "DJI'DÈDI Équipe"}
+          {locale === "en" ? "DJI' Staff" : "DJI' Équipe"}
         </Text>
       </View>
     );

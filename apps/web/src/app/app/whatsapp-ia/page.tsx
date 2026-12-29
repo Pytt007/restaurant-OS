@@ -1016,8 +1016,8 @@ export default function WhatsAppAiPage() {
                     {settings?.platformWhatsAppAvailable ? (
                       <StatusBadge variant="success">
                         {tr(
-                          `Numéro plateforme DJI'DÈDI actif${settings.platformWhatsAppDisplayPhone ? ` (${settings.platformWhatsAppDisplayPhone})` : ""}`,
-                          `DJI'DÈDI platform number active${settings.platformWhatsAppDisplayPhone ? ` (${settings.platformWhatsAppDisplayPhone})` : ""}`,
+                          `Numéro plateforme DJI' actif${settings.platformWhatsAppDisplayPhone ? ` (${settings.platformWhatsAppDisplayPhone})` : ""}`,
+                          `DJI' platform number active${settings.platformWhatsAppDisplayPhone ? ` (${settings.platformWhatsAppDisplayPhone})` : ""}`,
                         )}
                       </StatusBadge>
                     ) : null}
@@ -1025,13 +1025,13 @@ export default function WhatsAppAiPage() {
                   <p className="mt-1 text-xs text-[var(--ros-text-muted)]">
                     {settings?.platformWhatsAppAvailable
                       ? tr(
-                          `Aucune clé Meta n'est obligatoire : votre formule ${settings.currentPlanCode?.toUpperCase() ?? ""} inclut jusqu'à ${settings.platformWhatsAppPlanCap ?? 0} messages/mois via le numéro officiel DJI'DÈDI. Renseignez les champs ci-dessous uniquement pour connecter votre propre numéro WhatsApp Business (illimité).`,
-                          `No Meta credentials required: your ${settings.currentPlanCode?.toUpperCase() ?? ""} plan includes up to ${settings.platformWhatsAppPlanCap ?? 0} messages/month via DJI'DÈDI's official number. Fill the fields below only to connect your own WhatsApp Business number (unlimited).`,
+                          `Aucune clé Meta n'est obligatoire : votre formule ${settings.currentPlanCode?.toUpperCase() ?? ""} inclut jusqu'à ${settings.platformWhatsAppPlanCap ?? 0} messages/mois via le numéro officiel DJI'. Renseignez les champs ci-dessous uniquement pour connecter votre propre numéro WhatsApp Business (illimité).`,
+                          `No Meta credentials required: your ${settings.currentPlanCode?.toUpperCase() ?? ""} plan includes up to ${settings.platformWhatsAppPlanCap ?? 0} messages/month via DJI''s official number. Fill the fields below only to connect your own WhatsApp Business number (unlimited).`,
                         )
                       : settings?.currentPlanCode === "starter"
                         ? tr(
-                            "Formule Starter : le Bac à sable IA est inclus gratuitement ; connectez vos propres clés Meta BYOK ci-dessous ou passez en Pro (300 msg/mois) / Premium (1 500 msg/mois) pour utiliser le numéro officiel DJI'DÈDI sans clé.",
-                            "Starter plan: AI Sandbox is included free; connect your own Meta BYOK keys below or upgrade to Pro (300 msg/mo) / Premium (1,500 msg/mo) to use DJI'DÈDI's official number with zero keys.",
+                            "Formule Starter : le Bac à sable IA est inclus gratuitement ; connectez vos propres clés Meta BYOK ci-dessous ou passez en Pro (300 msg/mois) / Premium (1 500 msg/mois) pour utiliser le numéro officiel DJI' sans clé.",
+                            "Starter plan: AI Sandbox is included free; connect your own Meta BYOK keys below or upgrade to Pro (300 msg/mo) / Premium (1,500 msg/mo) to use DJI''s official number with zero keys.",
                           )
                         : tr(
                             "Chaque restaurant connecte son propre numéro WhatsApp Business dans le portail Meta for Developers. Vos jetons sont chiffrés au repos et ne sont jamais ré-exposés en clair.",

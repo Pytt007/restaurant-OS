@@ -80,7 +80,7 @@ export function LandingInteractivePreview() {
         <a
           className="ros-brand"
           href="#accueil"
-          aria-label={tr("DJI'DÈDI, retour en haut", "DJI'DÈDI, back to top")}
+          aria-label={tr("DJI', retour en haut", "DJI', back to top")}
         >
           <BrandLogo variant="full" tone="light" height={22} />
         </a>

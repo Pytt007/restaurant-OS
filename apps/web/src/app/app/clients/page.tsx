@@ -42,7 +42,7 @@ export default function ClientsPage() {
         crm.loading ? (
           <div className="flex flex-col gap-4" aria-label="Chargement des fiches clients">
             <PageHeader
-              eyebrow="DJI'DÈDI / Salle & clients"
+              eyebrow="DJI' / Salle & clients"
               title="Répertoire clients"
               description="Consultez l'historique de visites et les préférences opérationnelles."
             />

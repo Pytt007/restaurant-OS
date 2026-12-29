@@ -83,7 +83,7 @@ export function PublicDigitalMenuView({
       {/* En-tête Obsidian & Ambre */}
       <header className="overflow-hidden rounded-[var(--ros-radius-card)] border border-white/10 bg-[#0F0F10] p-5 text-white shadow-sm sm:p-7">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-4">
-          <Link href="/" aria-label="DJI'DÈDI" className="inline-flex items-center">
+          <Link href="/" aria-label="DJI'" className="inline-flex items-center">
             <BrandLogo variant="full" tone="light" height={22} />
           </Link>
           <div className="flex flex-wrap items-center gap-2.5">

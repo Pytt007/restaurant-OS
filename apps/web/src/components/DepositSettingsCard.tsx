@@ -196,8 +196,8 @@ export function DepositSettingsCard({
           </div>
           <p className="mt-1 text-xs text-[var(--ros-text-muted)]">
             {tr(
-              "Protégez vos grandes tables et soirées spéciales par un acompte Wave, Orange Money, MTN, Moov ou Djamo encaissé directement sur votre compte marchand Jèko (0 % de commission DJI'DÈDI).",
-              "Protect large tables and special evenings with a Wave, Orange Money, MTN, Moov, or Djamo deposit paid directly into your own Jèko merchant account (0% DJI'DÈDI fee).",
+              "Protégez vos grandes tables et soirées spéciales par un acompte Wave, Orange Money, MTN, Moov ou Djamo encaissé directement sur votre compte marchand Jèko (0 % de commission DJI').",
+              "Protect large tables and special evenings with a Wave, Orange Money, MTN, Moov, or Djamo deposit paid directly into your own Jèko merchant account (0% DJI' fee).",
             )}
           </p>
         </div>

@@ -128,8 +128,8 @@ export function LandingPageContent({ pricing }: { pricing: PublicPricingConfig }
                   </strong>
                   <small>
                     {tr(
-                      "DJI'DÈDI veille sur vos créneaux et vos tables à chaque service.",
-                      "DJI'DÈDI keeps your time slots and tables organized every service.",
+                      "DJI' veille sur vos créneaux et vos tables à chaque service.",
+                      "DJI' keeps your time slots and tables organized every service.",
                     )}
                   </small>
                 </div>
@@ -187,8 +187,8 @@ export function LandingPageContent({ pricing }: { pricing: PublicPricingConfig }
                 </h2>
                 <p>
                   {tr(
-                    "Paramétrez vos horaires (y compris les services tardifs après minuit), vos espaces et vos tables à votre rythme. L'essai gratuit Pro de 14 jours ne démarre qu'une fois votre restaurant activé, sans carte bancaire. DJI'DÈDI se concentre uniquement sur les réservations et la salle : pas de logiciel de caisse, pas de gestion de stocks et pas d'acompte demandé aux clients.",
-                    "Configure your service hours (including late-night shifts past midnight), dining zones, and tables at your own pace. Your 14-day Pro trial starts only once you activate your venue — no credit card required. DJI'DÈDI stays focused on bookings and floor management: no POS, no inventory bloat, and no online guest deposits.",
+                    "Paramétrez vos horaires (y compris les services tardifs après minuit), vos espaces et vos tables à votre rythme. L'essai gratuit Pro de 14 jours ne démarre qu'une fois votre restaurant activé, sans carte bancaire. DJI' se concentre uniquement sur les réservations et la salle : pas de logiciel de caisse, pas de gestion de stocks et pas d'acompte demandé aux clients.",
+                    "Configure your service hours (including late-night shifts past midnight), dining zones, and tables at your own pace. Your 14-day Pro trial starts only once you activate your venue — no credit card required. DJI' stays focused on bookings and floor management: no POS, no inventory bloat, and no online guest deposits.",
                   )}
                 </p>
                 <a className="ros-cta-btn small" href="#fonctionnalites">
@@ -199,7 +199,7 @@ export function LandingPageContent({ pricing }: { pricing: PublicPricingConfig }
 
               <div
                 className="ros-metrics"
-                aria-label={tr("Repères opérationnels DJI'DÈDI", "DJI'DÈDI operational highlights")}
+                aria-label={tr("Repères opérationnels DJI'", "DJI' operational highlights")}
               >
                 <div className="ros-metric" data-ros-reveal="" data-reveal-delay="1">
                   <strong>15 min</strong>
@@ -650,8 +650,8 @@ export function LandingPageContent({ pricing }: { pricing: PublicPricingConfig }
                   </summary>
                   <p className="ros-feature-content">
                     {tr(
-                      "Suivez votre fréquentation réelle, créez et partagez des rapports en lecture seule sur Premium, et importez ou exportez l'intégralité de vos données en fichier ZIP dès la formule Starter. Périmètre transparent : DJI'DÈDI est dédié aux réservations et à la salle (sans caisse, sans gestion de stocks et sans acompte client).",
-                      "Monitor actual occupancy, save and share read-only Premium reports, and import or export your complete dataset as a ZIP archive starting from Starter. Clear focus: DJI'DÈDI is dedicated to reservations and floor operations (no POS, no stock management, no guest deposits).",
+                      "Suivez votre fréquentation réelle, créez et partagez des rapports en lecture seule sur Premium, et importez ou exportez l'intégralité de vos données en fichier ZIP dès la formule Starter. Périmètre transparent : DJI' est dédié aux réservations et à la salle (sans caisse, sans gestion de stocks et sans acompte client).",
+                      "Monitor actual occupancy, save and share read-only Premium reports, and import or export your complete dataset as a ZIP archive starting from Starter. Clear focus: DJI' is dedicated to reservations and floor operations (no POS, no stock management, no guest deposits).",
                     )}
                   </p>
                 </details>
@@ -694,14 +694,14 @@ export function LandingPageContent({ pricing }: { pricing: PublicPricingConfig }
             <Link
               className="ros-brand"
               href="/"
-              aria-label={tr("DJI'DÈDI, accueil", "DJI'DÈDI, home")}
+              aria-label={tr("DJI', accueil", "DJI', home")}
             >
               <BrandLogo variant="full" tone="auto" height={24} />
             </Link>
             <span>
               {tr(
-                "© 2026 DJI'DÈDI · Plateforme de réservation et gestion de salle.",
-                "© 2026 DJI'DÈDI · Reservations & floor management platform.",
+                "© 2026 DJI' · Plateforme de réservation et gestion de salle.",
+                "© 2026 DJI' · Reservations & floor management platform.",
               )}
             </span>
             <div className="ros-footer-links">

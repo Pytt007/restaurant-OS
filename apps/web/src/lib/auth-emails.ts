@@ -26,35 +26,35 @@ export async function sendAuthPasswordResetEmail(
   const logger = createLogger();
   const safeName = params.userName?.trim() || "Utilisateur";
 
-  const subject = "Réinitialisation de votre mot de passe — DJI'DÈDI";
+  const subject = "Réinitialisation de votre mot de passe — DJI'";
   const textBody = [
     `Bonjour ${safeName},`,
     "",
-    "Une demande de réinitialisation de mot de passe a été effectuée pour votre compte DJI'DÈDI.",
+    "Une demande de réinitialisation de mot de passe a été effectuée pour votre compte DJI'.",
     "Cliquez sur le lien ci-dessous pour choisir un nouveau mot de passe (valable 1 heure) :",
     params.resetUrl,
     "",
     "Si vous n'êtes pas à l'origine de cette demande, vous pouvez ignorer cet e-mail en toute sécurité : votre mot de passe actuel reste inchangé.",
     "",
-    "— L'équipe DJI'DÈDI",
+    "— L'équipe DJI'",
   ].join("\n");
 
   const htmlBody = renderBrandedEmailHtml({
-    brandTitle: "DJI'DÈDI",
+    brandTitle: "DJI'",
     brandSubtitle: "Sécurité du compte",
     badgeText: "Mot de passe",
     badgeTone: "amber",
     headline: "Réinitialisez votre mot de passe",
     introLines: [
       `Bonjour ${safeName},`,
-      "Une demande de réinitialisation de mot de passe a été effectuée pour votre compte DJI'DÈDI. Cliquez sur le bouton ci-dessous pour choisir un nouveau mot de passe.",
+      "Une demande de réinitialisation de mot de passe a été effectuée pour votre compte DJI'. Cliquez sur le bouton ci-dessous pour choisir un nouveau mot de passe.",
     ],
     ctaLabel: "Réinitialiser mon mot de passe →",
     ctaUrl: params.resetUrl,
     ctaStyle: "amber",
     note: "Ce lien privé est à usage unique et expire dans 1 heure. Si vous n'êtes pas à l'origine de cette demande, ignorez simplement cet e-mail.",
     footerLeft: "Sécurité du compte · Lien valable 1 heure",
-    preheader: "Choisissez un nouveau mot de passe pour votre compte DJI'DÈDI.",
+    preheader: "Choisissez un nouveau mot de passe pour votre compte DJI'.",
   });
 
   const result = await provider.sendNotification({
@@ -99,35 +99,35 @@ export async function sendAuthVerificationEmail(
   const logger = createLogger();
   const safeName = params.userName?.trim() || "Utilisateur";
 
-  const subject = "Confirmez votre adresse e-mail — DJI'DÈDI";
+  const subject = "Confirmez votre adresse e-mail — DJI'";
   const textBody = [
     `Bonjour ${safeName},`,
     "",
-    "Merci de confirmer votre adresse e-mail pour sécuriser votre compte DJI'DÈDI.",
+    "Merci de confirmer votre adresse e-mail pour sécuriser votre compte DJI'.",
     "Cliquez sur le lien ci-dessous (valable 1 heure) :",
     params.verificationUrl,
     "",
-    "Si vous n'avez pas créé de compte DJI'DÈDI, vous pouvez ignorer cet e-mail.",
+    "Si vous n'avez pas créé de compte DJI', vous pouvez ignorer cet e-mail.",
     "",
-    "— L'équipe DJI'DÈDI",
+    "— L'équipe DJI'",
   ].join("\n");
 
   const htmlBody = renderBrandedEmailHtml({
-    brandTitle: "DJI'DÈDI",
+    brandTitle: "DJI'",
     brandSubtitle: "Activation du compte",
     badgeText: "Vérification",
     badgeTone: "success",
     headline: "Confirmez votre adresse e-mail",
     introLines: [
       `Bonjour ${safeName},`,
-      "Merci de confirmer votre adresse e-mail pour activer et sécuriser votre espace DJI'DÈDI.",
+      "Merci de confirmer votre adresse e-mail pour activer et sécuriser votre espace DJI'.",
     ],
     ctaLabel: "Confirmer mon adresse e-mail →",
     ctaUrl: params.verificationUrl,
     ctaStyle: "amber",
-    note: "Ce lien privé expire dans 1 heure. Si vous n'avez pas créé de compte DJI'DÈDI, vous pouvez ignorer cet e-mail.",
-    footerLeft: "Bienvenue sur DJI'DÈDI",
-    preheader: "Confirmez votre adresse e-mail pour activer votre espace DJI'DÈDI.",
+    note: "Ce lien privé expire dans 1 heure. Si vous n'avez pas créé de compte DJI', vous pouvez ignorer cet e-mail.",
+    footerLeft: "Bienvenue sur DJI'",
+    preheader: "Confirmez votre adresse e-mail pour activer votre espace DJI'.",
   });
 
   const result = await provider.sendNotification({

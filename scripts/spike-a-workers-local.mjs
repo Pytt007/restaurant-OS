@@ -109,7 +109,7 @@ try {
   const homeRes = await fetch(`${BASE_URL}/`);
   assert(homeRes.status === 200, `/ status=${homeRes.status}`);
   const homeHtml = await homeRes.text();
-  assert(homeHtml.includes("DJI'DÈDI"), "HTML SSR / ne contient pas DJI'DÈDI");
+  assert(homeHtml.includes("DJI'"), "HTML SSR / ne contient pas DJI'");
   assert(
     homeRes.headers.get("x-frame-options") === "DENY",
     `X-Frame-Options attendu DENY, reçu ${homeRes.headers.get("x-frame-options")}`,

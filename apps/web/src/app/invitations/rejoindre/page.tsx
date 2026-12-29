@@ -344,7 +344,7 @@ export default function RejoindreInvitationPage() {
             {!preview.authenticatedUser ? (
               <div className="space-y-3">
                 <p className="text-xs leading-relaxed text-[var(--ros-text-muted)]">
-                  Connectez-vous à votre compte DJI&apos;DÈDI ou créez un compte avec l&apos;adresse
+                  Connectez-vous à votre compte DJI&apos; ou créez un compte avec l&apos;adresse
                   invitée (<span className="font-mono">{preview.recipientMasked}</span>) pour
                   accepter l&apos;accès.
                 </p>

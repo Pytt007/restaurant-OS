@@ -40,7 +40,7 @@ export default async function PublicRestaurantDigitalMenuPage({
     return (
       <main className="mx-auto flex min-h-screen max-w-3xl flex-col justify-center gap-6 px-4 py-10">
         <header className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--ros-radius-card)] bg-[#0F0F10] px-5 py-4 text-white">
-          <Link href="/" aria-label="DJI'DÈDI, accueil" className="inline-flex items-center">
+          <Link href="/" aria-label="DJI', accueil" className="inline-flex items-center">
             <BrandLogo variant="full" tone="light" height={22} />
           </Link>
         </header>
@@ -53,7 +53,7 @@ export default async function PublicRestaurantDigitalMenuPage({
           </p>
           <div className="mt-6">
             <Link href="/" className={getActionButtonClassName("primary")}>
-              Retour à DJI&apos;DÈDI
+              Retour à DJI&apos;
             </Link>
           </div>
         </Card>

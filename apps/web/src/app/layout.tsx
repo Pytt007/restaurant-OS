@@ -9,8 +9,8 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: {
-    default: "DJI'DÈDI — Réservations & gestion de salle",
-    template: "%s — DJI'DÈDI",
+    default: "DJI' — Réservations & gestion de salle",
+    template: "%s — DJI'",
   },
   description:
     "Plateforme de gestion de réservations en ligne, plan de salle, horaires et relation client pour restaurants.",

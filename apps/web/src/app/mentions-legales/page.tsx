@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: "Mentions légales",
   description:
-    "Mentions légales officielles de la plateforme DJI'DÈDI : éditeur, siège social, immatriculation RCCM, hébergement et propriété intellectuelle.",
+    "Mentions légales officielles de la plateforme DJI' : éditeur, siège social, immatriculation RCCM, hébergement et propriété intellectuelle.",
 };
 
 export default function MentionsLegalesPage() {
@@ -18,13 +18,13 @@ export default function MentionsLegalesPage() {
       activeSlug="mentions-legales"
       eyebrow="Informations réglementaires"
       title="Mentions légales"
-      subtitle="Identification de l'entité exploitante, de l'infrastructure technique et des droits applicables à la plateforme DJI'DÈDI."
+      subtitle="Identification de l'entité exploitante, de l'infrastructure technique et des droits applicables à la plateforme DJI'."
       lastUpdated={legal.lastUpdated}
     >
       <section>
         <h2>1. Éditeur de la plateforme</h2>
         <p>
-          La plateforme logicielle <strong>DJI'DÈDI</strong> est exploitée par :
+          La plateforme logicielle <strong>DJI'</strong> est exploitée par :
         </p>
         <ul>
           <li>
@@ -76,7 +76,7 @@ export default function MentionsLegalesPage() {
       <section>
         <h2>2. Hébergement et infrastructure technique</h2>
         <p>
-          La plateforme DJI'DÈDI fonctionne sur une infrastructure cloud isolée par
+          La plateforme DJI' fonctionne sur une infrastructure cloud isolée par
           établissement (PostgreSQL managé avec Row-Level Security stricte et exécution edge
           Cloudflare Workers) :
         </p>
@@ -96,7 +96,7 @@ export default function MentionsLegalesPage() {
         <h2>3. Propriété intellectuelle</h2>
         <p>
           L&apos;ensemble des interfaces, marques, éléments graphiques, textes, schémas de données et
-          codes sources composant DJI'DÈDI demeure la propriété exclusive de l&apos;éditeur.
+          codes sources composant DJI' demeure la propriété exclusive de l&apos;éditeur.
           Toute reproduction, extraction automatisée ou réutilisation sans autorisation écrite
           préalable est interdite.
         </p>

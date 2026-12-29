@@ -7,14 +7,14 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: {
-    absolute: "DJI'DÈDI — Réservations & gestion de salle",
+    absolute: "DJI' — Réservations & gestion de salle",
   },
   description:
-    "DJI'DÈDI : centralisez vos réservations en ligne, votre plan de salle, votre équipe et votre fichier clients dans un seul espace simple.",
+    "DJI' : centralisez vos réservations en ligne, votre plan de salle, votre équipe et votre fichier clients dans un seul espace simple.",
 };
 
 /**
- * Site vitrine commercial DJI'DÈDI (Obsidian & Orange, Clair/Sombre, FR/EN).
+ * Site vitrine commercial DJI' (Obsidian & Orange, Clair/Sombre, FR/EN).
  *
  * Garde-fous impératifs V4.2 préservés :
  * - DEC-076 : tarifs officiels publiés uniquement lorsque PRICING_PUBLIC_ENABLED=true (« Sur demande » sinon).

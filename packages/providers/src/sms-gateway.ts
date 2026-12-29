@@ -91,7 +91,7 @@ export class HttpByokSmsProvider implements SmsProviderPort {
         },
         body: JSON.stringify({
           to: msg.toPhoneE164,
-          sender: msg.senderId?.trim() || this.defaultSenderId || "DJIDEDI",
+          sender: msg.senderId?.trim() || this.defaultSenderId || "DJI",
           message: msg.textBody,
           text: msg.textBody,
           idempotencyKey: msg.idempotencyKey,
@@ -164,10 +164,10 @@ export class BrevoSmsProvider implements SmsProviderPort {
       ? cleanBase
       : `${cleanBase}/transactionalSMS/sms`;
     this.apiKey = config.apiKey.trim();
-    const cleanedSender = (config.defaultSenderId ?? "DJIDEDI")
+    const cleanedSender = (config.defaultSenderId ?? "DJI")
       .replace(/[^A-Za-z0-9]/g, "")
       .slice(0, 11);
-    this.defaultSenderId = cleanedSender || "DJIDEDI";
+    this.defaultSenderId = cleanedSender || "DJI";
     this.timeoutMs = config.timeoutMs ?? 8_000;
     this.fetchImpl = config.fetchImpl ?? ((input, init) => fetch(input, init));
   }

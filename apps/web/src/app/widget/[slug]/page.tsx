@@ -40,7 +40,7 @@ export default async function PublicWidgetBookingPage({
       <main className="mx-auto max-w-xl p-4">
         <Card>
           <p className="text-xs font-semibold tracking-wider text-[var(--ros-brand-primary)] uppercase">
-            DJI&apos;DÈDI
+            DJI&apos;
           </p>
           <h1 className="mt-1 text-lg font-bold text-[var(--ros-ink)]">
             Établissement introuvable
@@ -107,7 +107,7 @@ export default async function PublicWidgetBookingPage({
           </div>
           <div className="flex items-center gap-2">
             <span className="inline-flex items-center rounded-full border border-white/15 bg-white/8 px-2.5 py-1 text-xs font-semibold text-[#FFA33A]">
-              Propulsé par DJI&apos;DÈDI
+              Propulsé par DJI&apos;
             </span>
             <PreferenceControls tone="dark" />
           </div>

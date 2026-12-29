@@ -40,7 +40,7 @@ export function LegalPageLayout({
     <div className="min-h-screen bg-[var(--ros-bg)] text-[var(--ros-ink)]">
       <div className="mx-auto max-w-[1120px] px-4 py-6 sm:px-8 sm:py-8">
         <header className="flex flex-wrap items-center justify-between gap-4 rounded-[var(--ros-radius-card)] bg-[#0F0F10] px-5 py-4 text-white">
-          <Link href="/" aria-label="DJI'DÈDI, accueil" className="inline-flex items-center">
+          <Link href="/" aria-label="DJI', accueil" className="inline-flex items-center">
             <BrandLogo variant="full" tone="light" height={24} />
           </Link>
 
@@ -123,7 +123,7 @@ export function LegalPageLayout({
 
         <footer className="mt-8 flex flex-wrap items-center justify-between gap-4 border-t border-[var(--ros-border)] pt-5 text-xs text-[var(--ros-text-muted)]">
           <span>
-            © 2026 DJI&apos;DÈDI{legalCfg.companyName ? ` — ${legalCfg.companyName}` : ""} ·
+            © 2026 DJI&apos;{legalCfg.companyName ? ` — ${legalCfg.companyName}` : ""} ·
             Plateforme de réservation et gestion de salle.
           </span>
           <div className="flex flex-wrap items-center gap-4">

@@ -1355,7 +1355,7 @@ export async function previewImportJobInTx(
             normalizedPayload: {},
             redactedDetails: {
               field: "zone_name",
-              reason: "Zone cible introuvable ou inactive dans DJI'DÈDI.",
+              reason: "Zone cible introuvable ou inactive dans DJI'.",
             },
             consumesQuota: false,
           });

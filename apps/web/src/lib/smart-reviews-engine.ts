@@ -294,7 +294,7 @@ function buildReviewReplyEmailHtml(params: {
     .join("");
   const footer = params.whiteLabel
     ? `Message personnel de l'équipe ${escapeHtml(params.restaurantName)}.`
-    : `Message de ${escapeHtml(params.restaurantName)} · Propulsé par DJI'DÈDI.`;
+    : `Message de ${escapeHtml(params.restaurantName)} · Propulsé par DJI'.`;
 
   return `<!doctype html>
 <html lang="fr">

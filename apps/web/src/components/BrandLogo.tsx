@@ -1,5 +1,5 @@
 export interface BrandLogoProps {
-  /** "full" affiche le logo complet DJI'DÈDI ; "short" affiche la marque courte DJI'. */
+  /** "full" et "short" affichent le logo officiel DJI' (lettres + apostrophe orange). */
   variant?: "full" | "short";
   /**
    * "light" = lettres blanches (fonds sombres) ;
@@ -14,8 +14,8 @@ export interface BrandLogoProps {
 
 const BRAND_ASSETS = {
   full: {
-    light: { src: "/brand/djidedi-light.png", ratio: 612 / 120, alt: "DJI'DÈDI" },
-    dark: { src: "/brand/djidedi-dark.png", ratio: 612 / 120, alt: "DJI'DÈDI" },
+    light: { src: "/brand/dji-light.png", ratio: 386 / 120, alt: "DJI'" },
+    dark: { src: "/brand/dji-dark.png", ratio: 386 / 120, alt: "DJI'" },
   },
   short: {
     light: { src: "/brand/dji-light.png", ratio: 386 / 120, alt: "DJI'" },

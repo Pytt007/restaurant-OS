@@ -213,7 +213,7 @@ export function SubscriptionOverview({
   return (
     <div className="flex flex-col gap-5">
       <PageHeader
-        eyebrow="DJI'DÈDI / Abonnement & droits"
+        eyebrow="DJI' / Abonnement & droits"
         title="Abonnement, cycles et formule"
         description={`${overview.restaurant.name} · Organisation ${overview.organization.name}`}
         actions={

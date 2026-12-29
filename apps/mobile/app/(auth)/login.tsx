@@ -173,7 +173,7 @@ export default function LoginScreen() {
               <Ionicons name="restaurant" size={24} color={tokens.brandAccent} />
             </View>
             <Text style={styles.brandTitle}>
-              DJI<Text style={styles.brandApostrophe}>&apos;</Text>DÈDI
+              DJI<Text style={styles.brandApostrophe}>&apos;</Text>
             </Text>
             <Text style={styles.brandSubtitle}>
               {isEn ? "Staff & Floor App" : "Application Équipe & Salle"}

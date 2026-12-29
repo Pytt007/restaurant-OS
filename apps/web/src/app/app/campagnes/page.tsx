@@ -70,7 +70,7 @@ export default function CampaignsAndSmsPage() {
   // Formulaire SMS BYOK
   const [smsEnabled, setSmsEnabled] = useState(false);
   const [smsProvider, setSmsProvider] = useState<SmsProviderModeDto>("simulator");
-  const [smsSenderId, setSmsSenderId] = useState("DJIDEDI");
+  const [smsSenderId, setSmsSenderId] = useState("DJI");
   const [smsApiUrl, setSmsApiUrl] = useState("");
   const [smsApiKey, setSmsApiKey] = useState("");
   const [smsMonthlyCap, setSmsMonthlyCap] = useState("300");
@@ -94,7 +94,7 @@ export default function CampaignsAndSmsPage() {
       const s = json.data.smsSettings;
       setSmsEnabled(s.smsEnabled);
       setSmsProvider(s.smsProvider);
-      setSmsSenderId(s.smsSenderId ?? "DJIDEDI");
+      setSmsSenderId(s.smsSenderId ?? "DJI");
       setSmsApiUrl(s.smsApiUrl ?? "");
       setSmsMonthlyCap(String(s.smsMonthlyCap));
       if (!campCtaUrl && typeof window !== "undefined") {
@@ -661,7 +661,7 @@ export default function CampaignsAndSmsPage() {
                       <StatusBadge variant="success">
                         {data.smsSettings.activeTransport === "restaurant_byok"
                           ? tr("Passerelle BYOK dédiée active", "Dedicated BYOK gateway active")
-                          : tr("Passerelle plateforme DJI'DÈDI active (0 clé)", "DJI'DÈDI platform gateway active (0 key)")}
+                          : tr("Passerelle plateforme DJI' active (0 clé)", "DJI' platform gateway active (0 key)")}
                       </StatusBadge>
                     ) : (
                       <NeutralBadge>
@@ -672,8 +672,8 @@ export default function CampaignsAndSmsPage() {
                   <p className="mt-1 text-xs text-[var(--ros-text-muted)]">
                     {data.smsSettings.platformSmsAvailable
                       ? tr(
-                          "Bonne nouvelle : la passerelle SMS centralisée DJI'DÈDI est active sur ce serveur. Vous n'avez aucune clé à saisir pour envoyer des SMS (dans la limite de votre plafond mensuel). Utilisez BYOK uniquement si vous souhaitez votre propre compte opérateur.",
-                          "Good news: DJI'DÈDI's centralized SMS gateway is active on this server. No API key is needed to send SMS (within your monthly cap). Use BYOK only if you prefer your own carrier account.",
+                          "Bonne nouvelle : la passerelle SMS centralisée DJI' est active sur ce serveur. Vous n'avez aucune clé à saisir pour envoyer des SMS (dans la limite de votre plafond mensuel). Utilisez BYOK uniquement si vous souhaitez votre propre compte opérateur.",
+                          "Good news: DJI''s centralized SMS gateway is active on this server. No API key is needed to send SMS (within your monthly cap). Use BYOK only if you prefer your own carrier account.",
                         )
                       : tr(
                           "Utilisez gratuitement le simulateur en pilote, ou connectez votre compte SMS (LAfricaMobile, Orange SMS CI, Infobip, Brevo) chiffré en AES-256-GCM.",

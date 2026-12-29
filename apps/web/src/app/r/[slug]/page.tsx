@@ -29,7 +29,7 @@ export async function generateMetadata({
 }
 
 /**
- * Page publique de réservation client `/r/{slug}` (Lot 5 — Maquettes 02 & 16, Design System DJI'DÈDI).
+ * Page publique de réservation client `/r/{slug}` (Lot 5 — Maquettes 02 & 16, Design System DJI').
  * - Aucun compte client requis.
  * - Zéro UUID interne, zéro table/zone interne, zéro PII équipe/CRM transmis au client.
  */
@@ -45,7 +45,7 @@ export default async function PublicRestaurantBookingPage({
     return (
       <main className="mx-auto flex min-h-screen max-w-3xl flex-col justify-center gap-6 px-4 py-10">
         <header className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--ros-radius-card)] bg-[#0F0F10] px-5 py-4 text-white">
-          <Link href="/" aria-label="DJI'DÈDI, accueil" className="inline-flex items-center">
+          <Link href="/" aria-label="DJI', accueil" className="inline-flex items-center">
             <BrandLogo variant="full" tone="light" height={22} />
           </Link>
           <span className="inline-flex items-center rounded-full border border-white/15 bg-white/8 px-3 py-1 text-xs font-medium text-white/80">
@@ -54,7 +54,7 @@ export default async function PublicRestaurantBookingPage({
         </header>
         <Card className="p-6 sm:p-8">
           <p className="text-xs font-semibold tracking-wider text-[var(--ros-brand-primary)] uppercase">
-            DJI&apos;DÈDI
+            DJI&apos;
           </p>
           <h1 className="mt-2 text-2xl font-bold tracking-tight text-[var(--ros-ink)]">
             Établissement introuvable
@@ -64,7 +64,7 @@ export default async function PublicRestaurantBookingPage({
           </p>
           <div className="mt-6">
             <Link href="/" className={getActionButtonClassName("primary")}>
-              Retour à DJI&apos;DÈDI
+              Retour à DJI&apos;
             </Link>
           </div>
         </Card>

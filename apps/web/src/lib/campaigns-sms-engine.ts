@@ -94,7 +94,7 @@ export function resolvePlatformSmsConfigFromEnv(
       kind: "brevo",
       apiUrl: brevoBase,
       apiKey: brevoKey,
-      senderId: senderId ?? "DJIDEDI",
+      senderId: senderId ?? "DJI",
     };
   }
 
@@ -159,7 +159,7 @@ function buildCampaignEmailHtml(params: {
     : "";
   const footerText = params.whiteLabel
     ? `Vous recevez ce message suite à votre visite ou réservation chez ${escapeHtml(params.restaurantName)}.`
-    : `Vous recevez ce message suite à votre visite ou réservation chez ${escapeHtml(params.restaurantName)} · Propulsé par DJI'DÈDI.`;
+    : `Vous recevez ce message suite à votre visite ou réservation chez ${escapeHtml(params.restaurantName)} · Propulsé par DJI'.`;
 
   return `<!doctype html>
 <html lang="fr">
@@ -771,7 +771,7 @@ export async function sendTestSmsForRestaurant(
     senderId: effectiveSenderId,
     textBody: whiteLabel
       ? `[${prep.name}] Test SMS réussi — Vos rappels et campagnes SMS sont prêts.`
-      : `[${prep.name}] Test SMS DJI'DÈDI réussi — Vos rappels et campagnes SMS sont prêts.`,
+      : `[${prep.name}] Test SMS DJI' réussi — Vos rappels et campagnes SMS sont prêts.`,
   });
 }
 
@@ -1001,7 +1001,7 @@ export async function createAndDispatchCrmCampaign(
       });
     }
   } else {
-    // Canal WhatsApp : BYOK restaurant prioritaire, sinon fallback plateforme centralisé DJI'DÈDI, sinon simulateur.
+    // Canal WhatsApp : BYOK restaurant prioritaire, sinon fallback plateforme centralisé DJI', sinon simulateur.
     // Le lancement explicite d'une campagne par le staff vaut opt-in pour cette diffusion.
     const waPolicy = evaluateNotificationChannelPolicy({
       channel: "whatsapp",

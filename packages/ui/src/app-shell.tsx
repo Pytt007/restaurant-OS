@@ -67,7 +67,7 @@ function BrandMarkBars() {
  */
 export function AppShell({
   brandLogo,
-  brandName = "DJI'DÈDI",
+  brandName = "DJI'",
   brandSubtitle = "",
   brandBadge,
   navItems,

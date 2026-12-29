@@ -34,7 +34,7 @@ export interface RestaurantAvatarProps {
 
 /**
  * Affiche le logo personnalisé du restaurant lorsqu'il est configuré,
- * ou un monogramme DJI'DÈDI (#FF8604) net en repli automatique.
+ * ou un monogramme DJI' (#FF8604) net en repli automatique.
  */
 export function RestaurantAvatar({
   name,

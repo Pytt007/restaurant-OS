@@ -557,7 +557,7 @@ export interface NotificationTemplateInput {
   /** Optionnel pour l'envoi temps réel uniquement ; JAMAIS copié dans `redactedPreview`. */
   securePrivateLink?: string | null;
   reason?: string | null;
-  /** Marque blanche (Pro & Premium) : supprime toute mention de la plateforme DJI'DÈDI dans l'e-mail client. */
+  /** Marque blanche (Pro & Premium) : supprime toute mention de la plateforme DJI' dans l'e-mail client. */
   whiteLabel?: boolean;
 }
 
@@ -724,7 +724,7 @@ function resolveBadgeColors(tone: EmailBadgeTone): { bg: string; color: string }
  * compatibles Gmail, Outlook, Apple Mail et mobile, avec échappement XSS strict.
  */
 export function renderBrandedEmailHtml(opts: BrandedEmailHtmlOptions): string {
-  const title = opts.brandTitle.trim() || "DJI'DÈDI";
+  const title = opts.brandTitle.trim() || "DJI'";
   const monogram = escapeEmailHtml(title.charAt(0).toUpperCase() || "D");
   const safeTitle = escapeEmailHtml(title);
   const safeSubtitle = escapeEmailHtml(opts.brandSubtitle);
@@ -825,8 +825,8 @@ export function renderBrandedEmailHtml(opts: BrandedEmailHtmlOptions): string {
     : opts.whiteLabel
       ? ""
       : opts.locale === "en"
-        ? "Powered by <strong style=\"color:#181411;\">DJI<span style=\"color:#FF8604;\">'</span>D&Egrave;DI</strong>"
-        : "Propuls&eacute; par <strong style=\"color:#181411;\">DJI<span style=\"color:#FF8604;\">'</span>D&Egrave;DI</strong>";
+        ? "Powered by <strong style=\"color:#181411;\">DJI<span style=\"color:#FF8604;\">'</span></strong>"
+        : "Propuls&eacute; par <strong style=\"color:#181411;\">DJI<span style=\"color:#FF8604;\">'</span></strong>";
 
   return `<!DOCTYPE html>
 <html lang="${htmlLang}">
@@ -912,7 +912,7 @@ export function renderNotificationTemplate(
 ): RenderedNotificationTemplate {
   const locale: "fr" | "en" = input.locale === "en" ? "en" : "fr";
   const isEn = locale === "en";
-  const resto = input.restaurantName.trim() || "DJI'DÈDI";
+  const resto = input.restaurantName.trim() || "DJI'";
   const ref = input.reference ? ` (${input.reference})` : "";
   const formattedStart = formatEmailSlot(input.serviceStartLabel, input.timezone, locale);
   const formattedPrev = formatEmailSlot(input.previousServiceStartLabel, input.timezone, locale);
@@ -1272,11 +1272,11 @@ export function renderNotificationTemplate(
         headline: isEn ? `Join the ${resto} team` : `Rejoignez l'équipe ${resto}`,
         introLines: isEn
           ? [
-              `Hello, you are invited to join the ${resto} management workspace on DJI'DÈDI.`,
+              `Hello, you are invited to join the ${resto} management workspace on DJI'.`,
               "This invitation remains valid for 7 days.",
             ]
           : [
-              `Bonjour, vous êtes invité(e) à rejoindre l'espace de gestion de ${resto} sur DJI'DÈDI.`,
+              `Bonjour, vous êtes invité(e) à rejoindre l'espace de gestion de ${resto} sur DJI'.`,
               "Cette invitation reste valable pendant 7 jours.",
             ],
         footerLeft: isEn ? `${resto} · Team` : `${resto} · Espace équipe`,
@@ -1389,7 +1389,7 @@ export function renderNotificationTemplate(
         : `Votre période d'essai Pro de 14 jours arrive bientôt à échéance. Sans règlement, les nouvelles réservations seront suspendues tout en gardant vos réservations existantes gérables.`;
       htmlOpts = {
         brandTitle: resto,
-        brandSubtitle: isEn ? "DJI'DÈDI Subscription" : "Abonnement DJI'DÈDI",
+        brandSubtitle: isEn ? "DJI' Subscription" : "Abonnement DJI'",
         badgeText: isEn ? "Trial ending" : "Fin d'essai",
         badgeTone: "amber",
         headline: isEn ? "Your Pro trial is ending soon" : "Votre essai Pro se termine bientôt",
@@ -1416,7 +1416,7 @@ export function renderNotificationTemplate(
         : `Votre cycle d'abonnement (${input.planCode ?? "abonnement"}) est arrivé à échéance. Vous disposez d'une période de grâce de 72 heures pour régulariser.`;
       htmlOpts = {
         brandTitle: resto,
-        brandSubtitle: isEn ? "DJI'DÈDI Subscription" : "Abonnement DJI'DÈDI",
+        brandSubtitle: isEn ? "DJI' Subscription" : "Abonnement DJI'",
         badgeText: isEn ? "72h grace" : "Grâce 72h",
         badgeTone: "amber",
         headline: isEn ? "Subscription payment required" : "Régularisation d'abonnement requise",
@@ -1443,7 +1443,7 @@ export function renderNotificationTemplate(
         : `La période de grâce est écoulée : la création de nouvelles réservations est bloquée jusqu'à régularisation, mais vos réservations existantes restent gérables.`;
       htmlOpts = {
         brandTitle: resto,
-        brandSubtitle: isEn ? "DJI'DÈDI Subscription" : "Abonnement DJI'DÈDI",
+        brandSubtitle: isEn ? "DJI' Subscription" : "Abonnement DJI'",
         badgeText: isEn ? "Restricted" : "Mode restreint",
         badgeTone: "danger",
         headline: isEn ? "New bookings paused" : "Nouvelles réservations suspendues",
@@ -1470,7 +1470,7 @@ export function renderNotificationTemplate(
         : `Votre abonnement ${input.planCode ?? ""} pour ${resto} est actif suite à la confirmation serveur de votre règlement.`;
       htmlOpts = {
         brandTitle: resto,
-        brandSubtitle: isEn ? "DJI'DÈDI Subscription" : "Abonnement DJI'DÈDI",
+        brandSubtitle: isEn ? "DJI' Subscription" : "Abonnement DJI'",
         badgeText: isEn ? "✓ Active" : "✓ Actif",
         badgeTone: "success",
         headline: isEn ? "Your subscription has been renewed!" : "Votre abonnement est renouvelé !",

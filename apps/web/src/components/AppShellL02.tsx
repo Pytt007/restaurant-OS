@@ -31,7 +31,7 @@ const INITIAL_LOADING_ME: MeResponseData = {
   user: {
     id: "",
     email: "",
-    name: "DJI'DÈDI",
+    name: "DJI'",
     twoFactorEnabled: false,
   },
   organizations: [],
@@ -455,8 +455,8 @@ function AppShellL02Inner({ me, children }: AppShellL02Props) {
         ? "Restaurant workspace"
         : "Espace restaurateur";
     document.title = activeRestaurant
-      ? `${sectionTitle} — ${activeRestaurant.name} | DJI'DÈDI`
-      : `${sectionTitle} — DJI'DÈDI`;
+      ? `${sectionTitle} — ${activeRestaurant.name} | DJI'`
+      : `${sectionTitle} — DJI'`;
   }, [pathname, activeRestaurant, locale]);
 
   // Synchronisation des préférences d'affichage locales (purement visuelles, localStorage)
@@ -631,11 +631,11 @@ function AppShellL02Inner({ me, children }: AppShellL02Props) {
   return (
     <AppShell
       brandLogo={
-        <Link href="/app/vue-ensemble" aria-label="DJI'DÈDI — Tableau de bord" className="inline-flex items-center py-0.5">
+        <Link href="/app/vue-ensemble" aria-label="DJI' — Tableau de bord" className="inline-flex items-center py-0.5">
           <BrandLogo variant="full" tone="light" height={24} />
         </Link>
       }
-      brandName="DJI'DÈDI"
+      brandName="DJI'"
       brandSubtitle=""
       brandBadge={
         <div className="flex items-center gap-2">
@@ -713,7 +713,7 @@ function AppShellL02Inner({ me, children }: AppShellL02Props) {
           </form>
         ) : (
           <span className="text-xs font-semibold text-[#D4D4D8]">
-            {me.isSaasAdmin ? "Super Administration DJI'DÈDI" : "Configuration de votre espace"}
+            {me.isSaasAdmin ? "Super Administration DJI'" : "Configuration de votre espace"}
           </span>
         )
       }
@@ -986,7 +986,7 @@ function AppShellL02Inner({ me, children }: AppShellL02Props) {
                 aria-hidden="true"
                 className="inline-block h-1.5 w-1.5 rounded-full bg-[var(--ros-brand-accent)]"
               />
-              DJI&apos;DÈDI
+              DJI&apos;
             </span>
             <button
               type="button"
@@ -1008,7 +1008,7 @@ function AppShellL02Inner({ me, children }: AppShellL02Props) {
             />
             {activeRestaurant
               ? `${activeRestaurant.name} · ${activeRestaurant.timezone} · Formule ${activeRestaurant.currentPlanCode.toUpperCase()}`
-              : "DJI'DÈDI · Espace sécurisé"}
+              : "DJI' · Espace sécurisé"}
           </span>
           <Link
             href="/app"

@@ -1,5 +1,5 @@
 /**
- * Palette DJI'DÈDI (Obsidian & Orange #FF8604) synchronisée avec `packages/ui/src/tokens.css`.
+ * Palette DJI' (Obsidian & Orange #FF8604) synchronisée avec `packages/ui/src/tokens.css`.
  * Supporte le mode clair (par défaut) et le mode sombre complet.
  */
 export interface RosMobilePalette {
@@ -60,7 +60,7 @@ export const ROS_LIGHT_TOKENS: RosMobilePalette = {
   shellText: "#E4E4E7",
   shellMuted: "#A8A8AD",
 
-  // Marque DJI'DÈDI (Orange #FF8604)
+  // Marque DJI' (Orange #FF8604)
   brandPrimary: "#D96B00",
   brandPrimaryHover: "#B85600",
   brandAccent: "#FF8604",

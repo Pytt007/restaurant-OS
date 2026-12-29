@@ -33,7 +33,7 @@ const DEFAULT_POINTS_EN = [
 ] as const;
 
 /**
- * Gabarit partagé Obsidian & Orange DJI'DÈDI pour les parcours d'authentification
+ * Gabarit partagé Obsidian & Orange DJI' pour les parcours d'authentification
  * et d'invitation (`/connexion`, `/inscription`, `/mot-de-passe-oublie`, `/verifier-email`, `/invitations/*`).
  */
 export function AuthShell({
@@ -65,7 +65,7 @@ export function AuthShell({
       <div className="grid grid-cols-1 items-stretch gap-6 lg:grid-cols-[1.02fr_1fr] lg:gap-8">
         {/* Panneau éditorial Obsidian (desktop) */}
         <aside
-          aria-label={tr("Présentation DJI'DÈDI", "About DJI'DÈDI")}
+          aria-label={tr("Présentation DJI'", "About DJI'")}
           className="ros-anim-slide-left relative hidden flex-col justify-between overflow-hidden rounded-[22px] bg-[#0F0F10] p-8 text-white shadow-[0_20px_48px_rgba(15,15,16,0.2)] lg:flex"
         >
           <div
@@ -80,7 +80,7 @@ export function AuthShell({
           <div className="relative flex items-center justify-between gap-3">
             <Link
               href="/"
-              aria-label={tr("DJI'DÈDI, accueil", "DJI'DÈDI, home")}
+              aria-label={tr("DJI', accueil", "DJI', home")}
               className="inline-flex items-center"
             >
               <BrandLogo variant="full" tone="light" height={24} />
@@ -116,7 +116,7 @@ export function AuthShell({
 
           <div className="relative flex items-center justify-between gap-3 border-t border-white/10 pt-4 text-xs text-white/55">
             <span>
-              {tr("DJI'DÈDI · Plateforme SaaS restauration", "DJI'DÈDI · Hospitality SaaS platform")}
+              {tr("DJI' · Plateforme SaaS restauration", "DJI' · Hospitality SaaS platform")}
             </span>
             <Link href="/" className="font-medium text-white/80 hover:text-[#FFA33A]">
               {tr("Retour vitrine →", "Back to site →")}
@@ -130,7 +130,7 @@ export function AuthShell({
           <header className="ros-anim-header mb-5 flex flex-wrap items-center justify-between gap-3 rounded-[16px] bg-[#0F0F10] px-4 py-3.5 text-white shadow-[0_10px_24px_rgba(15,15,16,0.14)] lg:hidden">
             <Link
               href="/"
-              aria-label={tr("DJI'DÈDI, accueil", "DJI'DÈDI, home")}
+              aria-label={tr("DJI', accueil", "DJI', home")}
               className="inline-flex items-center"
             >
               <BrandLogo variant="full" tone="light" height={20} />

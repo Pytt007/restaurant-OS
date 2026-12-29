@@ -87,7 +87,7 @@ export default function VueEnsemblePage() {
   return (
     <AppShellL02 me={me}>
       <PageHeader
-        eyebrow="DJI'DÈDI / Exploitation"
+        eyebrow="DJI' / Exploitation"
         title="Tableau de bord"
         description={
           data

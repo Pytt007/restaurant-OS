@@ -21,7 +21,7 @@ export interface LocalQrCodeBadgeProps {
 export function LocalQrCodeBadge({
   value,
   size = 176,
-  downloadFilename = "djidedi-qr.png",
+  downloadFilename = "dji-qr.png",
   caption,
   showDownload = true,
   showCopyLink = false,
@@ -81,7 +81,7 @@ export function LocalQrCodeBadge({
         {dataUrl ? (
           <img
             src={dataUrl}
-            alt={caption ?? "QR Code DJI'DÈDI"}
+            alt={caption ?? "QR Code DJI'"}
             width={size}
             height={size}
             className="rounded-[6px]"

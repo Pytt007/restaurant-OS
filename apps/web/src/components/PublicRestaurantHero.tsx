@@ -47,7 +47,7 @@ export function PublicRestaurantHero({
       <header className="relative flex flex-wrap items-center justify-between gap-3 border-b border-white/10 px-5 py-4 sm:px-7">
         <Link
           href="/"
-          aria-label={tr("DJI'DÈDI, accueil", "DJI'DÈDI, home")}
+          aria-label={tr("DJI', accueil", "DJI', home")}
           className="inline-flex items-center"
         >
           <BrandLogo variant="full" tone="light" height={22} />
@@ -179,7 +179,7 @@ export function PublicBookingFooter() {
   const { tr } = useI18n();
   return (
     <footer className="mt-auto flex flex-wrap items-center justify-between gap-3 border-t border-[var(--ros-border)] pt-4 text-xs text-[var(--ros-text-muted)] print:hidden">
-      <span>{tr("Réservation propulsée par DJI'DÈDI", "Reservations powered by DJI'DÈDI")}</span>
+      <span>{tr("Réservation propulsée par DJI'", "Reservations powered by DJI'")}</span>
       <div className="flex flex-wrap items-center gap-4">
         <Link href="/confidentialite" className="hover:text-[var(--ros-ink)] hover:underline">
           {tr("Confidentialité", "Privacy")}

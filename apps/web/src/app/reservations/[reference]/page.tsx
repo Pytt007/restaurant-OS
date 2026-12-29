@@ -199,7 +199,7 @@ export default function PrivateReservationManagePage() {
         tokenRef.current = rawToken;
         setDetail(json.data);
         setStatus("ready");
-        document.title = `Réservation ${json.data.reservationReference} — ${json.data.restaurantName} | DJI'DÈDI`;
+        document.title = `Réservation ${json.data.reservationReference} — ${json.data.restaurantName} | DJI'`;
       } catch {
         setStatus("error");
         setErrorMessage("Erreur réseau. Veuillez réessayer.");
@@ -330,7 +330,7 @@ export default function PrivateReservationManagePage() {
         <div className="relative flex flex-wrap items-center justify-between gap-3">
           <Link
             href="/"
-            aria-label={tr("DJI'DÈDI, accueil", "DJI'DÈDI, home")}
+            aria-label={tr("DJI', accueil", "DJI', home")}
             className="inline-flex items-center"
           >
             <BrandLogo variant="full" tone="light" height={22} />

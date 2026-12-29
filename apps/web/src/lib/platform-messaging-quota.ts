@@ -8,7 +8,7 @@ export interface PlatformMessagingPlanLimits {
 
 /**
  * Plafonds mensuels stricts appliqués côté serveur lorsque le restaurant utilise
- * la passerelle plateforme centralisée DJI'DÈDI (compte opérateur de la plateforme).
+ * la passerelle plateforme centralisée DJI' (compte opérateur de la plateforme).
  *
  * - Starter : 0 (Simulateur gratuit ou clés BYOK du restaurant uniquement — 0 coût variable plateforme)
  * - Pro     : 200 SMS/mois & 300 messages WhatsApp/mois inclus
@@ -52,8 +52,8 @@ export function getPlatformMessagingPlanLimits(
 
 /**
  * Marque blanche sur les messages envoyés aux clients du restaurant (SMS, WhatsApp, E-mails) :
- * - Starter : conserve la signature plateforme DJI'DÈDI
- * - Pro & Premium : 100 % marque blanche au nom du restaurant uniquement (aucune mention DJI'DÈDI)
+ * - Starter : conserve la signature plateforme DJI'
+ * - Pro & Premium : 100 % marque blanche au nom du restaurant uniquement (aucune mention DJI')
  */
 export function isWhiteLabelGuestMessagingEnabled(
   planCode: string | null | undefined,

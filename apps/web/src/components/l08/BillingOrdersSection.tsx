@@ -527,8 +527,8 @@ export function BillingOrdersSection({
 
               <p className="mt-4 text-xs text-[var(--ros-text-muted)]">
                 {tr(
-                  "Émis par CYBORGA AGENCY SARL · Plateforme DJI'DÈDI.",
-                  "Issued by CYBORGA AGENCY SARL · DJI'DÈDI platform.",
+                  "Émis par CYBORGA AGENCY SARL · Plateforme DJI'.",
+                  "Issued by CYBORGA AGENCY SARL · DJI' platform.",
                 )}
               </p>
 

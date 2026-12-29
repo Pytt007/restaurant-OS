@@ -147,7 +147,7 @@ export class BrevoEmailProvider implements NotificationEmailProviderPort {
       Boolean(config.allowInsecureHttp),
     );
     this.senderEmail = senderEmail;
-    this.senderName = config.senderName?.trim() || "DJI'DÈDI";
+    this.senderName = config.senderName?.trim() || "DJI'";
     this.timeoutMs =
       typeof config.timeoutMs === "number" && config.timeoutMs >= 500
         ? config.timeoutMs

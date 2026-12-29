@@ -1009,7 +1009,7 @@ export async function processDueNotificationOutbox(
         return {
           outboxState: outboxRes.rows[0]?.state ?? null,
           outboxLeaseOwner: outboxRes.rows[0]?.lease_owner ?? null,
-          restaurantName: restRes.rows[0]?.name ?? "DJI'DÈDI",
+          restaurantName: restRes.rows[0]?.name ?? "DJI'",
           restaurantSlug: restRes.rows[0]?.slug ?? null,
           currentPlanCode: restRes.rows[0]?.current_plan_code ?? "starter",
           logoUpdatedAt: restRes.rows[0]?.logo_updated_at ?? null,

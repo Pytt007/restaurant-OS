@@ -248,7 +248,7 @@ export default function SallePage() {
   return (
     <AppShellL02 me={me}>
       <PageHeader
-        eyebrow="DJI'DÈDI / Salle & tables"
+        eyebrow="DJI' / Salle & tables"
         title={
           workspaceMode === "edition" && data?.entitlements.floorPlan2D
             ? "Salle & tables — Éditeur du plan de salle"

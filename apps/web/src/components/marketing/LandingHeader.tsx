@@ -39,7 +39,7 @@ export function LandingHeader() {
         <Link
           href="/"
           className="ros-brand"
-          aria-label={isEn ? "DJI'DÈDI, home" : "DJI'DÈDI, accueil"}
+          aria-label={isEn ? "DJI', home" : "DJI', accueil"}
         >
           <BrandLogo variant="full" tone="auto" height={28} />
         </Link>

@@ -1006,20 +1006,33 @@ export default function WhatsAppAiPage() {
                 </Card>
 
                 <Card className="space-y-4">
-                  <div>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <h2 className="text-base font-bold text-[var(--ros-ink)]">
                       {tr(
-                        "Identifiants Meta Cloud API (BYOK — Chiffrement AES-256-GCM)",
-                        "Meta Cloud API Credentials (BYOK — AES-256-GCM Encrypted)",
+                        "Identifiants Meta Cloud API (Optionnel si numéro plateforme actif)",
+                        "Meta Cloud API Credentials (Optional when platform number is active)",
                       )}
                     </h2>
-                    <p className="mt-1 text-xs text-[var(--ros-text-muted)]">
-                      {tr(
-                        "Chaque restaurant connecte son propre numéro WhatsApp Business dans le portail Meta for Developers. Vos jetons sont chiffrés au repos et ne sont jamais ré-exposés en clair.",
-                        "Each restaurant connects its own WhatsApp Business number in the Meta for Developers portal. Tokens are encrypted at rest and never exposed in plaintext.",
-                      )}
-                    </p>
+                    {settings?.platformWhatsAppAvailable ? (
+                      <StatusBadge variant="success">
+                        {tr(
+                          `Numéro plateforme DJI'DÈDI actif${settings.platformWhatsAppDisplayPhone ? ` (${settings.platformWhatsAppDisplayPhone})` : ""}`,
+                          `DJI'DÈDI platform number active${settings.platformWhatsAppDisplayPhone ? ` (${settings.platformWhatsAppDisplayPhone})` : ""}`,
+                        )}
+                      </StatusBadge>
+                    ) : null}
                   </div>
+                  <p className="mt-1 text-xs text-[var(--ros-text-muted)]">
+                    {settings?.platformWhatsAppAvailable
+                      ? tr(
+                          "Aucune clé Meta n'est obligatoire : les notifications et campagnes WhatsApp utilisent automatiquement le numéro officiel DJI'DÈDI dans la limite de votre plafond mensuel. Renseignez les champs ci-dessous uniquement si vous souhaitez connecter votre propre numéro WhatsApp Business.",
+                          "No Meta credentials required: outbound WhatsApp notifications and campaigns automatically use DJI'DÈDI's official number within your monthly cap. Fill the fields below only to connect your own WhatsApp Business number.",
+                        )
+                      : tr(
+                          "Chaque restaurant connecte son propre numéro WhatsApp Business dans le portail Meta for Developers. Vos jetons sont chiffrés au repos et ne sont jamais ré-exposés en clair.",
+                          "Each restaurant connects its own WhatsApp Business number in the Meta for Developers portal. Tokens are encrypted at rest and never exposed in plaintext.",
+                        )}
+                  </p>
 
                   <div className="flex flex-col gap-2 rounded-xl border border-[var(--ros-border)] bg-[var(--ros-bg)] p-3 sm:flex-row sm:items-center sm:justify-between">
                     <div className="min-w-0">

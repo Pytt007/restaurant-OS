@@ -632,17 +632,36 @@ export default function CampaignsAndSmsPage() {
                 </Card>
 
                 <Card className="p-5 lg:col-span-2">
-                  <h2 className="text-base font-bold text-[var(--ros-ink)]">
-                    {tr(
-                      "Configuration Passerelle SMS BYOK (0 frais fixe)",
-                      "BYOK SMS Gateway Settings (0 fixed fee)",
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h2 className="text-base font-bold text-[var(--ros-ink)]">
+                      {tr(
+                        "Configuration Passerelle SMS (Plateforme incluse ou BYOK)",
+                        "SMS Gateway Settings (Platform included or BYOK)",
+                      )}
+                    </h2>
+                    {data.smsSettings.activeTransport === "restaurant_byok" ||
+                    data.smsSettings.activeTransport === "platform_shared" ? (
+                      <StatusBadge variant="success">
+                        {data.smsSettings.activeTransport === "restaurant_byok"
+                          ? tr("Passerelle BYOK dédiée active", "Dedicated BYOK gateway active")
+                          : tr("Passerelle plateforme DJI'DÈDI active (0 clé)", "DJI'DÈDI platform gateway active (0 key)")}
+                      </StatusBadge>
+                    ) : (
+                      <NeutralBadge>
+                        {tr("Simulateur local (0 FCFA)", "Local simulator (0 XOF)")}
+                      </NeutralBadge>
                     )}
-                  </h2>
+                  </div>
                   <p className="mt-1 text-xs text-[var(--ros-text-muted)]">
-                    {tr(
-                      "Utilisez gratuitement le simulateur en pilote, ou connectez votre compte SMS (LAfricaMobile, Orange SMS CI, Infobip, Brevo) chiffré en AES-256-GCM.",
-                      "Use the built-in 0-cost simulator during pilots, or connect your own SMS gateway (LAfricaMobile, Orange SMS CI, Infobip, Brevo) encrypted with AES-256-GCM.",
-                    )}
+                    {data.smsSettings.platformSmsAvailable
+                      ? tr(
+                          "Bonne nouvelle : la passerelle SMS centralisée DJI'DÈDI est active sur ce serveur. Vous n'avez aucune clé à saisir pour envoyer des SMS (dans la limite de votre plafond mensuel). Utilisez BYOK uniquement si vous souhaitez votre propre compte opérateur.",
+                          "Good news: DJI'DÈDI's centralized SMS gateway is active on this server. No API key is needed to send SMS (within your monthly cap). Use BYOK only if you prefer your own carrier account.",
+                        )
+                      : tr(
+                          "Utilisez gratuitement le simulateur en pilote, ou connectez votre compte SMS (LAfricaMobile, Orange SMS CI, Infobip, Brevo) chiffré en AES-256-GCM.",
+                          "Use the built-in 0-cost simulator during pilots, or connect your own SMS gateway (LAfricaMobile, Orange SMS CI, Infobip, Brevo) encrypted with AES-256-GCM.",
+                        )}
                   </p>
 
                   <form

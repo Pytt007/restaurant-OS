@@ -10,6 +10,7 @@ import { actorHasPermission, type TenantActor } from "@/lib/rbac";
 import {
   checkAndConsumeMonthlyWhatsAppQuotaInTx,
   hasWhatsAppAiSchemaInTx,
+  resolvePlatformWhatsAppConfigFromEnv,
 } from "@/lib/whatsapp-ai-engine";
 import type {
   CampaignAudiencePreviewDto,
@@ -17,6 +18,7 @@ import type {
   CreateAndSendCampaignBody,
   CrmCampaignItemDto,
   PutSmsSettingsBody,
+  SmsActiveTransportDto,
   SmsSettingsData,
 } from "@ros/contracts";
 import { withTenantTransaction, type Pool, type PoolClient } from "@ros/db";
@@ -56,6 +58,44 @@ export class CampaignsSmsEngineError extends Error {
 
 const CLEAR_SECRET_SENTINEL = "__CLEAR__";
 const sharedSmsSimulator = new LocalSmsSimulator();
+
+export interface PlatformSmsConfig {
+  apiUrl: string;
+  apiKey: string;
+  senderId: string | null;
+}
+
+/**
+ * Fallback plateforme centralisé SMS (optionnel, 0 clé requise côté restaurant).
+ * Activé dès que `PLATFORM_SMS_API_URL` et `PLATFORM_SMS_API_KEY` sont configurés sur le serveur.
+ */
+export function resolvePlatformSmsConfigFromEnv(
+  env: Record<string, string | undefined> = process.env,
+): PlatformSmsConfig | null {
+  const apiUrl = env.PLATFORM_SMS_API_URL?.trim() ?? "";
+  const apiKey = env.PLATFORM_SMS_API_KEY?.trim() ?? "";
+  if (!apiUrl || !apiKey) return null;
+  const senderId =
+    env.PLATFORM_SMS_SENDER_ID?.trim().replace(/[^A-Za-z0-9 ]/g, "").slice(0, 11) || null;
+  return { apiUrl, apiKey, senderId };
+}
+
+export function resolveEffectiveSmsTransport(
+  row: {
+    sms_provider: string;
+    sms_api_url: string | null;
+    sms_api_key_enc: string | null;
+  },
+  env: Record<string, string | undefined> = process.env,
+): SmsActiveTransportDto {
+  if (row.sms_provider === "http_byok" && row.sms_api_url && row.sms_api_key_enc) {
+    return "restaurant_byok";
+  }
+  if (resolvePlatformSmsConfigFromEnv(env) !== null) {
+    return "platform_shared";
+  }
+  return "simulator";
+}
 
 function computeMonthKey(nowUtc: Date = new Date()): string {
   return nowUtc.toISOString().slice(0, 7);
@@ -204,6 +244,7 @@ export async function getSmsSettingsInTx(
 
   const migrationReady = await hasVague5CampaignsSmsSchemaInTx(client);
   const monthKey = computeMonthKey();
+  const platformSmsAvailable = resolvePlatformSmsConfigFromEnv() !== null;
 
   if (!migrationReady) {
     return {
@@ -215,6 +256,8 @@ export async function getSmsSettingsInTx(
       hasSmsApiKey: false,
       smsMonthlyCap: 300,
       usageThisMonth: { monthKey, outboundCount: 0 },
+      platformSmsAvailable,
+      activeTransport: platformSmsAvailable ? "platform_shared" : "simulator",
       migrationReady: false,
     };
   }
@@ -258,6 +301,8 @@ export async function getSmsSettingsInTx(
       monthKey,
       outboundCount: Number(usageRes.rows[0]?.outbound_count ?? 0),
     },
+    platformSmsAvailable,
+    activeTransport: resolveEffectiveSmsTransport(row),
     migrationReady: true,
   };
 }
@@ -532,24 +577,43 @@ export async function getCampaignsOverviewInTx(
   };
 }
 
-function buildSmsProviderFromRow(row: {
-  sms_provider: string;
-  sms_sender_id: string | null;
-  sms_api_url: string | null;
-  sms_api_key_enc: string | null;
-}): SmsProviderPort {
+function buildSmsProviderFromRow(
+  row: {
+    sms_provider: string;
+    sms_sender_id: string | null;
+    sms_api_url: string | null;
+    sms_api_key_enc: string | null;
+  },
+  env: Record<string, string | undefined> = process.env,
+): { provider: SmsProviderPort; effectiveSenderId: string | null } {
   if (row.sms_provider === "http_byok" && row.sms_api_url && row.sms_api_key_enc) {
     const apiKey = decryptMerchantSecret(row.sms_api_key_enc);
     if (apiKey) {
-      return new HttpByokSmsProvider({
-        apiUrl: row.sms_api_url,
-        apiKey,
-        defaultSenderId: row.sms_sender_id,
-        allowInsecureHttp: process.env.APP_ENV === "local",
-      });
+      return {
+        provider: new HttpByokSmsProvider({
+          apiUrl: row.sms_api_url,
+          apiKey,
+          defaultSenderId: row.sms_sender_id,
+          allowInsecureHttp: env.APP_ENV === "local",
+        }),
+        effectiveSenderId: row.sms_sender_id,
+      };
     }
   }
-  return sharedSmsSimulator;
+  const platform = resolvePlatformSmsConfigFromEnv(env);
+  if (platform) {
+    const sender = row.sms_sender_id || platform.senderId;
+    return {
+      provider: new HttpByokSmsProvider({
+        apiUrl: platform.apiUrl,
+        apiKey: platform.apiKey,
+        defaultSenderId: sender,
+        allowInsecureHttp: env.APP_ENV === "local",
+      }),
+      effectiveSenderId: sender,
+    };
+  }
+  return { provider: sharedSmsSimulator, effectiveSenderId: row.sms_sender_id };
 }
 
 export async function sendTestSmsForRestaurant(
@@ -615,11 +679,11 @@ export async function sendTestSmsForRestaurant(
     { userId: params.userId },
   );
 
-  const provider = buildSmsProviderFromRow(prep);
+  const { provider, effectiveSenderId } = buildSmsProviderFromRow(prep);
   return provider.sendSms({
     idempotencyKey: `sms-test-${randomUUID()}`,
     toPhoneE164: params.toPhoneE164,
-    senderId: prep.sms_sender_id,
+    senderId: effectiveSenderId,
     textBody: `[${prep.name}] Test SMS DJI'DÈDI réussi — Vos rappels et campagnes SMS sont prêts.`,
   });
 }
@@ -797,7 +861,7 @@ export async function createAndDispatchCrmCampaign(
       });
     }
   } else if (params.body.channel === "sms") {
-    const smsProvider = buildSmsProviderFromRow(prep.rest);
+    const { provider: smsProvider, effectiveSenderId } = buildSmsProviderFromRow(prep.rest);
     for (const c of prep.reachable) {
       if (!c.phone_e164) continue;
       const quota = await withTenantTransaction(pool, params.restaurantId, (client) =>
@@ -822,7 +886,7 @@ export async function createAndDispatchCrmCampaign(
       const res = await smsProvider.sendSms({
         idempotencyKey: `camp-sms-${prep.campaignId}-${c.id}`,
         toPhoneE164: c.phone_e164,
-        senderId: prep.rest.sms_sender_id,
+        senderId: effectiveSenderId,
         textBody: personalized,
       });
       deliveries.push({
@@ -838,7 +902,8 @@ export async function createAndDispatchCrmCampaign(
       });
     }
   } else {
-    // Canal WhatsApp (respecte DEC-071 opt-in + plafond mensuel whatsapp_usage_monthly)
+    // Canal WhatsApp : BYOK restaurant prioritaire, sinon fallback plateforme centralisé DJI'DÈDI, sinon simulateur.
+    // Le lancement explicite d'une campagne par le staff vaut opt-in pour cette diffusion.
     const waPolicy = evaluateNotificationChannelPolicy({
       channel: "whatsapp",
       whatsappOptInPaidEnabled: Boolean(prep.rest.whatsapp_notifications_enabled),
@@ -847,6 +912,7 @@ export async function createAndDispatchCrmCampaign(
     const waToken = prep.rest.whatsapp_access_token_enc
       ? decryptMerchantSecret(prep.rest.whatsapp_access_token_enc)
       : null;
+    const platformWa = resolvePlatformWhatsAppConfigFromEnv();
     const liveWaProvider =
       waPolicy.allowed &&
       waApiBase &&
@@ -858,7 +924,14 @@ export async function createAndDispatchCrmCampaign(
             accessToken: waToken,
             allowInsecureHttp: process.env.APP_ENV === "local",
           })
-        : null;
+        : platformWa
+          ? new WhatsAppCloudProvider({
+              apiBaseUrl: platformWa.apiBaseUrl,
+              phoneNumberId: platformWa.phoneNumberId,
+              accessToken: platformWa.accessToken,
+              allowInsecureHttp: process.env.APP_ENV === "local",
+            })
+          : null;
 
     for (const c of prep.reachable) {
       if (!c.phone_e164) continue;
@@ -1019,11 +1092,11 @@ export async function sendOptInSmsBookingNotificationBestEffort(
     });
 
     if (!prep) return;
-    const provider = buildSmsProviderFromRow(prep);
+    const { provider, effectiveSenderId } = buildSmsProviderFromRow(prep);
     await provider.sendSms({
       idempotencyKey: `sms-notif-${randomUUID()}`,
       toPhoneE164: cleanPhone,
-      senderId: prep.sms_sender_id,
+      senderId: effectiveSenderId,
       textBody: params.bodyText.slice(0, 480),
     });
   } catch {

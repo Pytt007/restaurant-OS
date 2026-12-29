@@ -54,6 +54,13 @@ export const putSmsSettingsBodySchema = z.object({
 });
 export type PutSmsSettingsBody = z.infer<typeof putSmsSettingsBodySchema>;
 
+export const smsActiveTransportSchema = z.enum([
+  "restaurant_byok",
+  "platform_shared",
+  "simulator",
+]);
+export type SmsActiveTransportDto = z.infer<typeof smsActiveTransportSchema>;
+
 export const smsSettingsDataSchema = z.object({
   restaurantId: z.string().uuid(),
   smsEnabled: z.boolean(),
@@ -66,6 +73,8 @@ export const smsSettingsDataSchema = z.object({
     monthKey: z.string(),
     outboundCount: z.number().int().nonnegative(),
   }),
+  platformSmsAvailable: z.boolean().optional(),
+  activeTransport: smsActiveTransportSchema.optional(),
   migrationReady: z.boolean(),
 });
 export type SmsSettingsData = z.infer<typeof smsSettingsDataSchema>;

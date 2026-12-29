@@ -80,6 +80,29 @@ export function buildRestaurantWhatsAppWebhookUrl(restaurantId: string): string 
   return `${resolveAppBaseUrl()}/api/v1/providers/whatsapp/${restaurantId}/webhook`;
 }
 
+export interface PlatformWhatsAppConfig {
+  apiBaseUrl: string;
+  phoneNumberId: string;
+  accessToken: string;
+  displayPhone: string | null;
+}
+
+/**
+ * Fallback plateforme centralisé WhatsApp (optionnel, 0 clé requise côté restaurant).
+ * Activé dès que `WHATSAPP_API_BASE_URL`, `PLATFORM_WHATSAPP_PHONE_NUMBER_ID`
+ * et `PLATFORM_WHATSAPP_ACCESS_TOKEN` sont présents dans les secrets serveur.
+ */
+export function resolvePlatformWhatsAppConfigFromEnv(
+  env: Record<string, string | undefined> = process.env,
+): PlatformWhatsAppConfig | null {
+  const apiBaseUrl = env.WHATSAPP_API_BASE_URL?.trim() ?? "";
+  const phoneNumberId = env.PLATFORM_WHATSAPP_PHONE_NUMBER_ID?.trim() ?? "";
+  const accessToken = env.PLATFORM_WHATSAPP_ACCESS_TOKEN?.trim() ?? "";
+  if (!apiBaseUrl || !phoneNumberId || !accessToken) return null;
+  const displayPhone = env.PLATFORM_WHATSAPP_DISPLAY_PHONE?.trim() || null;
+  return { apiBaseUrl, phoneNumberId, accessToken, displayPhone };
+}
+
 function resolveGeminiConfigFromEnv(): GeminiConciergeConfig | null {
   const apiKey = process.env.GEMINI_API_KEY?.trim() ?? "";
   const apiBaseUrl = process.env.GEMINI_API_BASE_URL?.trim() ?? "";
@@ -274,6 +297,7 @@ export async function getWhatsAppAiSettingsInTx(
   const migrationReady = await hasWhatsAppAiSchemaInTx(client);
   const webhookUrl = buildRestaurantWhatsAppWebhookUrl(restaurantId);
   const geminiActive = resolveGeminiConfigFromEnv() !== null;
+  const platformWa = resolvePlatformWhatsAppConfigFromEnv();
   const monthKey = computeMonthKey();
 
   if (!migrationReady) {
@@ -296,6 +320,8 @@ export async function getWhatsAppAiSettingsInTx(
       },
       webhookUrl,
       geminiActive,
+      platformWhatsAppAvailable: platformWa !== null,
+      platformWhatsAppDisplayPhone: platformWa?.displayPhone ?? null,
       migrationReady: false,
     };
   }
@@ -364,6 +390,8 @@ export async function getWhatsAppAiSettingsInTx(
     },
     webhookUrl,
     geminiActive,
+    platformWhatsAppAvailable: platformWa !== null,
+    platformWhatsAppDisplayPhone: platformWa?.displayPhone ?? null,
     migrationReady: true,
   };
 }
@@ -1641,18 +1669,22 @@ export async function staffActOnWhatsAppConversation(params: {
       );
 
       const apiBaseUrl = process.env.WHATSAPP_API_BASE_URL?.trim() ?? "";
+      const platformWa = resolvePlatformWhatsAppConfigFromEnv();
+      const hasRestaurantByok = Boolean(
+        apiBaseUrl && rest.whatsapp_phone_number_id && rest.whatsapp_access_token_enc,
+      );
       const outboundDispatch =
-        conv.channel_source === "whatsapp" &&
-        apiBaseUrl &&
-        rest.whatsapp_phone_number_id &&
-        rest.whatsapp_access_token_enc
+        conv.channel_source === "whatsapp" && (hasRestaurantByok || platformWa)
           ? {
               messageId: msgIns.rows[0]!.id,
               toPhoneE164: conv.guest_phone_e164,
               bodyText: params.body.message.trim(),
-              apiBaseUrl,
-              phoneNumberId: rest.whatsapp_phone_number_id,
-              accessTokenEnc: rest.whatsapp_access_token_enc,
+              apiBaseUrl: hasRestaurantByok ? apiBaseUrl : platformWa!.apiBaseUrl,
+              phoneNumberId: hasRestaurantByok
+                ? rest.whatsapp_phone_number_id!
+                : platformWa!.phoneNumberId,
+              accessTokenEnc: hasRestaurantByok ? rest.whatsapp_access_token_enc! : null,
+              platformAccessToken: hasRestaurantByok ? null : platformWa!.accessToken,
             }
           : null;
 
@@ -1668,7 +1700,9 @@ export async function staffActOnWhatsAppConversation(params: {
     let deliveryState: "sent" | "failed" = "failed";
     let providerMessageId: string | null = null;
     try {
-      const accessToken = decryptMerchantSecret(txOut.outboundDispatch.accessTokenEnc);
+      const accessToken = txOut.outboundDispatch.accessTokenEnc
+        ? decryptMerchantSecret(txOut.outboundDispatch.accessTokenEnc)
+        : (txOut.outboundDispatch.platformAccessToken ?? "");
       const provider = new WhatsAppCloudProvider({
         apiBaseUrl: txOut.outboundDispatch.apiBaseUrl,
         phoneNumberId: txOut.outboundDispatch.phoneNumberId,
@@ -1727,7 +1761,8 @@ export async function sendOptInWhatsAppBookingNotificationBestEffort(
 ): Promise<void> {
   const normalizedPhone = normalizeCrmPhoneE164(params.toPhoneE164);
   const apiBaseUrl = process.env.WHATSAPP_API_BASE_URL?.trim() ?? "";
-  if (!normalizedPhone || !apiBaseUrl) return;
+  const platformWa = resolvePlatformWhatsAppConfigFromEnv();
+  if (!normalizedPhone || (!apiBaseUrl && !platformWa)) return;
 
   try {
     const prep = await withTenantTransaction(pool, params.restaurantId, async (client) => {
@@ -1756,7 +1791,10 @@ export async function sendOptInWhatsAppBookingNotificationBestEffort(
         channel: "whatsapp",
         whatsappOptInPaidEnabled: Boolean(rest.whatsapp_notifications_enabled),
       });
-      if (!policy.allowed || !rest.whatsapp_phone_number_id || !rest.whatsapp_access_token_enc) {
+      const hasRestaurantByok = Boolean(
+        apiBaseUrl && rest.whatsapp_phone_number_id && rest.whatsapp_access_token_enc,
+      );
+      if (!policy.allowed || (!hasRestaurantByok && !platformWa)) {
         return null;
       }
 
@@ -1798,16 +1836,22 @@ export async function sendOptInWhatsAppBookingNotificationBestEffort(
 
       return {
         messageId: msgIns.rows[0]!.id,
-        phoneNumberId: rest.whatsapp_phone_number_id,
-        accessTokenEnc: rest.whatsapp_access_token_enc,
+        apiBaseUrl: hasRestaurantByok ? apiBaseUrl : platformWa!.apiBaseUrl,
+        phoneNumberId: hasRestaurantByok
+          ? rest.whatsapp_phone_number_id!
+          : platformWa!.phoneNumberId,
+        accessTokenEnc: hasRestaurantByok ? rest.whatsapp_access_token_enc! : null,
+        platformAccessToken: hasRestaurantByok ? null : platformWa!.accessToken,
       };
     });
 
     if (!prep) return;
 
-    const accessToken = decryptMerchantSecret(prep.accessTokenEnc);
+    const accessToken = prep.accessTokenEnc
+      ? decryptMerchantSecret(prep.accessTokenEnc)
+      : (prep.platformAccessToken ?? "");
     const provider = new WhatsAppCloudProvider({
-      apiBaseUrl,
+      apiBaseUrl: prep.apiBaseUrl,
       phoneNumberId: prep.phoneNumberId,
       accessToken,
     });

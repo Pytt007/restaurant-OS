@@ -311,6 +311,8 @@ export const whatsAppAiSettingsDataSchema = z.object({
   }),
   webhookUrl: z.string(),
   geminiActive: z.boolean(),
+  platformWhatsAppAvailable: z.boolean().optional(),
+  platformWhatsAppDisplayPhone: z.string().nullable().optional(),
   migrationReady: z.boolean(),
 });
 export type WhatsAppAiSettingsData = z.infer<typeof whatsAppAiSettingsDataSchema>;

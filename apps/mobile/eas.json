@@ -10,12 +10,27 @@
     },
     "preview": {
       "distribution": "internal",
+      "android": {
+        "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://restaurant-os-web-prod.cyborgaagence.workers.dev"
+      }
+    },
+    "staging": {
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk"
+      },
       "env": {
         "EXPO_PUBLIC_API_URL": "https://restaurant-os-web-staging.cyborgaagence.workers.dev"
       }
     },
     "production": {
-      "autoIncrement": true
+      "autoIncrement": true,
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://restaurant-os-web-prod.cyborgaagence.workers.dev"
+      }
     }
   },
   "submit": {

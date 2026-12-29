@@ -9,6 +9,12 @@ node_modules/
 apps/web/next-env.d.ts
 apps/mobile/web-build/
 apps/mobile/dist-check/
+apps/mobile/android/
+apps/mobile/ios/
+*.apk
+*.aab
+*.keystore
+*.jks
 .turbo/
 .wrangler/
 .open-next/

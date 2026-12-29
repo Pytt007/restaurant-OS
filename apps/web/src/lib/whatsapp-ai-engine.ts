@@ -12,6 +12,11 @@ import {
   encryptMerchantSecret,
   maskMerchantIdentifier,
 } from "@/lib/merchant-secret-crypto";
+import {
+  computeEffectiveMonthlyMessagingCap,
+  getPlatformMessagingPlanLimits,
+  normalizePlanCode,
+} from "@/lib/platform-messaging-quota";
 import { actorHasPermission, type TenantActor } from "@/lib/rbac";
 import {
   ReservationEngineError,
@@ -229,8 +234,11 @@ export async function checkAndConsumeMonthlyWhatsAppQuotaInTx(
     nowUtc?: Date;
   },
 ): Promise<{ allowed: boolean; used: number; cap: number; monthKey: string }> {
-  const cap = Math.max(50, Math.round(params.monthlyCap));
+  const cap = Math.max(0, Math.round(params.monthlyCap));
   const monthKey = computeMonthKey(params.nowUtc);
+  if (cap <= 0) {
+    return { allowed: false, used: 0, cap: 0, monthKey };
+  }
   const notifDelta = params.kind === "notification" ? 1 : 0;
   const aiDelta = params.kind === "ai_reply" ? 1 : 0;
 
@@ -327,6 +335,7 @@ export async function getWhatsAppAiSettingsInTx(
   }
 
   const res = await client.query<{
+    current_plan_code: string;
     whatsapp_notifications_enabled: boolean;
     whatsapp_ai_agent_enabled: boolean;
     whatsapp_phone_number_id: string | null;
@@ -337,7 +346,8 @@ export async function getWhatsAppAiSettingsInTx(
     whatsapp_ai_custom_instructions: string | null;
     whatsapp_monthly_msg_cap: number;
   }>(
-    `SELECT whatsapp_notifications_enabled,
+    `SELECT current_plan_code,
+            whatsapp_notifications_enabled,
             whatsapp_ai_agent_enabled,
             whatsapp_phone_number_id,
             whatsapp_display_phone,
@@ -370,6 +380,22 @@ export async function getWhatsAppAiSettingsInTx(
 
   const outboundCount = Number(usageRes.rows[0]?.outbound_notifications_count ?? 0);
   const aiCount = Number(usageRes.rows[0]?.ai_replies_count ?? 0);
+  const planCode = normalizePlanCode(row.current_plan_code);
+  const planLimits = getPlatformMessagingPlanLimits(planCode);
+  const hasRestaurantByok = Boolean(
+    row.whatsapp_phone_number_id && row.whatsapp_access_token_enc,
+  );
+  const usingPlatformShared =
+    !hasRestaurantByok &&
+    platformWa !== null &&
+    planLimits.whatsappPlatformMonthlyCap > 0;
+  const configuredCap = Number(row.whatsapp_monthly_msg_cap ?? 500);
+  const effectiveMonthlyCap = computeEffectiveMonthlyMessagingCap({
+    requestedCap: configuredCap,
+    usingPlatformShared,
+    channel: "whatsapp",
+    planCode,
+  });
 
   return {
     restaurantId,
@@ -381,7 +407,7 @@ export async function getWhatsAppAiSettingsInTx(
     hasAppSecret: Boolean(row.whatsapp_app_secret_enc),
     hasVerifyToken: Boolean(row.whatsapp_verify_token_enc),
     whatsappAiCustomInstructions: row.whatsapp_ai_custom_instructions,
-    whatsappMonthlyMsgCap: Number(row.whatsapp_monthly_msg_cap ?? 500),
+    whatsappMonthlyMsgCap: configuredCap,
     usageThisMonth: {
       monthKey,
       outboundNotificationsCount: outboundCount,
@@ -390,8 +416,12 @@ export async function getWhatsAppAiSettingsInTx(
     },
     webhookUrl,
     geminiActive,
-    platformWhatsAppAvailable: platformWa !== null,
+    platformWhatsAppAvailable:
+      platformWa !== null && planLimits.whatsappPlatformMonthlyCap > 0,
     platformWhatsAppDisplayPhone: platformWa?.displayPhone ?? null,
+    currentPlanCode: planCode,
+    platformWhatsAppPlanCap: planLimits.whatsappPlatformMonthlyCap,
+    effectiveMonthlyCap,
     migrationReady: true,
   };
 }
@@ -1613,11 +1643,13 @@ export async function staffActOnWhatsAppConversation(params: {
 
       // action === "send_staff_reply"
       const restRes = await client.query<{
+        current_plan_code: string;
         whatsapp_phone_number_id: string | null;
         whatsapp_access_token_enc: string | null;
         whatsapp_monthly_msg_cap: number;
       }>(
-        `SELECT whatsapp_phone_number_id,
+        `SELECT current_plan_code,
+                whatsapp_phone_number_id,
                 whatsapp_access_token_enc,
                 whatsapp_monthly_msg_cap
          FROM restaurants
@@ -1626,12 +1658,28 @@ export async function staffActOnWhatsAppConversation(params: {
         [params.restaurantId],
       );
       const rest = restRes.rows[0]!;
+      const apiBaseUrl = process.env.WHATSAPP_API_BASE_URL?.trim() ?? "";
+      const platformWa = resolvePlatformWhatsAppConfigFromEnv();
+      const planLimits = getPlatformMessagingPlanLimits(rest.current_plan_code);
+      const hasRestaurantByok = Boolean(
+        apiBaseUrl && rest.whatsapp_phone_number_id && rest.whatsapp_access_token_enc,
+      );
+      const canUsePlatformShared =
+        !hasRestaurantByok &&
+        platformWa !== null &&
+        planLimits.whatsappPlatformMonthlyCap > 0;
+      const effectiveCap = computeEffectiveMonthlyMessagingCap({
+        requestedCap: Number(rest.whatsapp_monthly_msg_cap ?? 500),
+        usingPlatformShared: canUsePlatformShared,
+        channel: "whatsapp",
+        planCode: rest.current_plan_code,
+      });
 
       if (conv.channel_source === "whatsapp") {
         const quota = await checkAndConsumeMonthlyWhatsAppQuotaInTx(client, {
           restaurantId: params.restaurantId,
           kind: "ai_reply",
-          monthlyCap: rest.whatsapp_monthly_msg_cap,
+          monthlyCap: effectiveCap,
         });
         if (!quota.allowed) {
           throw new WhatsAppAiEngineError(
@@ -1668,13 +1716,8 @@ export async function staffActOnWhatsAppConversation(params: {
         actor,
       );
 
-      const apiBaseUrl = process.env.WHATSAPP_API_BASE_URL?.trim() ?? "";
-      const platformWa = resolvePlatformWhatsAppConfigFromEnv();
-      const hasRestaurantByok = Boolean(
-        apiBaseUrl && rest.whatsapp_phone_number_id && rest.whatsapp_access_token_enc,
-      );
       const outboundDispatch =
-        conv.channel_source === "whatsapp" && (hasRestaurantByok || platformWa)
+        conv.channel_source === "whatsapp" && (hasRestaurantByok || canUsePlatformShared)
           ? {
               messageId: msgIns.rows[0]!.id,
               toPhoneE164: conv.guest_phone_e164,
@@ -1770,12 +1813,14 @@ export async function sendOptInWhatsAppBookingNotificationBestEffort(
       if (!ready) return null;
 
       const restRes = await client.query<{
+        current_plan_code: string;
         whatsapp_notifications_enabled: boolean;
         whatsapp_phone_number_id: string | null;
         whatsapp_access_token_enc: string | null;
         whatsapp_monthly_msg_cap: number;
       }>(
-        `SELECT whatsapp_notifications_enabled,
+        `SELECT current_plan_code,
+                whatsapp_notifications_enabled,
                 whatsapp_phone_number_id,
                 whatsapp_access_token_enc,
                 whatsapp_monthly_msg_cap
@@ -1791,17 +1836,29 @@ export async function sendOptInWhatsAppBookingNotificationBestEffort(
         channel: "whatsapp",
         whatsappOptInPaidEnabled: Boolean(rest.whatsapp_notifications_enabled),
       });
+      const planLimits = getPlatformMessagingPlanLimits(rest.current_plan_code);
       const hasRestaurantByok = Boolean(
         apiBaseUrl && rest.whatsapp_phone_number_id && rest.whatsapp_access_token_enc,
       );
-      if (!policy.allowed || (!hasRestaurantByok && !platformWa)) {
+      const canUsePlatformShared =
+        !hasRestaurantByok &&
+        platformWa !== null &&
+        planLimits.whatsappPlatformMonthlyCap > 0;
+      if (!policy.allowed || (!hasRestaurantByok && !canUsePlatformShared)) {
         return null;
       }
+
+      const effectiveCap = computeEffectiveMonthlyMessagingCap({
+        requestedCap: Number(rest.whatsapp_monthly_msg_cap ?? 500),
+        usingPlatformShared: canUsePlatformShared,
+        channel: "whatsapp",
+        planCode: rest.current_plan_code,
+      });
 
       const quota = await checkAndConsumeMonthlyWhatsAppQuotaInTx(client, {
         restaurantId: params.restaurantId,
         kind: "notification",
-        monthlyCap: rest.whatsapp_monthly_msg_cap,
+        monthlyCap: effectiveCap,
       });
       if (!quota.allowed) return null;
 

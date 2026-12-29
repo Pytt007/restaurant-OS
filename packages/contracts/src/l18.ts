@@ -75,6 +75,9 @@ export const smsSettingsDataSchema = z.object({
   }),
   platformSmsAvailable: z.boolean().optional(),
   activeTransport: smsActiveTransportSchema.optional(),
+  currentPlanCode: z.enum(["starter", "pro", "premium"]).optional(),
+  platformSmsPlanCap: z.number().int().nonnegative().optional(),
+  effectiveMonthlyCap: z.number().int().nonnegative().optional(),
   migrationReady: z.boolean(),
 });
 export type SmsSettingsData = z.infer<typeof smsSettingsDataSchema>;

@@ -1025,13 +1025,18 @@ export default function WhatsAppAiPage() {
                   <p className="mt-1 text-xs text-[var(--ros-text-muted)]">
                     {settings?.platformWhatsAppAvailable
                       ? tr(
-                          "Aucune clé Meta n'est obligatoire : les notifications et campagnes WhatsApp utilisent automatiquement le numéro officiel DJI'DÈDI dans la limite de votre plafond mensuel. Renseignez les champs ci-dessous uniquement si vous souhaitez connecter votre propre numéro WhatsApp Business.",
-                          "No Meta credentials required: outbound WhatsApp notifications and campaigns automatically use DJI'DÈDI's official number within your monthly cap. Fill the fields below only to connect your own WhatsApp Business number.",
+                          `Aucune clé Meta n'est obligatoire : votre formule ${settings.currentPlanCode?.toUpperCase() ?? ""} inclut jusqu'à ${settings.platformWhatsAppPlanCap ?? 0} messages/mois via le numéro officiel DJI'DÈDI. Renseignez les champs ci-dessous uniquement pour connecter votre propre numéro WhatsApp Business (illimité).`,
+                          `No Meta credentials required: your ${settings.currentPlanCode?.toUpperCase() ?? ""} plan includes up to ${settings.platformWhatsAppPlanCap ?? 0} messages/month via DJI'DÈDI's official number. Fill the fields below only to connect your own WhatsApp Business number (unlimited).`,
                         )
-                      : tr(
-                          "Chaque restaurant connecte son propre numéro WhatsApp Business dans le portail Meta for Developers. Vos jetons sont chiffrés au repos et ne sont jamais ré-exposés en clair.",
-                          "Each restaurant connects its own WhatsApp Business number in the Meta for Developers portal. Tokens are encrypted at rest and never exposed in plaintext.",
-                        )}
+                      : settings?.currentPlanCode === "starter"
+                        ? tr(
+                            "Formule Starter : le Bac à sable IA est inclus gratuitement ; connectez vos propres clés Meta BYOK ci-dessous ou passez en Pro (300 msg/mois) / Premium (1 500 msg/mois) pour utiliser le numéro officiel DJI'DÈDI sans clé.",
+                            "Starter plan: AI Sandbox is included free; connect your own Meta BYOK keys below or upgrade to Pro (300 msg/mo) / Premium (1,500 msg/mo) to use DJI'DÈDI's official number with zero keys.",
+                          )
+                        : tr(
+                            "Chaque restaurant connecte son propre numéro WhatsApp Business dans le portail Meta for Developers. Vos jetons sont chiffrés au repos et ne sont jamais ré-exposés en clair.",
+                            "Each restaurant connects its own WhatsApp Business number in the Meta for Developers portal. Tokens are encrypted at rest and never exposed in plaintext.",
+                          )}
                   </p>
 
                   <div className="flex flex-col gap-2 rounded-xl border border-[var(--ros-border)] bg-[var(--ros-bg)] p-3 sm:flex-row sm:items-center sm:justify-between">

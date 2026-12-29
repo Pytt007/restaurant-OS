@@ -6,6 +6,11 @@ import {
   decryptMerchantSecret,
   encryptMerchantSecret,
 } from "@/lib/merchant-secret-crypto";
+import {
+  computeEffectiveMonthlyMessagingCap,
+  getPlatformMessagingPlanLimits,
+  normalizePlanCode,
+} from "@/lib/platform-messaging-quota";
 import { actorHasPermission, type TenantActor } from "@/lib/rbac";
 import {
   checkAndConsumeMonthlyWhatsAppQuotaInTx,
@@ -85,13 +90,15 @@ export function resolveEffectiveSmsTransport(
     sms_provider: string;
     sms_api_url: string | null;
     sms_api_key_enc: string | null;
+    current_plan_code?: string | null;
   },
   env: Record<string, string | undefined> = process.env,
 ): SmsActiveTransportDto {
   if (row.sms_provider === "http_byok" && row.sms_api_url && row.sms_api_key_enc) {
     return "restaurant_byok";
   }
-  if (resolvePlatformSmsConfigFromEnv(env) !== null) {
+  const limits = getPlatformMessagingPlanLimits(row.current_plan_code);
+  if (resolvePlatformSmsConfigFromEnv(env) !== null && limits.smsPlatformMonthlyCap > 0) {
     return "platform_shared";
   }
   return "simulator";
@@ -199,8 +206,11 @@ export async function checkAndConsumeMonthlySmsQuotaInTx(
     nowUtc?: Date | undefined;
   },
 ): Promise<{ allowed: boolean; used: number; cap: number; monthKey: string }> {
-  const cap = Math.max(20, Math.round(params.monthlyCap));
+  const cap = Math.max(0, Math.round(params.monthlyCap));
   const monthKey = computeMonthKey(params.nowUtc);
+  if (cap <= 0) {
+    return { allowed: false, used: 0, cap: 0, monthKey };
+  }
 
   const upd = await client.query<{ outbound_count: number }>(
     `INSERT INTO sms_usage_monthly (restaurant_id, month_key, outbound_count, updated_at)
@@ -263,6 +273,7 @@ export async function getSmsSettingsInTx(
   }
 
   const res = await client.query<{
+    current_plan_code: string;
     sms_enabled: boolean;
     sms_provider: "simulator" | "http_byok";
     sms_sender_id: string | null;
@@ -270,7 +281,7 @@ export async function getSmsSettingsInTx(
     sms_api_key_enc: string | null;
     sms_monthly_cap: number;
   }>(
-    `SELECT sms_enabled, sms_provider, sms_sender_id, sms_api_url, sms_api_key_enc, sms_monthly_cap
+    `SELECT current_plan_code, sms_enabled, sms_provider, sms_sender_id, sms_api_url, sms_api_key_enc, sms_monthly_cap
      FROM restaurants
      WHERE id = $1
      LIMIT 1`,
@@ -289,6 +300,17 @@ export async function getSmsSettingsInTx(
     [restaurantId, monthKey],
   );
 
+  const planCode = normalizePlanCode(row.current_plan_code);
+  const planLimits = getPlatformMessagingPlanLimits(planCode);
+  const activeTransport = resolveEffectiveSmsTransport(row);
+  const configuredCap = Number(row.sms_monthly_cap ?? 300);
+  const effectiveMonthlyCap = computeEffectiveMonthlyMessagingCap({
+    requestedCap: configuredCap,
+    usingPlatformShared: activeTransport === "platform_shared",
+    channel: "sms",
+    planCode,
+  });
+
   return {
     restaurantId,
     smsEnabled: Boolean(row.sms_enabled),
@@ -296,13 +318,16 @@ export async function getSmsSettingsInTx(
     smsSenderId: row.sms_sender_id,
     smsApiUrl: row.sms_api_url,
     hasSmsApiKey: Boolean(row.sms_api_key_enc),
-    smsMonthlyCap: Number(row.sms_monthly_cap ?? 300),
+    smsMonthlyCap: configuredCap,
     usageThisMonth: {
       monthKey,
       outboundCount: Number(usageRes.rows[0]?.outbound_count ?? 0),
     },
-    platformSmsAvailable,
-    activeTransport: resolveEffectiveSmsTransport(row),
+    platformSmsAvailable: platformSmsAvailable && planLimits.smsPlatformMonthlyCap > 0,
+    activeTransport,
+    currentPlanCode: planCode,
+    platformSmsPlanCap: planLimits.smsPlatformMonthlyCap,
+    effectiveMonthlyCap,
     migrationReady: true,
   };
 }
@@ -579,13 +604,18 @@ export async function getCampaignsOverviewInTx(
 
 function buildSmsProviderFromRow(
   row: {
+    current_plan_code?: string | null;
     sms_provider: string;
     sms_sender_id: string | null;
     sms_api_url: string | null;
     sms_api_key_enc: string | null;
   },
   env: Record<string, string | undefined> = process.env,
-): { provider: SmsProviderPort; effectiveSenderId: string | null } {
+): {
+  provider: SmsProviderPort;
+  effectiveSenderId: string | null;
+  transport: SmsActiveTransportDto;
+} {
   if (row.sms_provider === "http_byok" && row.sms_api_url && row.sms_api_key_enc) {
     const apiKey = decryptMerchantSecret(row.sms_api_key_enc);
     if (apiKey) {
@@ -597,11 +627,13 @@ function buildSmsProviderFromRow(
           allowInsecureHttp: env.APP_ENV === "local",
         }),
         effectiveSenderId: row.sms_sender_id,
+        transport: "restaurant_byok",
       };
     }
   }
   const platform = resolvePlatformSmsConfigFromEnv(env);
-  if (platform) {
+  const planLimits = getPlatformMessagingPlanLimits(row.current_plan_code);
+  if (platform && planLimits.smsPlatformMonthlyCap > 0) {
     const sender = row.sms_sender_id || platform.senderId;
     return {
       provider: new HttpByokSmsProvider({
@@ -611,9 +643,14 @@ function buildSmsProviderFromRow(
         allowInsecureHttp: env.APP_ENV === "local",
       }),
       effectiveSenderId: sender,
+      transport: "platform_shared",
     };
   }
-  return { provider: sharedSmsSimulator, effectiveSenderId: row.sms_sender_id };
+  return {
+    provider: sharedSmsSimulator,
+    effectiveSenderId: row.sms_sender_id,
+    transport: "simulator",
+  };
 }
 
 export async function sendTestSmsForRestaurant(
@@ -647,13 +684,14 @@ export async function sendTestSmsForRestaurant(
       const rRes = await client.query<{
         name: string;
         slug: string;
+        current_plan_code: string;
         sms_provider: string;
         sms_sender_id: string | null;
         sms_api_url: string | null;
         sms_api_key_enc: string | null;
         sms_monthly_cap: number;
       }>(
-        `SELECT name, slug, sms_provider, sms_sender_id, sms_api_url, sms_api_key_enc, sms_monthly_cap
+        `SELECT name, slug, current_plan_code, sms_provider, sms_sender_id, sms_api_url, sms_api_key_enc, sms_monthly_cap
          FROM restaurants WHERE id = $1 LIMIT 1`,
         [params.restaurantId],
       );
@@ -662,9 +700,17 @@ export async function sendTestSmsForRestaurant(
         throw new CampaignsSmsEngineError(404, "NOT_FOUND", "Établissement introuvable.");
       }
 
+      const activeTransport = resolveEffectiveSmsTransport(rest);
+      const effectiveCap = computeEffectiveMonthlyMessagingCap({
+        requestedCap: Number(rest.sms_monthly_cap ?? 300),
+        usingPlatformShared: activeTransport === "platform_shared",
+        channel: "sms",
+        planCode: rest.current_plan_code,
+      });
+
       const quota = await checkAndConsumeMonthlySmsQuotaInTx(client, {
         restaurantId: params.restaurantId,
-        monthlyCap: Number(rest.sms_monthly_cap ?? 300),
+        monthlyCap: effectiveCap,
       });
       if (!quota.allowed) {
         throw new CampaignsSmsEngineError(
@@ -722,6 +768,7 @@ export async function createAndDispatchCrmCampaign(
       const restRes = await client.query<{
         name: string;
         slug: string;
+        current_plan_code: string;
         sms_enabled: boolean;
         sms_provider: string;
         sms_sender_id: string | null;
@@ -734,11 +781,11 @@ export async function createAndDispatchCrmCampaign(
         whatsapp_monthly_msg_cap?: number;
       }>(
         hasWa
-          ? `SELECT name, slug,
+          ? `SELECT name, slug, current_plan_code,
                     sms_enabled, sms_provider, sms_sender_id, sms_api_url, sms_api_key_enc, sms_monthly_cap,
                     whatsapp_notifications_enabled, whatsapp_phone_number_id, whatsapp_access_token_enc, whatsapp_monthly_msg_cap
              FROM restaurants WHERE id = $1 LIMIT 1`
-          : `SELECT name, slug,
+          : `SELECT name, slug, current_plan_code,
                     sms_enabled, sms_provider, sms_sender_id, sms_api_url, sms_api_key_enc, sms_monthly_cap
              FROM restaurants WHERE id = $1 LIMIT 1`,
         [params.restaurantId],
@@ -861,13 +908,23 @@ export async function createAndDispatchCrmCampaign(
       });
     }
   } else if (params.body.channel === "sms") {
-    const { provider: smsProvider, effectiveSenderId } = buildSmsProviderFromRow(prep.rest);
+    const {
+      provider: smsProvider,
+      effectiveSenderId,
+      transport: smsTransport,
+    } = buildSmsProviderFromRow(prep.rest);
+    const effectiveSmsCap = computeEffectiveMonthlyMessagingCap({
+      requestedCap: Number(prep.rest.sms_monthly_cap ?? 300),
+      usingPlatformShared: smsTransport === "platform_shared",
+      channel: "sms",
+      planCode: prep.rest.current_plan_code,
+    });
     for (const c of prep.reachable) {
       if (!c.phone_e164) continue;
       const quota = await withTenantTransaction(pool, params.restaurantId, (client) =>
         checkAndConsumeMonthlySmsQuotaInTx(client, {
           restaurantId: params.restaurantId,
-          monthlyCap: Number(prep.rest.sms_monthly_cap ?? 300),
+          monthlyCap: effectiveSmsCap,
         }),
       );
       if (!quota.allowed) {
@@ -913,25 +970,38 @@ export async function createAndDispatchCrmCampaign(
       ? decryptMerchantSecret(prep.rest.whatsapp_access_token_enc)
       : null;
     const platformWa = resolvePlatformWhatsAppConfigFromEnv();
-    const liveWaProvider =
+    const waPlanLimits = getPlatformMessagingPlanLimits(prep.rest.current_plan_code);
+    const hasRestaurantByokWa = Boolean(
       waPolicy.allowed &&
-      waApiBase &&
-      prep.rest.whatsapp_phone_number_id &&
-      waToken
+        waApiBase &&
+        prep.rest.whatsapp_phone_number_id &&
+        waToken,
+    );
+    const usingPlatformSharedWa =
+      !hasRestaurantByokWa &&
+      platformWa !== null &&
+      waPlanLimits.whatsappPlatformMonthlyCap > 0;
+    const liveWaProvider = hasRestaurantByokWa
+      ? new WhatsAppCloudProvider({
+          apiBaseUrl: waApiBase,
+          phoneNumberId: prep.rest.whatsapp_phone_number_id!,
+          accessToken: waToken!,
+          allowInsecureHttp: process.env.APP_ENV === "local",
+        })
+      : usingPlatformSharedWa
         ? new WhatsAppCloudProvider({
-            apiBaseUrl: waApiBase,
-            phoneNumberId: prep.rest.whatsapp_phone_number_id,
-            accessToken: waToken,
+            apiBaseUrl: platformWa!.apiBaseUrl,
+            phoneNumberId: platformWa!.phoneNumberId,
+            accessToken: platformWa!.accessToken,
             allowInsecureHttp: process.env.APP_ENV === "local",
           })
-        : platformWa
-          ? new WhatsAppCloudProvider({
-              apiBaseUrl: platformWa.apiBaseUrl,
-              phoneNumberId: platformWa.phoneNumberId,
-              accessToken: platformWa.accessToken,
-              allowInsecureHttp: process.env.APP_ENV === "local",
-            })
-          : null;
+        : null;
+    const effectiveWaCap = computeEffectiveMonthlyMessagingCap({
+      requestedCap: Number(prep.rest.whatsapp_monthly_msg_cap ?? 500),
+      usingPlatformShared: usingPlatformSharedWa,
+      channel: "whatsapp",
+      planCode: prep.rest.current_plan_code,
+    });
 
     for (const c of prep.reachable) {
       if (!c.phone_e164) continue;
@@ -940,7 +1010,7 @@ export async function createAndDispatchCrmCampaign(
           checkAndConsumeMonthlyWhatsAppQuotaInTx(client, {
             restaurantId: params.restaurantId,
             kind: "notification",
-            monthlyCap: Number(prep.rest.whatsapp_monthly_msg_cap ?? 500),
+            monthlyCap: effectiveWaCap,
           }),
         );
         if (!quota.allowed) {
@@ -1066,6 +1136,7 @@ export async function sendOptInSmsBookingNotificationBestEffort(
 
       const rRes = await client.query<{
         name: string;
+        current_plan_code: string;
         sms_enabled: boolean;
         sms_provider: string;
         sms_sender_id: string | null;
@@ -1073,7 +1144,7 @@ export async function sendOptInSmsBookingNotificationBestEffort(
         sms_api_key_enc: string | null;
         sms_monthly_cap: number;
       }>(
-        `SELECT name, sms_enabled, sms_provider, sms_sender_id, sms_api_url, sms_api_key_enc, sms_monthly_cap
+        `SELECT name, current_plan_code, sms_enabled, sms_provider, sms_sender_id, sms_api_url, sms_api_key_enc, sms_monthly_cap
          FROM restaurants
          WHERE id = $1
          LIMIT 1`,
@@ -1082,9 +1153,17 @@ export async function sendOptInSmsBookingNotificationBestEffort(
       const rest = rRes.rows[0];
       if (!rest || !rest.sms_enabled) return null;
 
+      const activeTransport = resolveEffectiveSmsTransport(rest);
+      const effectiveCap = computeEffectiveMonthlyMessagingCap({
+        requestedCap: Number(rest.sms_monthly_cap ?? 300),
+        usingPlatformShared: activeTransport === "platform_shared",
+        channel: "sms",
+        planCode: rest.current_plan_code,
+      });
+
       const quota = await checkAndConsumeMonthlySmsQuotaInTx(client, {
         restaurantId: params.restaurantId,
-        monthlyCap: Number(rest.sms_monthly_cap ?? 300),
+        monthlyCap: effectiveCap,
       });
       if (!quota.allowed) return null;
 

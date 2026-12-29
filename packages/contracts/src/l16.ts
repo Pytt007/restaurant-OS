@@ -313,6 +313,9 @@ export const whatsAppAiSettingsDataSchema = z.object({
   geminiActive: z.boolean(),
   platformWhatsAppAvailable: z.boolean().optional(),
   platformWhatsAppDisplayPhone: z.string().nullable().optional(),
+  currentPlanCode: z.enum(["starter", "pro", "premium"]).optional(),
+  platformWhatsAppPlanCap: z.number().int().nonnegative().optional(),
+  effectiveMonthlyCap: z.number().int().nonnegative().optional(),
   migrationReady: z.boolean(),
 });
 export type WhatsAppAiSettingsData = z.infer<typeof whatsAppAiSettingsDataSchema>;

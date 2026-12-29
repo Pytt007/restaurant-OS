@@ -604,9 +604,26 @@ export default function CampaignsAndSmsPage() {
                     <p className="mt-3 text-3xl font-extrabold text-[var(--ros-ink)]">
                       {data.smsSettings.usageThisMonth.outboundCount}{" "}
                       <span className="text-sm font-normal text-[var(--ros-text-muted)]">
-                        / {data.smsSettings.smsMonthlyCap} SMS
+                        / {data.smsSettings.effectiveMonthlyCap ?? data.smsSettings.smsMonthlyCap} SMS
                       </span>
                     </p>
+                    {data.smsSettings.activeTransport === "platform_shared" &&
+                    data.smsSettings.platformSmsPlanCap !== undefined ? (
+                      <p className="mt-1 text-xs text-[var(--ros-text-muted)]">
+                        {tr(
+                          `Plafond plateforme inclus dans votre formule ${data.smsSettings.currentPlanCode?.toUpperCase() ?? ""} : ${data.smsSettings.platformSmsPlanCap} SMS/mois (illimité avec vos clés BYOK).`,
+                          `Platform quota included in your ${data.smsSettings.currentPlanCode?.toUpperCase() ?? ""} plan: ${data.smsSettings.platformSmsPlanCap} SMS/month (unlimited with your own BYOK keys).`,
+                        )}
+                      </p>
+                    ) : data.smsSettings.currentPlanCode === "starter" &&
+                      data.smsSettings.activeTransport === "simulator" ? (
+                      <p className="mt-1 text-xs text-[var(--ros-text-muted)]">
+                        {tr(
+                          "Formule Starter : 0 SMS plateforme inclus (Simulateur gratuit ou vos propres clés BYOK). Passez en Pro (200/mois) ou Premium (1 000/mois) pour le SMS clé en main.",
+                          "Starter plan: 0 platform SMS included (free simulator or your own BYOK keys). Upgrade to Pro (200/mo) or Premium (1,000/mo) for turnkey SMS.",
+                        )}
+                      </p>
+                    ) : null}
                   </div>
 
                   <div className="border-t border-[var(--ros-border)] pt-3">

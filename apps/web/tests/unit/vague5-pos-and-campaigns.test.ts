@@ -5,6 +5,10 @@ import {
   resolvePlatformSmsConfigFromEnv,
 } from "../../src/lib/campaigns-sms-engine";
 import {
+  computeEffectiveMonthlyMessagingCap,
+  getPlatformMessagingPlanLimits,
+} from "../../src/lib/platform-messaging-quota";
+import {
   buildRestaurantPosWebhookUrl,
   verifyPosWebhookHmacSignature,
 } from "../../src/lib/pos-spend-engine";
@@ -50,23 +54,47 @@ describe("Vague 5 — Mode Plateforme centralisé SMS & WhatsApp (0 clé côté 
     // Sans BYOK et sans plateforme -> simulator
     expect(
       resolveEffectiveSmsTransport(
-        { sms_provider: "simulator", sms_api_url: null, sms_api_key_enc: null },
+        {
+          current_plan_code: "pro",
+          sms_provider: "simulator",
+          sms_api_url: null,
+          sms_api_key_enc: null,
+        },
         emptyEnv,
       ),
     ).toBe("simulator");
 
-    // Sans BYOK mais plateforme active -> platform_shared (0 clé côté restaurant)
+    // Starter sans BYOK même si plateforme active -> reste simulator (0 SMS plateforme inclus)
     expect(
       resolveEffectiveSmsTransport(
-        { sms_provider: "simulator", sms_api_url: null, sms_api_key_enc: null },
+        {
+          current_plan_code: "starter",
+          sms_provider: "simulator",
+          sms_api_url: null,
+          sms_api_key_enc: null,
+        },
+        platformEnv,
+      ),
+    ).toBe("simulator");
+
+    // Pro/Premium sans BYOK avec plateforme active -> platform_shared (0 clé côté restaurant)
+    expect(
+      resolveEffectiveSmsTransport(
+        {
+          current_plan_code: "pro",
+          sms_provider: "simulator",
+          sms_api_url: null,
+          sms_api_key_enc: null,
+        },
         platformEnv,
       ),
     ).toBe("platform_shared");
 
-    // Avec BYOK restaurant -> restaurant_byok prioritaire sur plateforme
+    // Avec BYOK restaurant -> restaurant_byok prioritaire sur plateforme (même en Starter)
     expect(
       resolveEffectiveSmsTransport(
         {
+          current_plan_code: "starter",
           sms_provider: "http_byok",
           sms_api_url: "https://resto-sms.example.test/send",
           sms_api_key_enc: "enc:abc",
@@ -74,6 +102,68 @@ describe("Vague 5 — Mode Plateforme centralisé SMS & WhatsApp (0 clé côté 
         platformEnv,
       ),
     ).toBe("restaurant_byok");
+  });
+
+  it("verrouille strictement les plafonds plateforme par formule (Starter 0, Pro 200/300, Premium 1000/1500) et laisse le BYOK libre", () => {
+    expect(getPlatformMessagingPlanLimits("starter")).toEqual({
+      planCode: "starter",
+      smsPlatformMonthlyCap: 0,
+      whatsappPlatformMonthlyCap: 0,
+    });
+    expect(getPlatformMessagingPlanLimits("pro")).toEqual({
+      planCode: "pro",
+      smsPlatformMonthlyCap: 200,
+      whatsappPlatformMonthlyCap: 300,
+    });
+    expect(getPlatformMessagingPlanLimits("premium")).toEqual({
+      planCode: "premium",
+      smsPlatformMonthlyCap: 1000,
+      whatsappPlatformMonthlyCap: 1500,
+    });
+
+    // Mode plateforme : un gérant Pro ne peut pas dépasser 200 SMS ni 300 WhatsApp même s'il demande 50 000
+    expect(
+      computeEffectiveMonthlyMessagingCap({
+        requestedCap: 50_000,
+        usingPlatformShared: true,
+        channel: "sms",
+        planCode: "pro",
+      }),
+    ).toBe(200);
+    expect(
+      computeEffectiveMonthlyMessagingCap({
+        requestedCap: 120,
+        usingPlatformShared: true,
+        channel: "sms",
+        planCode: "pro",
+      }),
+    ).toBe(120);
+    expect(
+      computeEffectiveMonthlyMessagingCap({
+        requestedCap: 50_000,
+        usingPlatformShared: true,
+        channel: "whatsapp",
+        planCode: "premium",
+      }),
+    ).toBe(1500);
+    expect(
+      computeEffectiveMonthlyMessagingCap({
+        requestedCap: 500,
+        usingPlatformShared: true,
+        channel: "sms",
+        planCode: "starter",
+      }),
+    ).toBe(0);
+
+    // Mode BYOK : plafond choisi par le restaurant respecté même en Starter
+    expect(
+      computeEffectiveMonthlyMessagingCap({
+        requestedCap: 25_000,
+        usingPlatformShared: false,
+        channel: "sms",
+        planCode: "starter",
+      }),
+    ).toBe(25_000);
   });
 
   it("résout le fallback WhatsApp plateforme uniquement quand base URL + phoneNumberId + accessToken sont définis", () => {

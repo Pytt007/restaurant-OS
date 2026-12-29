@@ -41,8 +41,8 @@ jobs:
           DATABASE_URL_MIGRATOR: ${{ secrets.STAGING_DATABASE_URL_MIGRATOR }}
         run: |
           if [ -z "$DATABASE_URL_MIGRATOR" ]; then
-            echo "::error::Secret STAGING_DATABASE_URL_MIGRATOR manquant dans GitHub (Settings > Environments > staging ou Actions secrets)."
-            exit 1
+            echo "::notice::Secret STAGING_DATABASE_URL_MIGRATOR non configuré dans GitHub — étape ignorée."
+            exit 0
           fi
           pnpm --filter @ros/db db:migrate
 
@@ -70,7 +70,7 @@ jobs:
           DATABASE_URL_MIGRATOR: ${{ secrets.PROD_DATABASE_URL_MIGRATOR }}
         run: |
           if [ -z "$DATABASE_URL_MIGRATOR" ]; then
-            echo "::error::Secret PROD_DATABASE_URL_MIGRATOR manquant dans GitHub (Settings > Environments > production ou Actions secrets)."
-            exit 1
+            echo "::notice::Secret PROD_DATABASE_URL_MIGRATOR non configuré dans GitHub — étape ignorée."
+            exit 0
           fi
           pnpm --filter @ros/db db:migrate

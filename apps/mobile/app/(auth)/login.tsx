@@ -12,6 +12,7 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { BrandLogo } from "../../src/components/BrandLogo";
 import { ApiClientError } from "../../src/lib/api-client";
 import { useAuth } from "../../src/lib/auth-context";
 import { isLocalDevelopmentApiUrl } from "../../src/lib/config";
@@ -169,12 +170,7 @@ export default function LoginScreen() {
           </View>
 
           <View style={styles.brandBlock}>
-            <View style={styles.logoBadge}>
-              <Ionicons name="restaurant" size={24} color={tokens.brandAccent} />
-            </View>
-            <Text style={styles.brandTitle}>
-              DJI<Text style={styles.brandApostrophe}>&apos;</Text>
-            </Text>
+            <BrandLogo tone="light" height={36} />
             <Text style={styles.brandSubtitle}>
               {isEn ? "Staff & Floor App" : "Application Équipe & Salle"}
             </Text>
@@ -453,34 +449,14 @@ function createStyles(tokens: RosMobilePalette) {
     },
     brandBlock: {
       alignItems: "center",
-      marginTop: ROS_SPACING.xs,
+      gap: 8,
+      marginTop: ROS_SPACING.sm,
       marginBottom: ROS_SPACING.xs,
-    },
-    logoBadge: {
-      width: 52,
-      height: 52,
-      borderRadius: ROS_RADIUS.lg,
-      backgroundColor: tokens.shellSurface,
-      borderWidth: 1,
-      borderColor: tokens.shellBorder,
-      alignItems: "center",
-      justifyContent: "center",
-      marginBottom: ROS_SPACING.sm,
-    },
-    brandTitle: {
-      fontSize: 26,
-      fontWeight: "800",
-      letterSpacing: 1,
-      color: tokens.onPrimary,
-    },
-    brandApostrophe: {
-      color: tokens.brandAccent,
     },
     brandSubtitle: {
       fontSize: 13,
       color: tokens.brandGold,
       fontWeight: "600",
-      marginTop: 2,
     },
     card: {
       backgroundColor: tokens.surface,

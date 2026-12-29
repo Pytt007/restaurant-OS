@@ -5,6 +5,22 @@ import { renderBrandedEmailHtml } from "@ros/domain";
 import { createLogger } from "@ros/observability";
 import type { NotificationEmailProviderPort } from "@ros/providers";
 
+function resolvePublicPlatformWordmarkUrl(actionUrl: string): string | undefined {
+  try {
+    const parsed = new URL(actionUrl);
+    if (
+      parsed.protocol === "https:" &&
+      parsed.hostname !== "localhost" &&
+      parsed.hostname !== "127.0.0.1"
+    ) {
+      return `${parsed.origin}/brand/dji-light.png`;
+    }
+  } catch {
+    // Ignorer si l'URL d'action n'est pas absolue
+  }
+  return undefined;
+}
+
 export interface SendPasswordResetEmailParams {
   readonly to: string;
   readonly userName?: string | null;
@@ -39,9 +55,11 @@ export async function sendAuthPasswordResetEmail(
     "— L'équipe DJI'",
   ].join("\n");
 
+  const brandLogoUrl = resolvePublicPlatformWordmarkUrl(params.resetUrl);
   const htmlBody = renderBrandedEmailHtml({
     brandTitle: "DJI'",
     brandSubtitle: "Sécurité du compte",
+    ...(brandLogoUrl ? { brandLogoUrl } : {}),
     badgeText: "Mot de passe",
     badgeTone: "amber",
     headline: "Réinitialisez votre mot de passe",
@@ -112,9 +130,11 @@ export async function sendAuthVerificationEmail(
     "— L'équipe DJI'",
   ].join("\n");
 
+  const brandLogoUrl = resolvePublicPlatformWordmarkUrl(params.verificationUrl);
   const htmlBody = renderBrandedEmailHtml({
     brandTitle: "DJI'",
     brandSubtitle: "Activation du compte",
+    ...(brandLogoUrl ? { brandLogoUrl } : {}),
     badgeText: "Vérification",
     badgeTone: "success",
     headline: "Confirmez votre adresse e-mail",

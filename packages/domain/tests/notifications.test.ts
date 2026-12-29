@@ -365,6 +365,17 @@ describe("@ros/domain — Lot 10 Notifications, Outbox & Rappel unique (NOTIF-00
     expect(unsafeLogo.htmlBody).not.toContain("javascript:alert");
     expect(unsafeLogo.htmlBody).not.toContain("<img ");
     expect(unsafeLogo.htmlBody).toContain("#FF8604");
+
+    const platformWordmarkOnly = renderNotificationTemplate({
+      eventType: "reservation_confirmed",
+      restaurantName: "DJI'",
+      reference: "ROS-DJI001",
+      serviceStartLabel: "2026-12-29T20:00:00.000Z",
+      timezone: "Africa/Abidjan",
+      partySize: 2,
+    });
+    expect(platformWordmarkOnly.htmlBody).not.toContain('width="38" height="38"');
+    expect(platformWordmarkOnly.htmlBody).toContain("DJI<span style=\"color:#FF8604;\">'</span>");
   });
 
   it("rend les e-mails clients en anglais complet lorsque locale='en' est demandé", () => {

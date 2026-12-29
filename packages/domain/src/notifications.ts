@@ -811,13 +811,37 @@ export function renderBrandedEmailHtml(opts: BrandedEmailHtmlOptions): string {
     : `<span style="font-size:12px;color:#78716C;">${safeTitle}</span>`;
 
   const safeLogoUrl = safeHttpUrl(opts.brandLogoUrl);
-  const logoCellHtml = safeLogoUrl
-    ? `<td width="40" height="40" align="center" valign="middle" style="width:40px;height:40px;border-radius:9px;background-color:#FFFFFF;overflow:hidden;padding:2px;">
+  const isPlatformWordmarkOnly = title.toUpperCase() === "DJI'";
+  const headerBrandHtml = isPlatformWordmarkOnly
+    ? `<table role="presentation" cellpadding="0" cellspacing="0">
+                      <tr>
+                        <td valign="middle">
+                          ${
+                            safeLogoUrl
+                              ? `<img src="${escapeEmailHtml(safeLogoUrl)}" width="84" height="26" alt="DJI'" style="display:block;height:26px;width:84px;object-fit:contain;border:0;" />`
+                              : `<div style="color:#FFFFFF;font-size:21px;font-weight:800;line-height:1.15;letter-spacing:0.02em;">DJI<span style="color:#FF8604;">'</span></div>`
+                          }
+                          <div style="color:#C8BBAE;font-size:12px;line-height:1.3;margin-top:4px;">${safeSubtitle}</div>
+                        </td>
+                      </tr>
+                    </table>`
+    : `<table role="presentation" cellpadding="0" cellspacing="0">
+                      <tr>
+                        ${
+                          safeLogoUrl
+                            ? `<td width="40" height="40" align="center" valign="middle" style="width:40px;height:40px;border-radius:9px;background-color:#FFFFFF;overflow:hidden;padding:2px;">
          <img src="${escapeEmailHtml(safeLogoUrl)}" width="36" height="36" alt="${safeTitle}" style="display:block;width:36px;height:36px;object-fit:contain;border-radius:7px;" />
        </td>`
-    : `<td width="38" height="38" align="center" valign="middle" style="width:38px;height:38px;border-radius:9px;background-color:#FF8604;color:#111111;font-size:17px;font-weight:800;line-height:38px;">
+                            : `<td width="38" height="38" align="center" valign="middle" style="width:38px;height:38px;border-radius:9px;background-color:#FF8604;color:#111111;font-size:17px;font-weight:800;line-height:38px;">
          ${monogram}
-       </td>`;
+       </td>`
+                        }
+                        <td style="padding-left:12px;" valign="middle">
+                          <div style="color:#FFFFFF;font-size:18px;font-weight:700;line-height:1.2;letter-spacing:-0.01em;">${safeTitle}</div>
+                          <div style="color:#C8BBAE;font-size:12px;line-height:1.3;margin-top:2px;">${safeSubtitle}</div>
+                        </td>
+                      </tr>
+                    </table>`;
 
   const htmlLang = opts.locale === "en" ? "en" : "fr";
   const footerRightHtml = opts.footerRight
@@ -851,15 +875,7 @@ export function renderBrandedEmailHtml(opts: BrandedEmailHtmlOptions): string {
               <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
                 <tr>
                   <td valign="middle">
-                    <table role="presentation" cellpadding="0" cellspacing="0">
-                      <tr>
-                        ${logoCellHtml}
-                        <td style="padding-left:12px;" valign="middle">
-                          <div style="color:#FFFFFF;font-size:18px;font-weight:700;line-height:1.2;letter-spacing:-0.01em;">${safeTitle}</div>
-                          <div style="color:#C8BBAE;font-size:12px;line-height:1.3;margin-top:2px;">${safeSubtitle}</div>
-                        </td>
-                      </tr>
-                    </table>
+                    ${headerBrandHtml}
                   </td>
                   <td align="right" valign="middle" style="padding-left:10px;">
                     <span style="display:inline-block;background-color:${badgeColors.bg};color:${badgeColors.color};font-size:12px;font-weight:700;padding:5px 12px;border-radius:999px;white-space:nowrap;">${safeBadge}</span>

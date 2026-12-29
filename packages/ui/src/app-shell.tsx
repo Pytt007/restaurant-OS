@@ -45,17 +45,15 @@ function groupNavItems(items: readonly AppShellNavItem[]): readonly NavSectionGr
   return groups;
 }
 
-function BrandMarkBars() {
-  return (
-    <span
-      aria-hidden="true"
-      className="inline-flex h-7 w-6 shrink-0 -skew-y-[16deg] items-end gap-[3px]"
-    >
-      <span className="block h-3.5 w-[6px] rounded-[3px] bg-[var(--ros-brand-accent)]" />
-      <span className="block h-5 w-[6px] rounded-[3px] bg-[var(--ros-brand-gold)]" />
-      <span className="block h-6 w-[6px] rounded-[3px] bg-[#FFB544]" />
-    </span>
-  );
+function renderFallbackWordmark(brandName: string) {
+  if (brandName.trim().toUpperCase() === "DJI'") {
+    return (
+      <>
+        DJI<span className="text-[var(--ros-brand-accent)]">&apos;</span>
+      </>
+    );
+  }
+  return brandName;
 }
 
 /**
@@ -260,17 +258,14 @@ export function AppShell({
               <div className="flex min-h-[60px] shrink-0 items-center justify-between gap-2 border-b border-white/10 px-4 py-3">
                 <div className="flex min-w-0 items-center gap-2.5">
                   {brandLogo ?? (
-                    <>
-                      <BrandMarkBars />
-                      <span className="truncate text-base font-extrabold tracking-tight text-white">
-                        {brandName}
-                        {brandSubtitle ? (
-                          <small className="ml-0.5 align-top text-[11px] font-bold text-[var(--ros-brand-accent)]">
-                            {brandSubtitle}
-                          </small>
-                        ) : null}
-                      </span>
-                    </>
+                    <span className="truncate text-base font-extrabold tracking-tight text-white">
+                      {renderFallbackWordmark(brandName)}
+                      {brandSubtitle ? (
+                        <small className="ml-0.5 align-top text-[11px] font-bold text-[var(--ros-brand-accent)]">
+                          {brandSubtitle}
+                        </small>
+                      ) : null}
+                    </span>
                   )}
                 </div>
                 <button
@@ -313,17 +308,14 @@ export function AppShell({
           <div className="flex flex-col gap-3 px-2">
             <div className="flex items-center gap-2.5">
               {brandLogo ?? (
-                <>
-                  <BrandMarkBars />
-                  <span className="truncate text-[18px] font-extrabold tracking-tight text-white">
-                    {brandName}
-                    {brandSubtitle ? (
-                      <small className="ml-0.5 align-top text-[11px] font-bold text-[var(--ros-brand-accent)]">
-                        {brandSubtitle}
-                      </small>
-                    ) : null}
-                  </span>
-                </>
+                <span className="truncate text-[18px] font-extrabold tracking-tight text-white">
+                  {renderFallbackWordmark(brandName)}
+                  {brandSubtitle ? (
+                    <small className="ml-0.5 align-top text-[11px] font-bold text-[var(--ros-brand-accent)]">
+                      {brandSubtitle}
+                    </small>
+                  ) : null}
+                </span>
               )}
             </div>
             {brandBadge ? <div>{brandBadge}</div> : null}

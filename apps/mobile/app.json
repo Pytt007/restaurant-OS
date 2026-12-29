@@ -1,9 +1,10 @@
 {
   "expo": {
-    "name": "DJI' Équipe",
+    "name": "DJI'",
     "slug": "restaurant-os-staff",
     "version": "0.1.0",
     "orientation": "portrait",
+    "icon": "./assets/brand/app-icon.png",
     "scheme": "restaurantos",
     "userInterfaceStyle": "automatic",
     "backgroundColor": "#0F0F10",
@@ -14,6 +15,7 @@
     "android": {
       "package": "ci.restaurantos.staff",
       "adaptiveIcon": {
+        "foregroundImage": "./assets/brand/adaptive-icon.png",
         "backgroundColor": "#0F0F10"
       }
     },

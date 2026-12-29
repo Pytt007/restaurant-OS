@@ -1,8 +1,9 @@
 import { Stack, useRouter, useSegments } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import React, { useEffect } from "react";
-import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { BrandLogo } from "../src/components/BrandLogo";
 import { AuthProvider, useAuth } from "../src/lib/auth-context";
 import {
   MobilePreferencesProvider,
@@ -11,7 +12,7 @@ import {
 
 function RootNavigator() {
   const { status } = useAuth();
-  const { tokens, locale } = useMobilePreferences();
+  const { tokens } = useMobilePreferences();
   const segments = useSegments();
   const router = useRouter();
 
@@ -30,10 +31,8 @@ function RootNavigator() {
   if (status === "booting") {
     return (
       <View style={[styles.splash, { backgroundColor: tokens.shellBg }]}>
+        <BrandLogo tone="light" height={34} />
         <ActivityIndicator size="large" color={tokens.brandGold} />
-        <Text style={[styles.splashText, { color: tokens.brandGold }]}>
-          {locale === "en" ? "DJI' Staff" : "DJI' Équipe"}
-        </Text>
       </View>
     );
   }
@@ -74,10 +73,6 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: "center",
     justifyContent: "center",
-    gap: 12,
-  },
-  splashText: {
-    fontSize: 16,
-    fontWeight: "700",
+    gap: 18,
   },
 });

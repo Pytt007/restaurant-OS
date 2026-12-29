@@ -1,4 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
+import { useRouter } from "expo-router";
 import React, { useMemo, useState } from "react";
 import {
   ActivityIndicator,
@@ -17,6 +18,7 @@ import { useMobilePreferences } from "../../src/theme/preferences-context";
 import { ROS_RADIUS, ROS_SPACING, type RosMobilePalette } from "../../src/theme/tokens";
 
 export default function ProfileScreen() {
+  const router = useRouter();
   const { me, activeRestaurant, apiBaseUrl, switchRestaurant, refreshMe, signOut } = useAuth();
   const { theme, setTheme, locale, setLocale, tokens } = useMobilePreferences();
   const isEn = locale === "en";
@@ -72,6 +74,47 @@ export default function ProfileScreen() {
 
       <ScrollView style={styles.body} contentContainerStyle={styles.content}>
         {errorText ? <Text style={styles.errorBox}>{errorText}</Text> : null}
+
+        <View style={styles.card}>
+          <Text style={styles.sectionTitle}>
+            {isEn ? "Operations & Multi-Venue Hub" : "Outils Salle & Direction Groupe"}
+          </Text>
+          <Pressable onPress={() => router.push("/scanner")} style={styles.restRow}>
+            <View style={styles.restInfo}>
+              <Text style={styles.restName}>
+                {isEn ? "QR & Ticket Check-in" : "Check-in QR, Billets & Day-Pass"}
+              </Text>
+              <Text style={styles.restMeta}>ROS-… · EVT-… · PASS-…</Text>
+            </View>
+            <Ionicons name="qr-code-outline" size={20} color={tokens.brandPrimary} />
+          </Pressable>
+          <Pressable onPress={() => router.push("/menu-86")} style={styles.restRow}>
+            <View style={styles.restInfo}>
+              <Text style={styles.restName}>
+                {isEn ? "QR Menu & 1-Tap Sold-Out (86)" : "Carte QR & Ruptures 1-Tap (86)"}
+              </Text>
+              <Text style={styles.restMeta}>
+                {isEn ? "Live sync with QR menu & AI" : "Synchronisé avec Menu QR & IA"}
+              </Text>
+            </View>
+            <Ionicons name="restaurant-outline" size={20} color={tokens.brandPrimary} />
+          </Pressable>
+          <Pressable onPress={() => router.push("/group")} style={styles.restRow}>
+            <View style={styles.restInfo}>
+              <Text style={styles.restName}>
+                {isEn
+                  ? "Multi-Venue Consolidated Group"
+                  : "Dashboard Consolidé Groupe & Hôtels"}
+              </Text>
+              <Text style={styles.restMeta}>
+                {isEn
+                  ? "Group revenue, covers & cross-venue VIPs"
+                  : "CA cumulé, couverts & clients VIP multi-lieux"}
+              </Text>
+            </View>
+            <Ionicons name="business-outline" size={20} color={tokens.brandPrimary} />
+          </Pressable>
+        </View>
 
         {/* Apparence (Clair / Sombre) & Langue (FR / EN) */}
         <View style={styles.card}>

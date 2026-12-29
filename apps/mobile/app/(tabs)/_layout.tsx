@@ -66,6 +66,19 @@ export default function TabsLayout() {
         }}
       />
       <Tabs.Screen
+        name="inbox"
+        options={{
+          title: isEn ? "AI & Reviews" : "IA & Avis",
+          tabBarIcon: ({ color, size }) => (
+            <Ionicons
+              name="chatbubbles-outline"
+              size={size}
+              color={typeof color === "string" ? color : tokens.shellMuted}
+            />
+          ),
+        }}
+      />
+      <Tabs.Screen
         name="profile"
         options={{
           title: isEn ? "Venue" : "Établissement",

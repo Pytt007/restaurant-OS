@@ -126,4 +126,64 @@ describe("@ros/mobile api-client", () => {
       expect(err).toBeInstanceOf(ApiClientError);
     }
   });
+
+  it("appelle les endpoints mobiles Vagues 3 à 6 (Check-in QR, Walk-in, Addition POS, Rupture 86, Avis IA & Vue Groupe)", async () => {
+    const calledPaths: Array<{ method: string; path: string }> = [];
+
+    const fakeFetch: typeof fetch = async (input, init) => {
+      const parsed = new URL(String(input));
+      calledPaths.push({
+        method: init?.method ?? "GET",
+        path: `${parsed.pathname}${parsed.search}`,
+      });
+      return new Response(
+        JSON.stringify({
+          data: {
+            kind: "event_ticket",
+            code: "EVT-123456",
+            guestName: "Awa Koné",
+            partySize: 2,
+            resultingState: "checked_in",
+            message: "Billet validé ✓",
+          },
+        }),
+        { status: 200 },
+      );
+    };
+
+    const client = createRestaurantOsApiClient({
+      getBaseUrl: () => "https://api.dji.example",
+      getToken: () => "tok_mobile_v6",
+      fetchImpl: fakeFetch,
+    });
+
+    const checkIn = await client.quickCheckInByCode("r1", {
+      code: "EVT-123456",
+      seatImmediately: true,
+    });
+    expect(checkIn.code).toBe("EVT-123456");
+
+    await client.createWalkIn("r1", { partySize: 4, durationMinutes: 90 });
+    await client.toggleMenuItemAvailability("r1", "item-1", false);
+    await client.recordPosBill("r1", {
+      reservationId: "11111111-1111-4111-8111-111111111111",
+      amountXof: 48000,
+      paymentChannel: "mobile_money",
+      completeReservation: true,
+    });
+    await client.actOnReview("r1", "rev-1", {
+      action: "generate_ai_reply",
+      locale: "fr",
+    });
+    await client.getGroupOverview("30d");
+
+    expect(calledPaths).toEqual([
+      { method: "POST", path: "/api/v1/restaurants/r1/live-service/check-in-code" },
+      { method: "POST", path: "/api/v1/restaurants/r1/live-service/walk-in" },
+      { method: "PATCH", path: "/api/v1/restaurants/r1/menu/items/item-1" },
+      { method: "POST", path: "/api/v1/restaurants/r1/pos-bills" },
+      { method: "POST", path: "/api/v1/restaurants/r1/reviews/rev-1" },
+      { method: "GET", path: "/api/v1/group/overview?period=30d" },
+    ]);
+  });
 });

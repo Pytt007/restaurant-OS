@@ -157,6 +157,36 @@ export default function ServiceDashboardScreen() {
           />
         ) : (
           <>
+            <View style={styles.toolsRow}>
+              <Pressable
+                onPress={() => router.push("/scanner")}
+                style={styles.toolPillPrimary}
+              >
+                <Ionicons name="qr-code-outline" size={15} color="#111111" />
+                <Text style={styles.toolPillPrimaryText}>
+                  {isEn ? "QR Check-in" : "Check-in QR"}
+                </Text>
+              </Pressable>
+              <Pressable
+                onPress={() => router.push("/menu-86")}
+                style={styles.toolPill}
+              >
+                <Ionicons name="restaurant-outline" size={15} color={tokens.ink} />
+                <Text style={styles.toolPillText}>
+                  {isEn ? "86 Menu" : "Carte (86)"}
+                </Text>
+              </Pressable>
+              <Pressable
+                onPress={() => router.push("/group")}
+                style={styles.toolPill}
+              >
+                <Ionicons name="business-outline" size={15} color={tokens.ink} />
+                <Text style={styles.toolPillText}>
+                  {isEn ? "Group" : "Groupe"}
+                </Text>
+              </Pressable>
+            </View>
+
             <DateBar
               date={selectedDate}
               todayDate={todayDate}
@@ -372,6 +402,42 @@ function createStyles(tokens: RosMobilePalette) {
       padding: ROS_SPACING.lg,
       gap: ROS_SPACING.md,
       paddingBottom: 32,
+    },
+    toolsRow: {
+      flexDirection: "row",
+      gap: ROS_SPACING.sm,
+    },
+    toolPillPrimary: {
+      flex: 1,
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 6,
+      paddingVertical: 10,
+      borderRadius: ROS_RADIUS.md,
+      backgroundColor: tokens.brandAccent,
+    },
+    toolPillPrimaryText: {
+      color: "#111111",
+      fontSize: 12,
+      fontWeight: "800",
+    },
+    toolPill: {
+      flex: 1,
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 6,
+      paddingVertical: 10,
+      borderRadius: ROS_RADIUS.md,
+      borderWidth: 1,
+      borderColor: tokens.border,
+      backgroundColor: tokens.surface,
+    },
+    toolPillText: {
+      color: tokens.ink,
+      fontSize: 12,
+      fontWeight: "700",
     },
     newBtn: {
       flexDirection: "row",

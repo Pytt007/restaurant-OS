@@ -49,6 +49,9 @@ function RootNavigator() {
       <Stack.Screen name="(tabs)" />
       <Stack.Screen name="reservations/new" />
       <Stack.Screen name="reservations/[id]" />
+      <Stack.Screen name="scanner" />
+      <Stack.Screen name="menu-86" />
+      <Stack.Screen name="group" />
     </Stack>
   );
 }

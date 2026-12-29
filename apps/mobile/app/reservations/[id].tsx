@@ -1,4 +1,9 @@
 import { Ionicons } from "@expo/vector-icons";
+import type {
+  PosPaymentChannelDto,
+  ReservationDepositSummaryDto,
+  StaffManageDepositBody,
+} from "@ros/contracts";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useState } from "react";
 import {
@@ -20,6 +25,7 @@ import {
   type ReservationDetailResponseData,
 } from "../../src/lib/api-client";
 import { useAuth } from "../../src/lib/auth-context";
+import { formatXofMobile } from "../../src/lib/qr-code-parser";
 import {
   canRescheduleReservation,
   formatLocalDate,
@@ -59,6 +65,11 @@ export default function ReservationDetailScreen() {
   const [selectedSlotIso, setSelectedSlotIso] = useState<string | null>(null);
   const [rescheduleReason, setRescheduleReason] = useState("");
 
+  // Acompte Mobile Money / Empreinte CB & Clôture d'addition POS (Vagues 2 & 5)
+  const [deposit, setDeposit] = useState<ReservationDepositSummaryDto | null>(null);
+  const [posAmountText, setPosAmountText] = useState("");
+  const [posChannel, setPosChannel] = useState<PosPaymentChannelDto>("mobile_money");
+
   const loadDetail = useCallback(async () => {
     if (!activeRestaurant || !id) {
       setLoading(false);
@@ -67,8 +78,14 @@ export default function ReservationDetailScreen() {
     setLoading(true);
     setErrorText(null);
     try {
-      const res = await api.getReservationDetail(activeRestaurant.id, String(id));
+      const [res, depRes] = await Promise.all([
+        api.getReservationDetail(activeRestaurant.id, String(id)),
+        api
+          .getReservationDeposit(activeRestaurant.id, String(id))
+          .catch(() => ({ deposit: null })),
+      ]);
       setDetail(res);
+      setDeposit(depRes.deposit);
       setRescheduleDate(formatLocalDate(new Date(res.reservation.startsAt), timeZone));
     } catch (err) {
       setErrorText(
@@ -140,6 +157,69 @@ export default function ReservationDetailScreen() {
           : isEn
             ? "Unable to run this transition."
             : "Impossible d'exécuter cette transition.",
+      );
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
+  async function handleDepositAction(action: StaffManageDepositBody["action"]) {
+    if (!activeRestaurant || !detail) return;
+    setBusyAction(`dep-${action}`);
+    setErrorText(null);
+    setFeedbackText(null);
+    try {
+      const out = await api.manageReservationDeposit(
+        activeRestaurant.id,
+        detail.reservation.id,
+        { action },
+      );
+      setDeposit(out.deposit);
+      setFeedbackText(
+        isEn ? "Deposit / card hold updated ✓" : "Acompte / empreinte CB mis à jour ✓",
+      );
+      await loadDetail();
+    } catch (err) {
+      setErrorText(
+        err instanceof Error ? err.message : "Action sur l'acompte impossible.",
+      );
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
+  async function handleRecordPosBill() {
+    if (!activeRestaurant || !detail) return;
+    const parsed = Number.parseInt(posAmountText.replace(/\s+/g, ""), 10);
+    if (!Number.isFinite(parsed) || parsed < 0) {
+      setErrorText(
+        isEn ? "Enter a valid FCFA amount." : "Saisissez un montant FCFA valide.",
+      );
+      return;
+    }
+    setBusyAction("pos-bill");
+    setErrorText(null);
+    setFeedbackText(null);
+    try {
+      await api.recordPosBill(activeRestaurant.id, {
+        reservationId: detail.reservation.id,
+        amountXof: parsed,
+        paymentChannel: posChannel,
+        tableLabel: detail.reservation.tableLabels[0] ?? null,
+        completeReservation:
+          detail.reservation.state === "seated" ||
+          detail.reservation.state === "checked_in",
+      });
+      setPosAmountText("");
+      setFeedbackText(
+        isEn
+          ? `Bill recorded (${formatXofMobile(parsed, locale)}) ✓`
+          : `Addition enregistrée (${formatXofMobile(parsed, locale)}) ✓`,
+      );
+      await loadDetail();
+    } catch (err) {
+      setErrorText(
+        err instanceof Error ? err.message : "Enregistrement addition impossible.",
       );
     } finally {
       setBusyAction(null);
@@ -451,6 +531,158 @@ export default function ReservationDetailScreen() {
                       : isEn
                         ? "Confirm new time"
                         : "Valider le nouvel horaire"}
+                  </Text>
+                </Pressable>
+              </View>
+            ) : null}
+
+            {deposit ? (
+              <View style={styles.card}>
+                <View style={styles.headerRow}>
+                  <View style={styles.flex}>
+                    <Text style={styles.sectionTitle}>
+                      {isEn
+                        ? "Deposit & Bank Card Hold"
+                        : "Acompte & Empreinte Carte CB"}
+                    </Text>
+                    <Text style={styles.customerName}>
+                      {formatXofMobile(deposit.amountXof, locale)}
+                    </Text>
+                    <Text style={styles.eventMeta}>
+                      {deposit.depositReference} · {deposit.paymentMethod.toUpperCase()}
+                    </Text>
+                  </View>
+                  <StatusBadge
+                    label={deposit.state.toUpperCase()}
+                    color={
+                      deposit.state === "paid" || deposit.state === "authorized_hold"
+                        ? tokens.success
+                        : tokens.pending
+                    }
+                    bgColor={
+                      deposit.state === "paid" || deposit.state === "authorized_hold"
+                        ? tokens.successBg
+                        : tokens.pendingBg
+                    }
+                    borderColor={
+                      deposit.state === "paid" || deposit.state === "authorized_hold"
+                        ? tokens.successBorder
+                        : tokens.pendingBorder
+                    }
+                  />
+                </View>
+
+                <View style={styles.actionsGrid}>
+                  {deposit.state === "authorized_hold" ? (
+                    <>
+                      <Pressable
+                        disabled={Boolean(busyAction)}
+                        onPress={() => void handleDepositAction("capture_hold")}
+                        style={[styles.actionBtn, styles.btnDanger]}
+                      >
+                        <Text style={styles.btnDangerText}>
+                          {isEn ? "Capture No-Show" : "Capturer No-Show"}
+                        </Text>
+                      </Pressable>
+                      <Pressable
+                        disabled={Boolean(busyAction)}
+                        onPress={() => void handleDepositAction("release_hold")}
+                        style={[styles.actionBtn, styles.btnSecondary]}
+                      >
+                        <Text style={styles.btnSecondaryText}>
+                          {isEn ? "Release Hold" : "Libérer empreinte"}
+                        </Text>
+                      </Pressable>
+                    </>
+                  ) : null}
+
+                  {deposit.state === "pending" ? (
+                    <>
+                      <Pressable
+                        disabled={Boolean(busyAction)}
+                        onPress={() => void handleDepositAction("mark_paid")}
+                        style={[styles.actionBtn, styles.btnPrimary]}
+                      >
+                        <Text style={styles.btnPrimaryText}>
+                          {isEn ? "Mark Paid" : "Marquer payé"}
+                        </Text>
+                      </Pressable>
+                      <Pressable
+                        disabled={Boolean(busyAction)}
+                        onPress={() => void handleDepositAction("waive")}
+                        style={[styles.actionBtn, styles.btnSecondary]}
+                      >
+                        <Text style={styles.btnSecondaryText}>
+                          {isEn ? "Waive" : "Exonérer"}
+                        </Text>
+                      </Pressable>
+                    </>
+                  ) : null}
+                </View>
+              </View>
+            ) : null}
+
+            {detail?.reservation &&
+            (detail.reservation.state === "seated" ||
+              detail.reservation.state === "checked_in" ||
+              detail.reservation.state === "completed") ? (
+              <View style={styles.card}>
+                <Text style={styles.sectionTitle}>
+                  {isEn
+                    ? "POS Bill & Guest Spend (FCFA)"
+                    : "Addition Caisse & Ticket Moyen CRM (FCFA)"}
+                </Text>
+                <TextInput
+                  style={styles.input}
+                  value={posAmountText}
+                  onChangeText={setPosAmountText}
+                  keyboardType="number-pad"
+                  placeholder={
+                    isEn ? "Bill amount in FCFA (e.g. 55000)" : "Montant addition FCFA (ex. 55000)"
+                  }
+                  placeholderTextColor={tokens.textMuted}
+                />
+                <View style={styles.slotsWrap}>
+                  {(
+                    [
+                      { id: "mobile_money", label: "Mobile Money" },
+                      { id: "card", label: isEn ? "Card" : "Carte CB" },
+                      { id: "cash", label: isEn ? "Cash" : "Espèces" },
+                    ] as const
+                  ).map((ch) => (
+                    <Pressable
+                      key={ch.id}
+                      onPress={() => setPosChannel(ch.id)}
+                      style={[
+                        styles.slotChip,
+                        posChannel === ch.id ? styles.slotChipActive : null,
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.slotText,
+                          posChannel === ch.id ? styles.slotTextActive : null,
+                        ]}
+                      >
+                        {ch.label}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+                <Pressable
+                  disabled={Boolean(busyAction) || !posAmountText.trim()}
+                  onPress={() => void handleRecordPosBill()}
+                  style={[
+                    styles.confirmReschedBtn,
+                    !posAmountText.trim() ? styles.disabledBtn : null,
+                  ]}
+                >
+                  <Text style={styles.btnPrimaryText}>
+                    {busyAction === "pos-bill"
+                      ? "..."
+                      : isEn
+                        ? "Save Bill & Complete Visit ✓"
+                        : "Enregistrer l'addition & Clôturer ✓"}
                   </Text>
                 </Pressable>
               </View>

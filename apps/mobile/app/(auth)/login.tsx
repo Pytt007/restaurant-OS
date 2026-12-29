@@ -359,9 +359,32 @@ export default function LoginScreen() {
           {showServerConfig ? (
             <View style={styles.serverCard}>
               <Text style={styles.serverHint}>
-                Émulateur Android : http://10.0.2.2:3000 · iOS/Web : http://localhost:3000 ·
-                Téléphone Wi-Fi : http://&lt;IP-PC&gt;:3000
+                {isEn
+                  ? "1-tap DJI' Cloud environments or custom URL:"
+                  : "Environnements Cloud DJI' en 1 tap ou URL personnalisée :"}
               </Text>
+              <View style={styles.demoList}>
+                <Pressable
+                  onPress={() =>
+                    setServerDraft(
+                      "https://restaurant-os-web-staging.cyborgaagence.workers.dev",
+                    )
+                  }
+                  style={styles.demoChip}
+                >
+                  <Text style={styles.demoChipText}>Staging Cloud (Test 0 FCFA)</Text>
+                </Pressable>
+                <Pressable
+                  onPress={() =>
+                    setServerDraft(
+                      "https://restaurant-os-web-prod.cyborgaagence.workers.dev",
+                    )
+                  }
+                  style={styles.demoChip}
+                >
+                  <Text style={styles.demoChipText}>Production Cloud</Text>
+                </Pressable>
+              </View>
               <TextInput
                 style={styles.input}
                 value={serverDraft}

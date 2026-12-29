@@ -1,10 +1,26 @@
 import type {
   CreateStaffReservationBody,
+  CreateWalkInBody,
   DashboardResponseData,
+  GroupConsolidatedOverviewDto,
+  GroupOverviewPeriodDto,
+  GuestFeedbackReviewItemDto,
+  LiveServiceSnapshotData,
   MeResponseData,
+  MenuItemDto,
   OperationalReservationItem,
+  QuickCheckInCodeBody,
+  RecordStaffPosBillBody,
   RescheduleReservationBody,
+  ReservationDepositSummaryDto,
   ReservationEventDto,
+  SmartReviewSettingsDto,
+  StaffDigitalMenuOverviewData,
+  StaffManageDepositBody,
+  StaffReviewActionBody,
+  StaffWhatsAppConversationActionBody,
+  WhatsAppConversationSummaryDto,
+  WhatsAppMessageItemDto,
 } from "@ros/contracts";
 import {
   generateIdempotencyKey,
@@ -172,6 +188,40 @@ export interface TablesFloorResponseData {
 export interface HealthResponseData {
   status: string;
   appEnv?: string;
+}
+
+export interface QuickCheckInOutcomeDto {
+  kind: "event_ticket" | "day_pass" | "reservation";
+  code: string;
+  guestName: string;
+  partySize: number;
+  resultingState: string;
+  message: string;
+}
+
+export interface CreatedWalkInOutcomeDto {
+  reservationId: string;
+  publicReference: string;
+  tableId: string;
+  tableLabel: string;
+  guestName: string;
+  partySize: number;
+}
+
+export interface StaffReviewsOverviewResponseData {
+  migrationReady: boolean;
+  permissions: { canManage: boolean };
+  settings: SmartReviewSettingsDto;
+  kpis: {
+    totalReviews: number;
+    averageRating: number | null;
+    promotersCount: number;
+    privateAlertsTotal: number;
+    privateAlertsOpen: number;
+    redirectedToGoogleCount: number;
+    positiveRatePct: number;
+  };
+  reviews: GuestFeedbackReviewItemDto[];
 }
 
 export interface ApiClientDeps {
@@ -522,6 +572,186 @@ export function createRestaurantOsApiClient(deps: ApiClientDeps) {
       const qs = buildQueryString({ includeOccupancy: "true", ...query });
       const res = await requestRaw(`/api/v1/restaurants/${restaurantId}/tables${qs}`);
       return parseEnvelope<TablesFloorResponseData>(res);
+    },
+
+    // --- Vague 4 : Mode Salle « Live Service », Walk-in 1-tap, Check-in QR & Carte 86 ---
+
+    async getLiveService(
+      restaurantId: string,
+      query: { date?: string } = {},
+    ): Promise<LiveServiceSnapshotData> {
+      const qs = buildQueryString(query);
+      const res = await requestRaw(`/api/v1/restaurants/${restaurantId}/live-service${qs}`);
+      return parseEnvelope<LiveServiceSnapshotData>(res);
+    },
+
+    async quickCheckInByCode(
+      restaurantId: string,
+      body: QuickCheckInCodeBody,
+    ): Promise<QuickCheckInOutcomeDto> {
+      const res = await requestRaw(
+        `/api/v1/restaurants/${restaurantId}/live-service/check-in-code`,
+        {
+          method: "POST",
+          body,
+        },
+      );
+      return parseEnvelope<QuickCheckInOutcomeDto>(res);
+    },
+
+    async createWalkIn(
+      restaurantId: string,
+      body: CreateWalkInBody,
+    ): Promise<CreatedWalkInOutcomeDto> {
+      const res = await requestRaw(
+        `/api/v1/restaurants/${restaurantId}/live-service/walk-in`,
+        {
+          method: "POST",
+          body,
+        },
+      );
+      return parseEnvelope<CreatedWalkInOutcomeDto>(res);
+    },
+
+    async getDigitalMenu(restaurantId: string): Promise<StaffDigitalMenuOverviewData> {
+      const res = await requestRaw(`/api/v1/restaurants/${restaurantId}/menu`);
+      return parseEnvelope<StaffDigitalMenuOverviewData>(res);
+    },
+
+    async toggleMenuItemAvailability(
+      restaurantId: string,
+      itemId: string,
+      isAvailable: boolean,
+    ): Promise<{ item: MenuItemDto }> {
+      const res = await requestRaw(
+        `/api/v1/restaurants/${restaurantId}/menu/items/${itemId}`,
+        {
+          method: "PATCH",
+          body: { isAvailable },
+        },
+      );
+      return parseEnvelope<{ item: MenuItemDto }>(res);
+    },
+
+    // --- Vagues 2 & 5 : Acomptes Mobile Money, Empreinte CB & Clôture d'addition POS ---
+
+    async getReservationDeposit(
+      restaurantId: string,
+      reservationId: string,
+    ): Promise<{ deposit: ReservationDepositSummaryDto | null }> {
+      const res = await requestRaw(
+        `/api/v1/restaurants/${restaurantId}/reservations/${reservationId}/deposit`,
+      );
+      return parseEnvelope<{ deposit: ReservationDepositSummaryDto | null }>(res);
+    },
+
+    async manageReservationDeposit(
+      restaurantId: string,
+      reservationId: string,
+      body: StaffManageDepositBody,
+    ): Promise<{ deposit: ReservationDepositSummaryDto }> {
+      const res = await requestRaw(
+        `/api/v1/restaurants/${restaurantId}/reservations/${reservationId}/deposit`,
+        {
+          method: "POST",
+          body,
+        },
+      );
+      return parseEnvelope<{ deposit: ReservationDepositSummaryDto }>(res);
+    },
+
+    async recordPosBill(
+      restaurantId: string,
+      body: RecordStaffPosBillBody,
+    ): Promise<{ transactionId: string; amountXof: number }> {
+      const res = await requestRaw(`/api/v1/restaurants/${restaurantId}/pos-bills`, {
+        method: "POST",
+        body,
+      });
+      return parseEnvelope<{ transactionId: string; amountXof: number }>(res);
+    },
+
+    // --- Vague 3 : Boîte de réception WhatsApp & Reprise en main Agent IA ---
+
+    async listWhatsAppConversations(
+      restaurantId: string,
+    ): Promise<{ migrationReady: boolean; conversations: WhatsAppConversationSummaryDto[] }> {
+      const res = await requestRaw(
+        `/api/v1/restaurants/${restaurantId}/whatsapp-conversations`,
+      );
+      return parseEnvelope<{
+        migrationReady: boolean;
+        conversations: WhatsAppConversationSummaryDto[];
+      }>(res);
+    },
+
+    async getWhatsAppThread(
+      restaurantId: string,
+      conversationId: string,
+    ): Promise<{
+      conversation: WhatsAppConversationSummaryDto;
+      messages: WhatsAppMessageItemDto[];
+    }> {
+      const res = await requestRaw(
+        `/api/v1/restaurants/${restaurantId}/whatsapp-conversations/${conversationId}`,
+      );
+      return parseEnvelope<{
+        conversation: WhatsAppConversationSummaryDto;
+        messages: WhatsAppMessageItemDto[];
+      }>(res);
+    },
+
+    async actOnWhatsAppConversation(
+      restaurantId: string,
+      conversationId: string,
+      body: StaffWhatsAppConversationActionBody,
+    ): Promise<{
+      conversation: WhatsAppConversationSummaryDto;
+      messages: WhatsAppMessageItemDto[];
+    }> {
+      const res = await requestRaw(
+        `/api/v1/restaurants/${restaurantId}/whatsapp-conversations/${conversationId}`,
+        {
+          method: "POST",
+          body,
+        },
+      );
+      return parseEnvelope<{
+        conversation: WhatsAppConversationSummaryDto;
+        messages: WhatsAppMessageItemDto[];
+      }>(res);
+    },
+
+    // --- Vague 6 : Filtre Satisfaction 1–5 ★ & Réponses IA + Dashboard Groupe ---
+
+    async getReviewsOverview(
+      restaurantId: string,
+    ): Promise<StaffReviewsOverviewResponseData> {
+      const res = await requestRaw(`/api/v1/restaurants/${restaurantId}/reviews`);
+      return parseEnvelope<StaffReviewsOverviewResponseData>(res);
+    },
+
+    async actOnReview(
+      restaurantId: string,
+      reviewId: string,
+      body: StaffReviewActionBody,
+    ): Promise<{ review: GuestFeedbackReviewItemDto; emailSent: boolean }> {
+      const res = await requestRaw(
+        `/api/v1/restaurants/${restaurantId}/reviews/${reviewId}`,
+        {
+          method: "POST",
+          body,
+        },
+      );
+      return parseEnvelope<{ review: GuestFeedbackReviewItemDto; emailSent: boolean }>(res);
+    },
+
+    async getGroupOverview(
+      period: GroupOverviewPeriodDto = "30d",
+    ): Promise<GroupConsolidatedOverviewDto> {
+      const qs = buildQueryString({ period });
+      const res = await requestRaw(`/api/v1/group/overview${qs}`);
+      return parseEnvelope<GroupConsolidatedOverviewDto>(res);
     },
   };
 }

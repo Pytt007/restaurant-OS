@@ -16,12 +16,13 @@ export default function TabsLayout() {
         tabBarStyle: {
           backgroundColor: tokens.shellBg,
           borderTopColor: tokens.shellBorder,
-          height: 62,
-          paddingBottom: 8,
+          height: 68,
+          paddingBottom: 10,
           paddingTop: 6,
         },
         tabBarLabelStyle: {
           fontSize: 11,
+          lineHeight: 14,
           fontWeight: "700",
         },
       }}
@@ -81,7 +82,7 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="profile"
         options={{
-          title: isEn ? "Venue" : "Établissement",
+          title: isEn ? "Account" : "Compte",
           tabBarIcon: ({ color, size }) => (
             <Ionicons
               name="storefront-outline"

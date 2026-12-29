@@ -341,8 +341,10 @@ export function canRescheduleReservation(
 }
 
 export function formatLocalTime(isoUtc: string, timeZone = "Africa/Abidjan"): string {
+  if (!isoUtc) return "—";
   try {
     const dt = new Date(isoUtc);
+    if (Number.isNaN(dt.getTime())) return "—";
     const parts = new Intl.DateTimeFormat("fr-FR", {
       timeZone,
       hour: "2-digit",
@@ -358,6 +360,9 @@ export function formatLocalTime(isoUtc: string, timeZone = "Africa/Abidjan"): st
 }
 
 export function formatLocalDate(date: Date, timeZone = "Africa/Abidjan"): string {
+  if (!(date instanceof Date) || Number.isNaN(date.getTime())) {
+    return "—";
+  }
   try {
     const parts = new Intl.DateTimeFormat("en-CA", {
       timeZone,

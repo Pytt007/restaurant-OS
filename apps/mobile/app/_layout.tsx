@@ -15,7 +15,7 @@ import {
   MobilePreferencesProvider,
   useMobilePreferences,
 } from "../src/theme/preferences-context";
-import { ROS_FONTS } from "../src/theme/tokens";
+import { ROS_FONTS, ROS_LIGHT_TOKENS } from "../src/theme/tokens";
 
 function RootNavigator() {
   const { status } = useAuth();
@@ -73,9 +73,9 @@ export default function RootLayout() {
 
   if (!fontsLoaded && !fontError) {
     return (
-      <View style={[styles.splash, { backgroundColor: "#0F0F10" }]}>
+      <View style={[styles.splash, { backgroundColor: ROS_LIGHT_TOKENS.shellBg }]}>
         <BrandLogo tone="light" height={34} />
-        <ActivityIndicator size="large" color="#FFA33A" />
+        <ActivityIndicator size="large" color={ROS_LIGHT_TOKENS.brandGold} />
       </View>
     );
   }

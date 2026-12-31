@@ -7,14 +7,15 @@ import { useFocusEffect, useRouter } from "expo-router";
 import React, { useCallback, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
-  Pressable,
   RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import { AppPressable } from "../src/components/AppPressable";
 import { EmptyState } from "../src/components/EmptyState";
 import { KpiCard } from "../src/components/KpiCard";
 import { OfflineBanner } from "../src/components/OfflineBanner";
@@ -22,6 +23,11 @@ import { ScreenHeader } from "../src/components/ScreenHeader";
 import { StatusBadge } from "../src/components/StatusBadge";
 import { useAuth } from "../src/lib/auth-context";
 import { resolveRestaurantLogoUri } from "../src/lib/config";
+import { safeNavigateBack } from "../src/lib/navigation";
+import {
+  loadOfflineSnapshot,
+  saveOfflineSnapshot,
+} from "../src/lib/offline-snapshot-cache";
 import { formatXofMobile } from "../src/lib/qr-code-parser";
 import { useMobilePreferences } from "../src/theme/preferences-context";
 import {
@@ -33,6 +39,9 @@ import {
 
 export default function GroupConsolidatedMobileScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const { width: windowWidth } = useWindowDimensions();
+  const isTablet = windowWidth >= 768;
   const { api, me, activeRestaurant, apiBaseUrl, switchRestaurant } = useAuth();
   const { tokens, locale } = useMobilePreferences();
   const isEn = locale === "en";
@@ -46,12 +55,14 @@ export default function GroupConsolidatedMobileScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [switchingId, setSwitchingId] = useState<string | null>(null);
   const [errorText, setErrorText] = useState<string | null>(null);
+  const [offlineCachedAtIso, setOfflineCachedAtIso] = useState<string | null>(null);
   const reqSeqRef = useRef(0);
 
   const loadGroup = useCallback(
     async (isRefresh = false) => {
       if (!hasMultipleVenues) {
         setLoading(false);
+        setRefreshing(false);
         return;
       }
       const seq = ++reqSeqRef.current;
@@ -62,15 +73,27 @@ export default function GroupConsolidatedMobileScreen() {
         const res = await api.getGroupOverview(period);
         if (seq !== reqSeqRef.current) return;
         setData(res);
+        setOfflineCachedAtIso(null);
+        void saveOfflineSnapshot("group_overview", period, res);
       } catch (err) {
         if (seq !== reqSeqRef.current) return;
-        setErrorText(
-          err instanceof Error
-            ? err.message
-            : isEn
-              ? "Unable to load Group overview."
-              : "Impossible de charger la vue Groupe.",
+        const cached = await loadOfflineSnapshot<GroupConsolidatedOverviewDto>(
+          "group_overview",
+          period,
         );
+        if (cached) {
+          setData(cached.payload);
+          setOfflineCachedAtIso(cached.cachedAtIso);
+          setErrorText(null);
+        } else {
+          setErrorText(
+            err instanceof Error
+              ? err.message
+              : isEn
+                ? "Unable to load Group overview."
+                : "Impossible de charger la vue Groupe.",
+          );
+        }
       } finally {
         if (seq === reqSeqRef.current) {
           setLoading(false);
@@ -113,7 +136,7 @@ export default function GroupConsolidatedMobileScreen() {
   }
 
   return (
-    <SafeAreaView style={styles.safeArea} edges={["top", "bottom"]}>
+    <SafeAreaView style={styles.safeArea} edges={["top"]}>
       <ScreenHeader
         title={isEn ? "Group Overview" : "Vue Groupe Multi-Lieux"}
         subtitle={
@@ -123,20 +146,24 @@ export default function GroupConsolidatedMobileScreen() {
         }
         logoUri={activeLogoUri}
         rightSlot={
-          <Pressable
+          <AppPressable
             accessibilityRole="button"
             accessibilityLabel={isEn ? "Close" : "Fermer"}
-            onPress={() => router.back()}
+            onPress={() => safeNavigateBack(router)}
             style={styles.closeBtn}
           >
             <Ionicons name="close" size={20} color={tokens.brandGold} />
-          </Pressable>
+          </AppPressable>
         }
       />
 
       <ScrollView
         style={styles.body}
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[
+          styles.content,
+          isTablet ? styles.contentTablet : null,
+          { paddingBottom: Math.max(insets.bottom, 16) + 28 },
+        ]}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -147,7 +174,10 @@ export default function GroupConsolidatedMobileScreen() {
           />
         }
       >
-        <OfflineBanner timeZone={activeRestaurant?.timezone ?? "Africa/Abidjan"} />
+        <OfflineBanner
+          cachedAtIso={offlineCachedAtIso}
+          timeZone={activeRestaurant?.timezone ?? "Africa/Abidjan"}
+        />
 
         {!hasMultipleVenues ? (
           <EmptyState
@@ -169,7 +199,7 @@ export default function GroupConsolidatedMobileScreen() {
               {(["today", "7d", "30d", "90d"] as const).map((p) => {
                 const active = period === p;
                 return (
-                  <Pressable
+                  <AppPressable
                     key={p}
                     accessibilityRole="button"
                     accessibilityState={{ selected: active }}
@@ -184,10 +214,21 @@ export default function GroupConsolidatedMobileScreen() {
                     >
                       {formatPeriodLabel(p)}
                     </Text>
-                  </Pressable>
+                  </AppPressable>
                 );
               })}
             </View>
+
+            {loading && data ? (
+              <View style={styles.inlineLoadingRow}>
+                <ActivityIndicator size="small" color={tokens.brandPrimary} />
+                <Text style={styles.inlineLoadingText}>
+                  {isEn
+                    ? `Updating ${formatPeriodLabel(period)} period…`
+                    : `Mise à jour de la période ${formatPeriodLabel(period)}…`}
+                </Text>
+              </View>
+            ) : null}
 
             {errorText ? (
               <Text accessibilityLiveRegion="polite" style={styles.errorBox}>
@@ -246,7 +287,7 @@ export default function GroupConsolidatedMobileScreen() {
                   {isEn ? "Performance by venue" : "Comparatif par établissement"}
                 </Text>
                 {data.venues.map((v) => (
-                  <Pressable
+                  <AppPressable
                     key={v.restaurantId}
                     accessibilityRole="button"
                     accessibilityState={{ disabled: switchingId === v.restaurantId }}
@@ -288,7 +329,7 @@ export default function GroupConsolidatedMobileScreen() {
                             : "Ouvrir →"}
                       </Text>
                     </View>
-                  </Pressable>
+                  </AppPressable>
                 ))}
 
                 {data.crossVenueGuests.length > 0 ? (
@@ -334,7 +375,12 @@ function createStyles(tokens: RosMobilePalette) {
       borderTopLeftRadius: ROS_RADIUS.xl,
       borderTopRightRadius: ROS_RADIUS.xl,
     },
-    content: { padding: ROS_SPACING.lg, gap: ROS_SPACING.md, paddingBottom: 36 },
+    content: { padding: ROS_SPACING.lg, gap: ROS_SPACING.md },
+    contentTablet: {
+      width: "100%",
+      maxWidth: 920,
+      alignSelf: "center",
+    },
     closeBtn: {
       width: 44,
       height: 44,
@@ -365,6 +411,18 @@ function createStyles(tokens: RosMobilePalette) {
       color: tokens.textMuted,
     },
     periodChipTextActive: { color: tokens.onBrandAccent },
+    inlineLoadingRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 8,
+      paddingVertical: 2,
+    },
+    inlineLoadingText: {
+      fontFamily: ROS_FONTS.semibold,
+      fontSize: 12,
+      color: tokens.textMuted,
+    },
     loaderBox: { paddingVertical: 48, alignItems: "center" },
     errorBox: {
       backgroundColor: tokens.dangerBg,

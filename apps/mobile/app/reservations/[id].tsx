@@ -8,19 +8,21 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   KeyboardAvoidingView,
+  Linking,
   Platform,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
   View,
+  useWindowDimensions,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import { AppPressable } from "../../src/components/AppPressable";
 import { DateBar } from "../../src/components/DateBar";
 import { OfflineBanner } from "../../src/components/OfflineBanner";
+import { RestaurantStatusBanner } from "../../src/components/RestaurantStatusBanner";
 import { ScreenHeader } from "../../src/components/ScreenHeader";
 import { StatusBadge } from "../../src/components/StatusBadge";
 import {
@@ -30,9 +32,15 @@ import {
 } from "../../src/lib/api-client";
 import { useAuth } from "../../src/lib/auth-context";
 import { resolveRestaurantLogoUri } from "../../src/lib/config";
-import { formatXofMobile } from "../../src/lib/qr-code-parser";
+import { confirmAction } from "../../src/lib/confirm-action";
+import { safeNavigateBack } from "../../src/lib/navigation";
+import {
+  formatXofMobile,
+  parseStrictXofAmount,
+} from "../../src/lib/qr-code-parser";
 import {
   canClosePosBill,
+  canEditReservationDetails,
   canManageDeposit,
   canRescheduleReservation,
   formatDepositMethodLabel,
@@ -44,6 +52,7 @@ import {
   getReservationStateMeta,
   type ReservationActionId,
 } from "../../src/lib/reservation-helpers";
+import { useCurrentLocalDate } from "../../src/lib/use-current-local-date";
 import { useMobilePreferences } from "../../src/theme/preferences-context";
 import {
   ROS_FONTS,
@@ -55,6 +64,9 @@ import {
 export default function ReservationDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const isTablet = width >= 768;
   const { api, activeRestaurant, apiBaseUrl } = useAuth();
   const { tokens, locale } = useMobilePreferences();
   const isEn = locale === "en";
@@ -62,7 +74,7 @@ export default function ReservationDetailScreen() {
   const activeLogoUri = resolveRestaurantLogoUri(activeRestaurant?.logoUrl, apiBaseUrl);
 
   const timeZone = activeRestaurant?.timezone ?? "Africa/Abidjan";
-  const todayDate = formatLocalDate(new Date(), timeZone);
+  const todayDate = useCurrentLocalDate(timeZone);
   const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const detailSeqRef = useRef(0);
   const slotsSeqRef = useRef(0);
@@ -71,10 +83,16 @@ export default function ReservationDetailScreen() {
   const [loading, setLoading] = useState(true);
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [errorText, setErrorText] = useState<string | null>(null);
+  const [depositWarnText, setDepositWarnText] = useState<string | null>(null);
   const [feedbackText, setFeedbackText] = useState<string | null>(null);
 
   const [reasonAction, setReasonAction] = useState<"reject" | "cancel" | null>(null);
   const [reasonText, setReasonText] = useState("");
+
+  // Édition rapide couverts & notes (`PATCH /reservations/{id}`)
+  const [showEditDetails, setShowEditDetails] = useState(false);
+  const [editPartySize, setEditPartySize] = useState(2);
+  const [editNotes, setEditNotes] = useState("");
 
   // Panneau de replanification atomique
   const [showReschedule, setShowReschedule] = useState(false);
@@ -84,10 +102,12 @@ export default function ReservationDetailScreen() {
   const [selectedSlotIso, setSelectedSlotIso] = useState<string | null>(null);
   const [rescheduleReason, setRescheduleReason] = useState("");
 
-  // Acompte Mobile Money / Empreinte CB & Clôture d'addition POS
+  // Acompte & Addition POS (protection anti-doublon sur réservation terminée)
   const [deposit, setDeposit] = useState<ReservationDepositSummaryDto | null>(null);
   const [posAmountText, setPosAmountText] = useState("");
   const [posChannel, setPosChannel] = useState<PosPaymentChannelDto>("mobile_money");
+  const [recordedBillXof, setRecordedBillXof] = useState<number | null>(null);
+  const [unlockCompletedPosForm, setUnlockCompletedPosForm] = useState(false);
 
   function showError(msg: string) {
     setErrorText(msg);
@@ -109,16 +129,34 @@ export default function ReservationDetailScreen() {
     const seq = ++detailSeqRef.current;
     setLoading(true);
     setErrorText(null);
+    setDepositWarnText(null);
     try {
-      const [res, depRes] = await Promise.all([
+      const [res, depSettled] = await Promise.all([
         api.getReservationDetail(activeRestaurant.id, String(id)),
         api
           .getReservationDeposit(activeRestaurant.id, String(id))
-          .catch(() => ({ deposit: null })),
+          .then((d) => ({ ok: true as const, deposit: d.deposit }))
+          .catch((err) => ({ ok: false as const, err })),
       ]);
       if (seq !== detailSeqRef.current) return;
       setDetail(res);
-      setDeposit(depRes.deposit);
+      setEditPartySize(res.reservation.partySize);
+      setEditNotes(res.reservation.notes ?? "");
+      if (depSettled.ok) {
+        setDeposit(depSettled.deposit);
+      } else {
+        setDeposit(null);
+        // N'affiche un avertissement que si l'erreur n'est pas un simple 404 sans acompte
+        const status =
+          depSettled.err instanceof ApiClientError ? depSettled.err.status : 0;
+        if (status !== 404) {
+          setDepositWarnText(
+            isEn
+              ? "Deposit status temporarily unavailable."
+              : "État de l'acompte temporairement indisponible.",
+          );
+        }
+      }
       setRescheduleDate(formatLocalDate(new Date(res.reservation.startsAt), timeZone));
     } catch (err) {
       if (seq !== detailSeqRef.current) return;
@@ -222,25 +260,53 @@ export default function ReservationDetailScreen() {
     }
   }
 
-  function confirmAction(action: ReservationActionId) {
+  function handleSelectAction(action: ReservationActionId) {
     if (action === "no-show") {
-      Alert.alert(
-        isEn ? "Mark as No-show?" : "Marquer No-show ?",
-        isEn
+      confirmAction({
+        title: isEn ? "Mark as No-show?" : "Marquer No-show ?",
+        message: isEn
           ? "This releases the table and records a no-show on the guest profile."
           : "Cette action libère la table et enregistre une absence sur la fiche client.",
-        [
-          { text: isEn ? "Cancel" : "Annuler", style: "cancel" },
-          {
-            text: isEn ? "Confirm No-show" : "Confirmer No-show",
-            style: "destructive",
-            onPress: () => void executeAction("no-show"),
-          },
-        ],
-      );
+        cancelLabel: isEn ? "Cancel" : "Annuler",
+        confirmLabel: isEn ? "Confirm No-show" : "Confirmer No-show",
+        destructive: true,
+        onConfirm: () => void executeAction("no-show"),
+      });
       return;
     }
     void executeAction(action);
+  }
+
+  async function handleSaveEditedDetails() {
+    if (!activeRestaurant || !detail) return;
+    setBusyAction("edit-details");
+    setErrorText(null);
+    setFeedbackText(null);
+    try {
+      await api.updateReservation(activeRestaurant.id, detail.reservation.id, {
+        expectedVersion: detail.reservation.version,
+        partySize: editPartySize,
+        notes: editNotes.trim().length > 0 ? editNotes.trim() : null,
+      });
+      setShowEditDetails(false);
+      showSuccess(
+        isEn ? "Booking details updated ✓" : "Couverts et notes mis à jour ✓",
+      );
+      await loadDetail();
+    } catch (err) {
+      if (err instanceof ApiClientError && err.status === 409) {
+        await loadDetail();
+      }
+      showError(
+        err instanceof Error
+          ? err.message
+          : isEn
+            ? "Unable to update booking."
+            : "Modification impossible.",
+      );
+    } finally {
+      setBusyAction(null);
+    }
   }
 
   async function executeDepositAction(action: StaffManageDepositBody["action"]) {
@@ -274,51 +340,49 @@ export default function ReservationDetailScreen() {
 
   function handleDepositAction(action: StaffManageDepositBody["action"]) {
     if (action === "capture_hold") {
-      Alert.alert(
-        isEn ? "Capture No-Show Fee?" : "Capturer la pénalité No-Show ?",
-        isEn
+      confirmAction({
+        title: isEn ? "Capture No-Show Fee?" : "Capturer la pénalité No-Show ?",
+        message: isEn
           ? "The held bank card amount will be charged to the guest."
           : "Le montant de l'empreinte bancaire sera prélevé sur la carte du client.",
-        [
-          { text: isEn ? "Cancel" : "Annuler", style: "cancel" },
-          {
-            text: isEn ? "Capture" : "Capturer",
-            style: "destructive",
-            onPress: () => void executeDepositAction("capture_hold"),
-          },
-        ],
-      );
+        cancelLabel: isEn ? "Cancel" : "Annuler",
+        confirmLabel: isEn ? "Capture" : "Capturer",
+        destructive: true,
+        onConfirm: () => void executeDepositAction("capture_hold"),
+      });
       return;
     }
     if (action === "waive") {
-      Alert.alert(
-        isEn ? "Waive Deposit?" : "Exonérer cet acompte ?",
-        isEn
+      confirmAction({
+        title: isEn ? "Waive Deposit?" : "Exonérer cet acompte ?",
+        message: isEn
           ? "The guest will no longer be required to pay this deposit."
           : "Le client ne sera plus tenu de régler cet acompte.",
-        [
-          { text: isEn ? "Cancel" : "Annuler", style: "cancel" },
-          {
-            text: isEn ? "Waive" : "Exonérer",
-            style: "destructive",
-            onPress: () => void executeDepositAction("waive"),
-          },
-        ],
-      );
+        cancelLabel: isEn ? "Cancel" : "Annuler",
+        confirmLabel: isEn ? "Waive" : "Exonérer",
+        destructive: true,
+        onConfirm: () => void executeDepositAction("waive"),
+      });
+      return;
+    }
+    if (action === "mark_refunded") {
+      confirmAction({
+        title: isEn ? "Mark Deposit Refunded?" : "Marquer l'acompte remboursé ?",
+        message: isEn
+          ? "Confirm that the guest has been refunded for this deposit."
+          : "Confirmez que cet acompte a bien été remboursé au client.",
+        cancelLabel: isEn ? "Cancel" : "Annuler",
+        confirmLabel: isEn ? "Mark refunded" : "Confirmer remboursement",
+        destructive: true,
+        onConfirm: () => void executeDepositAction("mark_refunded"),
+      });
       return;
     }
     void executeDepositAction(action);
   }
 
-  async function handleRecordPosBill() {
+  async function executeRecordPosBill(parsed: number) {
     if (!activeRestaurant || !detail) return;
-    const parsed = Number.parseInt(posAmountText.replace(/\s+/g, ""), 10);
-    if (!Number.isFinite(parsed) || parsed < 0) {
-      showError(
-        isEn ? "Enter a valid FCFA amount." : "Saisissez un montant FCFA valide.",
-      );
-      return;
-    }
     setBusyAction("pos-bill");
     setErrorText(null);
     setFeedbackText(null);
@@ -333,6 +397,8 @@ export default function ReservationDetailScreen() {
           detail.reservation.state === "checked_in",
       });
       setPosAmountText("");
+      setRecordedBillXof(parsed);
+      setUnlockCompletedPosForm(false);
       showSuccess(
         isEn
           ? `Bill recorded (${formatXofMobile(parsed, locale)}) ✓`
@@ -350,6 +416,45 @@ export default function ReservationDetailScreen() {
     } finally {
       setBusyAction(null);
     }
+  }
+
+  function handleRecordPosBill() {
+    if (!activeRestaurant || !detail) return;
+    const parsed = parseStrictXofAmount(posAmountText);
+    if (parsed === null) {
+      showError(
+        isEn
+          ? "Enter a valid whole FCFA amount (e.g. 55000 or 55,000)."
+          : "Saisissez un montant entier FCFA valide (ex. 55000 ou 55 000).",
+      );
+      return;
+    }
+
+    const isAlreadyCompleted = detail.reservation.state === "completed";
+    if (isAlreadyCompleted || parsed === 0) {
+      confirmAction({
+        title: isAlreadyCompleted
+          ? isEn
+            ? "Add bill on completed visit?"
+            : "Ajouter une addition sur visite déjà terminée ?"
+          : isEn
+            ? "Record 0 FCFA bill?"
+            : "Enregistrer une addition à 0 FCFA ?",
+        message: isAlreadyCompleted
+          ? isEn
+            ? `This visit is already completed. Confirm recording ${formatXofMobile(parsed, locale)} in POS revenue (avoid duplicate entry)?`
+            : `Cette visite est déjà clôturée. Confirmez-vous l'ajout de ${formatXofMobile(parsed, locale)} au chiffre d'affaires (évitez toute double saisie) ?`
+          : isEn
+            ? "Confirm closing with 0 FCFA?"
+            : "Confirmez-vous une addition à 0 FCFA ?",
+        cancelLabel: isEn ? "Cancel" : "Annuler",
+        confirmLabel: isEn ? "Confirm" : "Confirmer",
+        onConfirm: () => void executeRecordPosBill(parsed),
+      });
+      return;
+    }
+
+    void executeRecordPosBill(parsed);
   }
 
   async function executeReschedule() {
@@ -407,43 +512,58 @@ export default function ReservationDetailScreen() {
   const allowReschedule = reservation
     ? canRescheduleReservation(reservation.state, permissions, isPrimaryOwner)
     : false;
+  const allowEditDetails = reservation
+    ? canEditReservationDetails(reservation.state, permissions, isPrimaryOwner)
+    : false;
   const allowManageDeposit = canManageDeposit(permissions, isPrimaryOwner);
   const allowPosBill = canClosePosBill(permissions, isPrimaryOwner);
   const meta = reservation ? getReservationStateMeta(reservation.state, tokens, locale) : null;
   const depositMeta = deposit ? getDepositStateMeta(deposit.state, tokens, locale) : null;
+  const isCompletedVisit = reservation?.state === "completed";
 
   return (
-    <SafeAreaView style={styles.safeArea} edges={["top", "bottom"]}>
+    <SafeAreaView style={styles.safeArea} edges={["top"]}>
       <ScreenHeader
         title={reservation ? reservation.publicReference : isEn ? "Booking detail" : "Détail réservation"}
         subtitle={activeRestaurant?.name ?? ""}
         logoUri={activeLogoUri}
         rightSlot={
-          <Pressable
+          <AppPressable
             accessibilityRole="button"
             accessibilityLabel={isEn ? "Go back" : "Retour"}
-            onPress={() => router.back()}
+            onPress={() => safeNavigateBack(router)}
             style={styles.backBtn}
           >
             <Ionicons name="arrow-back" size={20} color={tokens.brandGold} />
-          </Pressable>
+          </AppPressable>
         }
       />
 
       <KeyboardAvoidingView
         style={styles.flex}
         behavior={Platform.OS === "ios" ? "padding" : undefined}
+        keyboardVerticalOffset={Platform.OS === "ios" ? 88 : 0}
       >
         <ScrollView
           ref={scrollRef}
           style={styles.body}
-          contentContainerStyle={styles.content}
+          contentContainerStyle={[
+            styles.content,
+            { paddingBottom: Math.max(insets.bottom, 16) + 28 },
+            isTablet ? styles.tabletMax : null,
+          ]}
           keyboardShouldPersistTaps="handled"
         >
           <OfflineBanner timeZone={timeZone} />
+          <RestaurantStatusBanner />
           {errorText ? (
             <Text accessibilityLiveRegion="polite" style={styles.errorBox}>
               {errorText}
+            </Text>
+          ) : null}
+          {depositWarnText ? (
+            <Text accessibilityLiveRegion="polite" style={styles.warnBox}>
+              {depositWarnText}
             </Text>
           ) : null}
           {feedbackText ? (
@@ -496,16 +616,51 @@ export default function ReservationDetailScreen() {
                         : "Aucune table affectée"}
                   </Text>
                   {reservation.customer.phone ? (
-                    <Text style={styles.infoLine}>
-                      <Text style={styles.infoKey}>{isEn ? "Phone: " : "Téléphone : "}</Text>
-                      {reservation.customer.phone}
-                    </Text>
+                    <View style={styles.contactRow}>
+                      <Text style={styles.infoLine}>
+                        <Text style={styles.infoKey}>{isEn ? "Phone: " : "Téléphone : "}</Text>
+                        {reservation.customer.phone}
+                      </Text>
+                      <AppPressable
+                        accessibilityRole="button"
+                        accessibilityLabel={
+                          isEn
+                            ? `Call ${reservation.customer.name}`
+                            : `Appeler ${reservation.customer.name}`
+                        }
+                        onPress={() =>
+                          void Linking.openURL(`tel:${reservation.customer.phone}`)
+                        }
+                        style={styles.contactPill}
+                      >
+                        <Ionicons name="call-outline" size={14} color={tokens.brandPrimary} />
+                        <Text style={styles.contactPillText}>
+                          {isEn ? "Call" : "Appeler"}
+                        </Text>
+                      </AppPressable>
+                    </View>
                   ) : null}
                   {reservation.customer.email ? (
-                    <Text style={styles.infoLine}>
-                      <Text style={styles.infoKey}>{isEn ? "Email: " : "E-mail : "}</Text>
-                      {reservation.customer.email}
-                    </Text>
+                    <View style={styles.contactRow}>
+                      <Text style={[styles.infoLine, styles.flex]} numberOfLines={1}>
+                        <Text style={styles.infoKey}>{isEn ? "Email: " : "E-mail : "}</Text>
+                        {reservation.customer.email}
+                      </Text>
+                      <AppPressable
+                        accessibilityRole="button"
+                        accessibilityLabel={
+                          isEn
+                            ? `Email ${reservation.customer.name}`
+                            : `Envoyer un e-mail à ${reservation.customer.name}`
+                        }
+                        onPress={() =>
+                          void Linking.openURL(`mailto:${reservation.customer.email}`)
+                        }
+                        style={styles.contactPill}
+                      >
+                        <Ionicons name="mail-outline" size={14} color={tokens.brandPrimary} />
+                      </AppPressable>
+                    </View>
                   ) : null}
                   {reservation.notes ? (
                     <Text style={styles.infoLine}>
@@ -522,7 +677,7 @@ export default function ReservationDetailScreen() {
                 </View>
               </View>
 
-              {actions.length > 0 || allowReschedule ? (
+              {actions.length > 0 || allowReschedule || allowEditDetails ? (
                 <View style={styles.card}>
                   <Text style={styles.sectionTitle}>
                     {isEn ? "Service actions" : "Actions service"}
@@ -543,7 +698,7 @@ export default function ReservationDetailScreen() {
                             ? styles.btnDangerText
                             : styles.btnSecondaryText;
                       return (
-                        <Pressable
+                        <AppPressable
                           key={act.action}
                           accessibilityRole="button"
                           accessibilityState={{ disabled: Boolean(busyAction), busy: isBusy }}
@@ -553,25 +708,61 @@ export default function ReservationDetailScreen() {
                               act.requiresReason &&
                               (act.action === "reject" || act.action === "cancel")
                             ) {
+                              setShowReschedule(false);
+                              setShowEditDetails(false);
                               setReasonAction(act.action);
                               setReasonText("");
                             } else {
-                              confirmAction(act.action);
+                              handleSelectAction(act.action);
                             }
                           }}
                           style={[styles.actionBtn, btnStyle]}
                         >
                           <Text style={txtStyle}>{isBusy ? "..." : act.label}</Text>
-                        </Pressable>
+                        </AppPressable>
                       );
                     })}
 
-                    {allowReschedule ? (
-                      <Pressable
+                    {allowEditDetails ? (
+                      <AppPressable
                         accessibilityRole="button"
-                        accessibilityState={{ expanded: showReschedule, disabled: Boolean(busyAction) }}
+                        accessibilityState={{
+                          expanded: showEditDetails,
+                          disabled: Boolean(busyAction),
+                        }}
                         disabled={Boolean(busyAction)}
-                        onPress={() => setShowReschedule((prev) => !prev)}
+                        onPress={() => {
+                          setReasonAction(null);
+                          setShowReschedule(false);
+                          setShowEditDetails((prev) => !prev);
+                        }}
+                        style={[styles.actionBtn, styles.btnSecondary]}
+                      >
+                        <Text style={styles.btnSecondaryText}>
+                          {showEditDetails
+                            ? isEn
+                              ? "Close edit"
+                              : "Fermer édition"
+                            : isEn
+                              ? "Edit guests / notes"
+                              : "Couverts / Notes"}
+                        </Text>
+                      </AppPressable>
+                    ) : null}
+
+                    {allowReschedule ? (
+                      <AppPressable
+                        accessibilityRole="button"
+                        accessibilityState={{
+                          expanded: showReschedule,
+                          disabled: Boolean(busyAction),
+                        }}
+                        disabled={Boolean(busyAction)}
+                        onPress={() => {
+                          setReasonAction(null);
+                          setShowEditDetails(false);
+                          setShowReschedule((prev) => !prev);
+                        }}
                         style={[styles.actionBtn, styles.btnSecondary]}
                       >
                         <Text style={styles.btnSecondaryText}>
@@ -583,7 +774,7 @@ export default function ReservationDetailScreen() {
                               ? "Move / Reschedule"
                               : "Déplacer / Replanifier"}
                         </Text>
-                      </Pressable>
+                      </AppPressable>
                     ) : null}
                   </View>
 
@@ -599,6 +790,9 @@ export default function ReservationDetailScreen() {
                             : "Motif d'annulation *"}
                       </Text>
                       <TextInput
+                        accessibilityLabel={
+                          isEn ? "Cancellation or decline reason" : "Motif du refus ou de l'annulation"
+                        }
                         style={styles.input}
                         value={reasonText}
                         onChangeText={setReasonText}
@@ -612,7 +806,7 @@ export default function ReservationDetailScreen() {
                         onSubmitEditing={() => void executeAction(reasonAction, reasonText)}
                       />
                       <View style={styles.reasonRow}>
-                        <Pressable
+                        <AppPressable
                           accessibilityRole="button"
                           onPress={() => setReasonAction(null)}
                           style={[styles.actionBtn, styles.btnSecondary]}
@@ -620,8 +814,8 @@ export default function ReservationDetailScreen() {
                           <Text style={styles.btnSecondaryText}>
                             {isEn ? "Cancel" : "Annuler"}
                           </Text>
-                        </Pressable>
-                        <Pressable
+                        </AppPressable>
+                        <AppPressable
                           accessibilityRole="button"
                           accessibilityState={{ disabled: Boolean(busyAction) }}
                           disabled={Boolean(busyAction)}
@@ -631,10 +825,68 @@ export default function ReservationDetailScreen() {
                           <Text style={styles.btnDangerText}>
                             {isEn ? "Confirm" : "Confirmer"}
                           </Text>
-                        </Pressable>
+                        </AppPressable>
                       </View>
                     </View>
                   ) : null}
+                </View>
+              ) : null}
+
+              {showEditDetails ? (
+                <View style={styles.card}>
+                  <Text style={styles.sectionTitle}>
+                    {isEn ? "Edit guests & notes" : "Modifier couverts & notes"}
+                  </Text>
+                  <View style={styles.stepperRow}>
+                    <Text style={styles.reasonTitle}>
+                      {isEn ? "Number of guests" : "Nombre de couverts"}
+                    </Text>
+                    <View style={styles.stepper}>
+                      <AppPressable
+                        accessibilityRole="button"
+                        accessibilityLabel={isEn ? "Decrease guests" : "Retirer un couvert"}
+                        onPress={() => setEditPartySize((p) => Math.max(1, p - 1))}
+                        style={styles.stepBtn}
+                      >
+                        <Ionicons name="remove" size={16} color={tokens.ink} />
+                      </AppPressable>
+                      <Text style={styles.stepperVal}>{editPartySize}</Text>
+                      <AppPressable
+                        accessibilityRole="button"
+                        accessibilityLabel={isEn ? "Increase guests" : "Ajouter un couvert"}
+                        onPress={() => setEditPartySize((p) => Math.min(200, p + 1))}
+                        style={styles.stepBtn}
+                      >
+                        <Ionicons name="add" size={16} color={tokens.ink} />
+                      </AppPressable>
+                    </View>
+                  </View>
+
+                  <TextInput
+                    accessibilityLabel={isEn ? "Service notes" : "Notes de service"}
+                    style={styles.input}
+                    value={editNotes}
+                    onChangeText={setEditNotes}
+                    placeholder={
+                      isEn ? "Terrace, allergy, VIP note..." : "Terrasse, allergie, note VIP..."
+                    }
+                    placeholderTextColor={tokens.textMuted}
+                  />
+
+                  <AppPressable
+                    accessibilityRole="button"
+                    disabled={Boolean(busyAction)}
+                    onPress={() => void handleSaveEditedDetails()}
+                    style={styles.confirmReschedBtn}
+                  >
+                    <Text style={styles.btnPrimaryText}>
+                      {busyAction === "edit-details"
+                        ? "..."
+                        : isEn
+                          ? "Save changes"
+                          : "Enregistrer les modifications"}
+                    </Text>
+                  </AppPressable>
                 </View>
               ) : null}
 
@@ -662,7 +914,7 @@ export default function ReservationDetailScreen() {
                       {slots.map((sl) => {
                         const active = selectedSlotIso === sl.startsAt;
                         return (
-                          <Pressable
+                          <AppPressable
                             key={sl.startsAt}
                             accessibilityRole="button"
                             accessibilityState={{ selected: active }}
@@ -674,13 +926,14 @@ export default function ReservationDetailScreen() {
                             >
                               {formatLocalTime(sl.startsAt, timeZone)} · {sl.serviceName}
                             </Text>
-                          </Pressable>
+                          </AppPressable>
                         );
                       })}
                     </View>
                   )}
 
                   <TextInput
+                    accessibilityLabel={isEn ? "Reschedule reason" : "Motif du report"}
                     style={styles.input}
                     value={rescheduleReason}
                     onChangeText={setRescheduleReason}
@@ -690,7 +943,7 @@ export default function ReservationDetailScreen() {
                     placeholderTextColor={tokens.textMuted}
                   />
 
-                  <Pressable
+                  <AppPressable
                     accessibilityRole="button"
                     accessibilityState={{
                       disabled: !selectedSlotIso || Boolean(busyAction),
@@ -712,7 +965,7 @@ export default function ReservationDetailScreen() {
                           ? "Confirm new time"
                           : "Valider le nouvel horaire"}
                     </Text>
-                  </Pressable>
+                  </AppPressable>
                 </View>
               ) : null}
 
@@ -745,7 +998,7 @@ export default function ReservationDetailScreen() {
                     <View style={styles.actionsGrid}>
                       {deposit.state === "authorized_hold" ? (
                         <>
-                          <Pressable
+                          <AppPressable
                             accessibilityRole="button"
                             disabled={Boolean(busyAction)}
                             onPress={() => handleDepositAction("capture_hold")}
@@ -754,8 +1007,8 @@ export default function ReservationDetailScreen() {
                             <Text style={styles.btnDangerText}>
                               {isEn ? "Capture No-Show" : "Capturer No-Show"}
                             </Text>
-                          </Pressable>
-                          <Pressable
+                          </AppPressable>
+                          <AppPressable
                             accessibilityRole="button"
                             disabled={Boolean(busyAction)}
                             onPress={() => handleDepositAction("release_hold")}
@@ -764,13 +1017,13 @@ export default function ReservationDetailScreen() {
                             <Text style={styles.btnSecondaryText}>
                               {isEn ? "Release Hold" : "Libérer empreinte"}
                             </Text>
-                          </Pressable>
+                          </AppPressable>
                         </>
                       ) : null}
 
                       {deposit.state === "pending" ? (
                         <>
-                          <Pressable
+                          <AppPressable
                             accessibilityRole="button"
                             disabled={Boolean(busyAction)}
                             onPress={() => handleDepositAction("mark_paid")}
@@ -779,8 +1032,8 @@ export default function ReservationDetailScreen() {
                             <Text style={styles.btnPrimaryText}>
                               {isEn ? "Mark Paid" : "Marquer payé"}
                             </Text>
-                          </Pressable>
-                          <Pressable
+                          </AppPressable>
+                          <AppPressable
                             accessibilityRole="button"
                             disabled={Boolean(busyAction)}
                             onPress={() => handleDepositAction("waive")}
@@ -789,8 +1042,21 @@ export default function ReservationDetailScreen() {
                             <Text style={styles.btnSecondaryText}>
                               {isEn ? "Waive" : "Exonérer"}
                             </Text>
-                          </Pressable>
+                          </AppPressable>
                         </>
+                      ) : null}
+
+                      {deposit.state === "paid" ? (
+                        <AppPressable
+                          accessibilityRole="button"
+                          disabled={Boolean(busyAction)}
+                          onPress={() => handleDepositAction("mark_refunded")}
+                          style={[styles.actionBtn, styles.btnSecondary]}
+                        >
+                          <Text style={styles.btnSecondaryText}>
+                            {isEn ? "Mark Refunded" : "Marquer remboursé"}
+                          </Text>
+                        </AppPressable>
                       ) : null}
                     </View>
                   ) : null}
@@ -807,68 +1073,103 @@ export default function ReservationDetailScreen() {
                       ? "POS Bill & Guest Spend (FCFA)"
                       : "Addition Caisse & Ticket Moyen CRM (FCFA)"}
                   </Text>
-                  <TextInput
-                    style={styles.input}
-                    value={posAmountText}
-                    onChangeText={setPosAmountText}
-                    keyboardType="number-pad"
-                    returnKeyType="done"
-                    onSubmitEditing={() => void handleRecordPosBill()}
-                    placeholder={
-                      isEn ? "Bill amount in FCFA (e.g. 55000)" : "Montant addition FCFA (ex. 55000)"
-                    }
-                    placeholderTextColor={tokens.textMuted}
-                  />
-                  <View style={styles.slotsWrap}>
-                    {(
-                      [
-                        { id: "mobile_money", label: "Mobile Money" },
-                        { id: "card", label: isEn ? "Card" : "Carte CB" },
-                        { id: "cash", label: isEn ? "Cash" : "Espèces" },
-                      ] as const
-                    ).map((ch) => (
-                      <Pressable
-                        key={ch.id}
+
+                  {recordedBillXof !== null ? (
+                    <Text style={styles.recordedNote}>
+                      {isEn
+                        ? `Recorded in this session: ${formatXofMobile(recordedBillXof, locale)} ✓`
+                        : `Addition enregistrée pendant cette session : ${formatXofMobile(recordedBillXof, locale)} ✓`}
+                    </Text>
+                  ) : null}
+
+                  {isCompletedVisit && !unlockCompletedPosForm ? (
+                    <AppPressable
+                      accessibilityRole="button"
+                      onPress={() => setUnlockCompletedPosForm(true)}
+                      style={[styles.actionBtn, styles.btnSecondary]}
+                    >
+                      <Text style={styles.btnSecondaryText}>
+                        {isEn
+                          ? "+ Record a missed / supplemental POS bill"
+                          : "+ Saisir une addition oubliée ou complémentaire"}
+                      </Text>
+                    </AppPressable>
+                  ) : (
+                    <>
+                      <TextInput
+                        accessibilityLabel={
+                          isEn ? "Bill amount in FCFA" : "Montant de l'addition en FCFA"
+                        }
+                        style={styles.input}
+                        value={posAmountText}
+                        onChangeText={setPosAmountText}
+                        keyboardType="number-pad"
+                        returnKeyType="done"
+                        onSubmitEditing={handleRecordPosBill}
+                        placeholder={
+                          isEn
+                            ? "Amount in FCFA (e.g. 55000 or 55,000)"
+                            : "Montant addition FCFA (ex. 55000 ou 55 000)"
+                        }
+                        placeholderTextColor={tokens.textMuted}
+                      />
+                      <View style={styles.slotsWrap}>
+                        {(
+                          [
+                            { id: "mobile_money", label: "Mobile Money" },
+                            { id: "card", label: isEn ? "Card" : "Carte CB" },
+                            { id: "cash", label: isEn ? "Cash" : "Espèces" },
+                            { id: "mixed", label: isEn ? "Mixed" : "Mixte" },
+                          ] as const
+                        ).map((ch) => (
+                          <AppPressable
+                            key={ch.id}
+                            accessibilityRole="button"
+                            accessibilityState={{ selected: posChannel === ch.id }}
+                            onPress={() => setPosChannel(ch.id)}
+                            style={[
+                              styles.slotChip,
+                              posChannel === ch.id ? styles.slotChipActive : null,
+                            ]}
+                          >
+                            <Text
+                              style={[
+                                styles.slotText,
+                                posChannel === ch.id ? styles.slotTextActive : null,
+                              ]}
+                            >
+                              {ch.label}
+                            </Text>
+                          </AppPressable>
+                        ))}
+                      </View>
+                      <AppPressable
                         accessibilityRole="button"
-                        accessibilityState={{ selected: posChannel === ch.id }}
-                        onPress={() => setPosChannel(ch.id)}
+                        accessibilityState={{
+                          disabled: Boolean(busyAction) || !posAmountText.trim(),
+                          busy: busyAction === "pos-bill",
+                        }}
+                        disabled={Boolean(busyAction) || !posAmountText.trim()}
+                        onPress={handleRecordPosBill}
                         style={[
-                          styles.slotChip,
-                          posChannel === ch.id ? styles.slotChipActive : null,
+                          styles.confirmReschedBtn,
+                          !posAmountText.trim() ? styles.disabledBtn : null,
                         ]}
                       >
-                        <Text
-                          style={[
-                            styles.slotText,
-                            posChannel === ch.id ? styles.slotTextActive : null,
-                          ]}
-                        >
-                          {ch.label}
+                        <Text style={styles.btnPrimaryText}>
+                          {busyAction === "pos-bill"
+                            ? "..."
+                            : isCompletedVisit
+                              ? isEn
+                                ? "Save POS Bill ✓"
+                                : "Enregistrer l'addition ✓"
+                              : isEn
+                                ? "Save Bill & Complete Visit ✓"
+                                : "Enregistrer l'addition & Clôturer ✓"}
                         </Text>
-                      </Pressable>
-                    ))}
-                  </View>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityState={{
-                      disabled: Boolean(busyAction) || !posAmountText.trim(),
-                      busy: busyAction === "pos-bill",
-                    }}
-                    disabled={Boolean(busyAction) || !posAmountText.trim()}
-                    onPress={() => void handleRecordPosBill()}
-                    style={[
-                      styles.confirmReschedBtn,
-                      !posAmountText.trim() ? styles.disabledBtn : null,
-                    ]}
-                  >
-                    <Text style={styles.btnPrimaryText}>
-                      {busyAction === "pos-bill"
-                        ? "..."
-                        : isEn
-                          ? "Save Bill & Complete Visit ✓"
-                          : "Enregistrer l'addition & Clôturer ✓"}
-                    </Text>
-                  </Pressable>
+                      </AppPressable>
+                    </>
+                  )}
                 </View>
               ) : null}
 
@@ -918,10 +1219,14 @@ function createStyles(tokens: RosMobilePalette) {
       borderTopLeftRadius: ROS_RADIUS.xl,
       borderTopRightRadius: ROS_RADIUS.xl,
     },
+    tabletMax: {
+      maxWidth: 860,
+      width: "100%",
+      alignSelf: "center",
+    },
     content: {
       padding: ROS_SPACING.lg,
       gap: ROS_SPACING.md,
-      paddingBottom: 36,
     },
     backBtn: {
       width: 44,
@@ -945,6 +1250,16 @@ function createStyles(tokens: RosMobilePalette) {
       fontFamily: ROS_FONTS.semibold,
       fontSize: 13,
     },
+    warnBox: {
+      backgroundColor: tokens.pendingBg,
+      borderColor: tokens.pendingBorder,
+      borderWidth: 1,
+      color: tokens.pending,
+      padding: ROS_SPACING.md,
+      borderRadius: ROS_RADIUS.md,
+      fontFamily: ROS_FONTS.semibold,
+      fontSize: 12,
+    },
     successBox: {
       backgroundColor: tokens.successBg,
       borderColor: tokens.successBorder,
@@ -954,6 +1269,11 @@ function createStyles(tokens: RosMobilePalette) {
       borderRadius: ROS_RADIUS.md,
       fontFamily: ROS_FONTS.bold,
       fontSize: 13,
+    },
+    recordedNote: {
+      fontFamily: ROS_FONTS.bold,
+      fontSize: 13,
+      color: tokens.success,
     },
     card: {
       backgroundColor: tokens.surface,
@@ -985,6 +1305,29 @@ function createStyles(tokens: RosMobilePalette) {
       paddingTop: ROS_SPACING.xs,
       borderTopWidth: 1,
       borderTopColor: tokens.borderSubtle,
+    },
+    contactRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: ROS_SPACING.sm,
+    },
+    contactPill: {
+      minHeight: 36,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 5,
+      paddingHorizontal: 10,
+      paddingVertical: 5,
+      borderRadius: ROS_RADIUS.pill,
+      borderWidth: 1,
+      borderColor: tokens.pendingBorder,
+      backgroundColor: tokens.brandCream,
+    },
+    contactPillText: {
+      fontFamily: ROS_FONTS.bold,
+      fontSize: 12,
+      color: tokens.brandPrimary,
     },
     infoLine: {
       fontFamily: ROS_FONTS.regular,
@@ -1043,6 +1386,33 @@ function createStyles(tokens: RosMobilePalette) {
       color: tokens.onDanger,
       fontSize: 13,
     },
+    stepperRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+    },
+    stepper: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: ROS_SPACING.sm,
+    },
+    stepBtn: {
+      width: 42,
+      height: 42,
+      borderRadius: ROS_RADIUS.md,
+      borderWidth: 1,
+      borderColor: tokens.border,
+      backgroundColor: tokens.surfaceSubtle,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    stepperVal: {
+      fontFamily: ROS_FONTS.extrabold,
+      fontSize: 16,
+      color: tokens.ink,
+      minWidth: 30,
+      textAlign: "center",
+    },
     reasonBox: {
       marginTop: ROS_SPACING.sm,
       paddingTop: ROS_SPACING.sm,
@@ -1076,7 +1446,7 @@ function createStyles(tokens: RosMobilePalette) {
       gap: ROS_SPACING.sm,
     },
     slotChip: {
-      minHeight: 40,
+      minHeight: 42,
       justifyContent: "center",
       paddingHorizontal: ROS_SPACING.md,
       paddingVertical: 9,

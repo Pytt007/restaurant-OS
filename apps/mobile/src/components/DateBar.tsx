@@ -1,9 +1,10 @@
 import { Ionicons } from "@expo/vector-icons";
 import React from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
 import { addDaysToIsoDate, formatReadableDateFr } from "../lib/reservation-helpers";
 import { useMobilePreferences } from "../theme/preferences-context";
 import { ROS_FONTS, ROS_RADIUS, ROS_SPACING } from "../theme/tokens";
+import { AppPressable } from "./AppPressable";
 
 export function DateBar({
   date,
@@ -25,16 +26,16 @@ export function DateBar({
         { backgroundColor: tokens.surface, borderColor: tokens.border },
       ]}
     >
-      <Pressable
+      <AppPressable
         accessibilityRole="button"
         accessibilityLabel={isEn ? "Previous day" : "Jour précédent"}
         onPress={() => onChangeDate(addDaysToIsoDate(date, -1))}
         style={[styles.navBtn, { backgroundColor: tokens.surfaceSubtle }]}
       >
         <Ionicons name="chevron-back" size={18} color={tokens.ink} />
-      </Pressable>
+      </AppPressable>
 
-      <Pressable
+      <AppPressable
         accessibilityRole="button"
         accessibilityLabel={
           isEn
@@ -58,16 +59,16 @@ export function DateBar({
             {isEn ? "Today" : "Aujourd'hui"}
           </Text>
         ) : null}
-      </Pressable>
+      </AppPressable>
 
-      <Pressable
+      <AppPressable
         accessibilityRole="button"
         accessibilityLabel={isEn ? "Next day" : "Jour suivant"}
         onPress={() => onChangeDate(addDaysToIsoDate(date, 1))}
         style={[styles.navBtn, { backgroundColor: tokens.surfaceSubtle }]}
       >
         <Ionicons name="chevron-forward" size={18} color={tokens.ink} />
-      </Pressable>
+      </AppPressable>
     </View>
   );
 }

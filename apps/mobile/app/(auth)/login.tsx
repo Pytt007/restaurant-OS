@@ -4,18 +4,23 @@ import {
   ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
+  useWindowDimensions,
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { AppPressable } from "../../src/components/AppPressable";
 import { BrandLogo } from "../../src/components/BrandLogo";
 import { ApiClientError } from "../../src/lib/api-client";
 import { useAuth } from "../../src/lib/auth-context";
-import { CLOUD_API_PRESETS, isLocalDevelopmentApiUrl } from "../../src/lib/config";
+import {
+  assertSecureRemoteApiUrl,
+  CLOUD_API_PRESETS,
+  isLocalDevelopmentApiUrl,
+} from "../../src/lib/config";
 import { useMobilePreferences } from "../../src/theme/preferences-context";
 import {
   ROS_FONTS,
@@ -50,6 +55,8 @@ const LOCAL_DEMO_ACCOUNTS = IS_DEV_BUILD
   : ([] as const);
 
 export default function LoginScreen() {
+  const { width: windowWidth } = useWindowDimensions();
+  const isTablet = windowWidth >= 768;
   const {
     status,
     api,
@@ -79,6 +86,7 @@ export default function LoginScreen() {
   const [showServerConfig, setShowServerConfig] = useState(false);
   const [serverDraft, setServerDraft] = useState(apiBaseUrl);
   const [healthFeedback, setHealthFeedback] = useState<string | null>(null);
+  const [healthOk, setHealthOk] = useState<boolean>(true);
   const [testingHealth, setTestingHealth] = useState(false);
 
   useEffect(() => {
@@ -148,15 +156,19 @@ export default function LoginScreen() {
     setTestingHealth(true);
     setHealthFeedback(null);
     try {
-      const normalized = await setApiBaseUrl(serverDraft);
+      // Valide et sonde `/api/v1/health` AVANT d'écraser l'URL active enregistrée
+      const secured = assertSecureRemoteApiUrl(serverDraft, locale);
+      const health = await api.checkHealthAtUrl(secured);
+      const normalized = await setApiBaseUrl(secured);
       setServerDraft(normalized);
-      const health = await api.checkHealth();
+      setHealthOk(true);
       setHealthFeedback(
         isEn
           ? `Server reachable (${health.status}${health.appEnv ? ` · ${health.appEnv}` : ""})`
           : `Serveur joignable (${health.status}${health.appEnv ? ` · ${health.appEnv}` : ""})`,
       );
     } catch (err) {
+      setHealthOk(false);
       setHealthFeedback(
         err instanceof Error
           ? err.message
@@ -176,11 +188,14 @@ export default function LoginScreen() {
         behavior={Platform.OS === "ios" ? "padding" : undefined}
       >
         <ScrollView
-          contentContainerStyle={styles.scroll}
+          contentContainerStyle={[
+            styles.scroll,
+            isTablet ? styles.scrollTablet : null,
+          ]}
           keyboardShouldPersistTaps="handled"
         >
           <View style={styles.prefBar}>
-            <Pressable
+            <AppPressable
               accessibilityRole="button"
               accessibilityLabel={
                 isEn ? "Switch language to French" : "Passer la langue en anglais"
@@ -191,8 +206,8 @@ export default function LoginScreen() {
               <Text style={styles.prefPillText}>
                 {locale === "fr" ? "FR / EN" : "EN / FR"}
               </Text>
-            </Pressable>
-            <Pressable
+            </AppPressable>
+            <AppPressable
               accessibilityRole="button"
               accessibilityLabel={
                 theme === "dark"
@@ -220,7 +235,7 @@ export default function LoginScreen() {
                     ? "Dark"
                     : "Sombre"}
               </Text>
-            </Pressable>
+            </AppPressable>
           </View>
 
           <View style={styles.brandBlock}>
@@ -256,6 +271,15 @@ export default function LoginScreen() {
                       : "Code TOTP (6 chiffres)"}
                 </Text>
                 <TextInput
+                  accessibilityLabel={
+                    useBackupCode
+                      ? isEn
+                        ? "Backup verification code"
+                        : "Code de secours 2FA"
+                      : isEn
+                        ? "6-digit TOTP verification code"
+                        : "Code de vérification TOTP à 6 chiffres"
+                  }
                   style={styles.input}
                   value={totpCode}
                   onChangeText={setTotpCode}
@@ -277,7 +301,7 @@ export default function LoginScreen() {
                   </Text>
                 ) : null}
 
-                <Pressable
+                <AppPressable
                   accessibilityRole="button"
                   accessibilityState={{ disabled: submitting, busy: submitting }}
                   onPress={() => void handleVerifyTwoFactor()}
@@ -291,10 +315,10 @@ export default function LoginScreen() {
                       {isEn ? "Verify & sign in" : "Valider la connexion"}
                     </Text>
                   )}
-                </Pressable>
+                </AppPressable>
 
                 <View style={styles.rowLinks}>
-                  <Pressable
+                  <AppPressable
                     accessibilityRole="button"
                     onPress={() => {
                       setUseBackupCode((prev) => !prev);
@@ -312,9 +336,9 @@ export default function LoginScreen() {
                           ? "Use a backup code"
                           : "Utiliser un code de secours"}
                     </Text>
-                  </Pressable>
+                  </AppPressable>
 
-                  <Pressable
+                  <AppPressable
                     accessibilityRole="button"
                     onPress={() => {
                       cancelTwoFactor();
@@ -324,7 +348,7 @@ export default function LoginScreen() {
                     style={styles.linkBtn}
                   >
                     <Text style={styles.linkMuted}>{isEn ? "Back" : "Retour"}</Text>
-                  </Pressable>
+                  </AppPressable>
                 </View>
               </>
             ) : (
@@ -342,6 +366,7 @@ export default function LoginScreen() {
                   {isEn ? "Work email" : "E-mail professionnel"}
                 </Text>
                 <TextInput
+                  accessibilityLabel={isEn ? "Work email" : "E-mail professionnel"}
                   style={styles.input}
                   value={email}
                   onChangeText={setEmail}
@@ -360,6 +385,7 @@ export default function LoginScreen() {
                 <View style={styles.passwordWrap}>
                   <TextInput
                     ref={passwordInputRef}
+                    accessibilityLabel={isEn ? "Password" : "Mot de passe"}
                     style={[styles.input, styles.passwordInput]}
                     value={password}
                     onChangeText={setPassword}
@@ -372,7 +398,7 @@ export default function LoginScreen() {
                     returnKeyType="done"
                     onSubmitEditing={() => void handleSignIn()}
                   />
-                  <Pressable
+                  <AppPressable
                     accessibilityRole="button"
                     accessibilityLabel={
                       showPassword
@@ -391,7 +417,7 @@ export default function LoginScreen() {
                       size={20}
                       color={tokens.textMuted}
                     />
-                  </Pressable>
+                  </AppPressable>
                 </View>
 
                 {visibleError ? (
@@ -400,7 +426,7 @@ export default function LoginScreen() {
                   </Text>
                 ) : null}
 
-                <Pressable
+                <AppPressable
                   accessibilityRole="button"
                   accessibilityState={{ disabled: submitting, busy: submitting }}
                   onPress={() => void handleSignIn()}
@@ -414,7 +440,7 @@ export default function LoginScreen() {
                       {isEn ? "Sign in" : "Se connecter"}
                     </Text>
                   )}
-                </Pressable>
+                </AppPressable>
 
                 {isLocalServer && LOCAL_DEMO_ACCOUNTS.length > 0 ? (
                   <View style={styles.demoBox}>
@@ -425,7 +451,7 @@ export default function LoginScreen() {
                     </Text>
                     <View style={styles.demoList}>
                       {LOCAL_DEMO_ACCOUNTS.map((acc) => (
-                        <Pressable
+                        <AppPressable
                           key={acc.email}
                           accessibilityRole="button"
                           onPress={() => {
@@ -438,7 +464,7 @@ export default function LoginScreen() {
                           <Text style={styles.demoChipText}>
                             {isEn ? acc.labelEn : acc.labelFr}
                           </Text>
-                        </Pressable>
+                        </AppPressable>
                       ))}
                     </View>
                   </View>
@@ -447,7 +473,7 @@ export default function LoginScreen() {
             )}
           </View>
 
-          <Pressable
+          <AppPressable
             accessibilityRole="button"
             accessibilityState={{ expanded: showServerConfig }}
             onPress={() => setShowServerConfig((prev) => !prev)}
@@ -462,7 +488,7 @@ export default function LoginScreen() {
               size={16}
               color={tokens.shellMuted}
             />
-          </Pressable>
+          </AppPressable>
 
           {showServerConfig ? (
             <View style={styles.serverCard}>
@@ -472,26 +498,25 @@ export default function LoginScreen() {
                   : "Environnements Cloud DJI' en 1 tap ou URL personnalisée :"}
               </Text>
               <View style={styles.demoList}>
-                <Pressable
+                <AppPressable
                   accessibilityRole="button"
                   onPress={() => setServerDraft(CLOUD_API_PRESETS.staging)}
                   style={styles.demoChip}
                 >
-                  <Text style={styles.demoChipText}>
-                    {isEn ? "Staging Cloud (Test)" : "Staging Cloud (Test)"}
-                  </Text>
-                </Pressable>
-                <Pressable
+                  <Text style={styles.demoChipText}>Staging Cloud (Test)</Text>
+                </AppPressable>
+                <AppPressable
                   accessibilityRole="button"
                   onPress={() => setServerDraft(CLOUD_API_PRESETS.production)}
                   style={styles.demoChip}
                 >
-                  <Text style={styles.demoChipText}>
-                    {isEn ? "Production Cloud" : "Production Cloud"}
-                  </Text>
-                </Pressable>
+                  <Text style={styles.demoChipText}>Production Cloud</Text>
+                </AppPressable>
               </View>
               <TextInput
+                accessibilityLabel={
+                  isEn ? "API server base URL" : "URL de base du serveur API"
+                }
                 style={styles.input}
                 value={serverDraft}
                 onChangeText={setServerDraft}
@@ -503,7 +528,7 @@ export default function LoginScreen() {
                 returnKeyType="done"
                 onSubmitEditing={() => void handleSaveAndTestServer()}
               />
-              <Pressable
+              <AppPressable
                 accessibilityRole="button"
                 accessibilityState={{ disabled: testingHealth, busy: testingHealth }}
                 onPress={() => void handleSaveAndTestServer()}
@@ -514,12 +539,18 @@ export default function LoginScreen() {
                   <ActivityIndicator size="small" color={tokens.ink} />
                 ) : (
                   <Text style={styles.secondaryBtnText}>
-                    {isEn ? "Save & test /health" : "Enregistrer & tester /health"}
+                    {isEn ? "Test /health & Save" : "Tester /health & Enregistrer"}
                   </Text>
                 )}
-              </Pressable>
+              </AppPressable>
               {healthFeedback ? (
-                <Text accessibilityLiveRegion="polite" style={styles.healthFeedback}>
+                <Text
+                  accessibilityLiveRegion="polite"
+                  style={[
+                    styles.healthFeedback,
+                    { color: healthOk ? tokens.success : tokens.danger },
+                  ]}
+                >
                   {healthFeedback}
                 </Text>
               ) : null}
@@ -544,6 +575,11 @@ function createStyles(tokens: RosMobilePalette) {
       padding: ROS_SPACING.xl,
       paddingBottom: 40,
       gap: ROS_SPACING.lg,
+    },
+    scrollTablet: {
+      width: "100%",
+      maxWidth: 520,
+      alignSelf: "center",
     },
     prefBar: {
       flexDirection: "row",
@@ -751,9 +787,8 @@ function createStyles(tokens: RosMobilePalette) {
       color: tokens.ink,
     },
     healthFeedback: {
-      fontFamily: ROS_FONTS.semibold,
+      fontFamily: ROS_FONTS.bold,
       fontSize: 12,
-      color: tokens.info,
     },
   });
 }

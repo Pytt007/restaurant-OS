@@ -1,9 +1,11 @@
+import { Ionicons } from "@expo/vector-icons";
 import React, { useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 import { useAuth } from "../lib/auth-context";
 import { formatLocalTime } from "../lib/reservation-helpers";
 import { useMobilePreferences } from "../theme/preferences-context";
 import { ROS_FONTS, ROS_RADIUS, ROS_SPACING } from "../theme/tokens";
+import { AppPressable } from "./AppPressable";
 
 export function OfflineBanner({
   cachedAtIso,
@@ -49,11 +51,12 @@ export function OfflineBanner({
         },
       ]}
     >
+      <Ionicons name="flash-outline" size={16} color={tokens.brandPrimary} />
       <Text style={[styles.text, { color: tokens.brandPrimary }]} numberOfLines={2}>
-        ⚡ {label}
+        {label}
       </Text>
       {isOfflineBoot ? (
-        <Pressable
+        <AppPressable
           accessibilityRole="button"
           accessibilityLabel={isEn ? "Retry connection" : "Réessayer la connexion"}
           disabled={retrying}
@@ -70,7 +73,7 @@ export function OfflineBanner({
               {isEn ? "Retry" : "Réessayer"}
             </Text>
           )}
-        </Pressable>
+        </AppPressable>
       ) : null}
     </View>
   );
@@ -93,8 +96,8 @@ const styles = StyleSheet.create({
     fontSize: 12,
   },
   retryBtn: {
-    minHeight: 36,
-    paddingHorizontal: 10,
+    minHeight: 40,
+    paddingHorizontal: 12,
     borderWidth: 1,
     borderRadius: ROS_RADIUS.sm,
     alignItems: "center",

@@ -8,6 +8,8 @@ import {
   purgeAllOfflineSnapshots,
   saveOfflineMeProfile,
   saveOfflineSnapshot,
+  splitIntoUtf8SafeChunks,
+  utf8ByteLength,
 } from "../src/lib/offline-snapshot-cache";
 import type { SecureStorageAdapter } from "../src/lib/token-storage";
 
@@ -46,14 +48,14 @@ function makeSampleReservation(
 }
 
 describe("DJI' Équipe Mobile — Cache hors-ligne multi-segments & recherche locale", () => {
-  it("fragmente un snapshot volumineux (> 2 Ko) en segments compatibles SecureStore et le relit après vidage mémoire", async () => {
+  it("fragmente un snapshot volumineux (> 2 Ko) en segments <= 2048 octets UTF-8 et le relit après vidage mémoire", async () => {
     const rawMap = new Map<string, string>();
     const fakeSecureStore: SecureStorageAdapter = {
       async getItem(k) {
         return rawMap.get(k) ?? null;
       },
       async setItem(k, v) {
-        expect(v.length).toBeLessThanOrEqual(2048);
+        expect(Buffer.byteLength(v, "utf8")).toBeLessThanOrEqual(2048);
         rawMap.set(k, v);
       },
       async removeItem(k) {
@@ -86,6 +88,101 @@ describe("DJI' Équipe Mobile — Cache hors-ligne multi-segments & recherche lo
     expect(restored?.cachedAtIso).toBe("2026-12-31T19:45:00.000Z");
     expect(restored?.payload).toHaveLength(18);
     expect(restored?.payload[0]?.customer.name).toBe("Koffi Yao");
+  });
+
+  it("élimine toute collision de clés sur les filtres ${uuid}_${date}_${stateFilter} (> 48 caractères)", async () => {
+    const rawMap = new Map<string, string>();
+    const fakeSecureStore: SecureStorageAdapter = {
+      async getItem(k) {
+        return rawMap.get(k) ?? null;
+      },
+      async setItem(k, v) {
+        rawMap.set(k, v);
+      },
+      async removeItem(k) {
+        rawMap.delete(k);
+      },
+    };
+
+    const uuid = "99999999-2222-4333-8444-555555555555";
+    const activeKey = `${uuid}_2026-12-31_active`;
+    const pendingKey = `${uuid}_2026-12-31_pending`;
+
+    await saveOfflineSnapshot(
+      "reservations",
+      activeKey,
+      [makeSampleReservation(1, "confirmed")],
+      fakeSecureStore,
+    );
+    await saveOfflineSnapshot(
+      "reservations",
+      pendingKey,
+      [makeSampleReservation(2, "pending")],
+      fakeSecureStore,
+    );
+
+    clearOfflineSessionMemory();
+
+    const loadedActive = await loadOfflineSnapshot<OperationalReservationItem[]>(
+      "reservations",
+      activeKey,
+      fakeSecureStore,
+    );
+    const loadedPending = await loadOfflineSnapshot<OperationalReservationItem[]>(
+      "reservations",
+      pendingKey,
+      fakeSecureStore,
+    );
+
+    expect(loadedActive?.payload[0]?.state).toBe("confirmed");
+    expect(loadedPending?.payload[0]?.state).toBe("pending");
+  });
+
+  it("découpe les chaînes UTF-8 multi-octets (accents & emojis) sans casser les paires de substitution et sérialise les écritures concurrentes", async () => {
+    const rawMap = new Map<string, string>();
+    const fakeSecureStore: SecureStorageAdapter = {
+      async getItem(k) {
+        return rawMap.get(k) ?? null;
+      },
+      async setItem(k, v) {
+        expect(Buffer.byteLength(v, "utf8")).toBeLessThanOrEqual(1750);
+        rawMap.set(k, v);
+      },
+      async removeItem(k) {
+        rawMap.delete(k);
+      },
+    };
+
+    const richUtf8Notes = "Réveillon gastronomique à Abidjan 🍽️🥂🇨🇮✨ — Table privilégiée lagune ".repeat(
+      45,
+    );
+    expect(utf8ByteLength(richUtf8Notes)).toBe(Buffer.byteLength(richUtf8Notes, "utf8"));
+
+    const chunks = splitIntoUtf8SafeChunks(richUtf8Notes, 200);
+    for (const chunk of chunks) {
+      expect(Buffer.byteLength(chunk, "utf8")).toBeLessThanOrEqual(200);
+    }
+    expect(chunks.join("")).toBe(richUtf8Notes);
+
+    await Promise.all([
+      saveOfflineSnapshot("dashboard", "concurrent_a", { notes: richUtf8Notes }, fakeSecureStore),
+      saveOfflineSnapshot("reviews", "concurrent_b", { count: 42 }, fakeSecureStore),
+    ]);
+
+    const reg = JSON.parse(rawMap.get("ros_off_registry_v1") ?? "{}") as Record<string, number>;
+    expect(Object.keys(reg)).toContain("ros_off_dashboard_concurrent_a");
+    expect(Object.keys(reg)).toContain("ros_off_reviews_concurrent_b");
+
+    clearOfflineSessionMemory();
+    const restoredA = await loadOfflineSnapshot<{ notes: string }>(
+      "dashboard",
+      "concurrent_a",
+      fakeSecureStore,
+    );
+    expect(restoredA?.payload.notes).toBe(richUtf8Notes);
+
+    await purgeAllOfflineSnapshots(fakeSecureStore);
+    expect(rawMap.size).toBe(0);
   });
 
   it("filtre localement les réservations hors-ligne par statut et texte (nom, ROS- ou table)", () => {
@@ -160,7 +257,7 @@ describe("DJI' Équipe Mobile — Cache hors-ligne multi-segments & recherche lo
         return rawMap.get(k) ?? null;
       },
       async setItem(k, v) {
-        expect(v.length).toBeLessThanOrEqual(2048);
+        expect(Buffer.byteLength(v, "utf8")).toBeLessThanOrEqual(2048);
         rawMap.set(k, v);
       },
       async removeItem(k) {
@@ -174,7 +271,7 @@ describe("DJI' Équipe Mobile — Cache hors-ligne multi-segments & recherche lo
 
     const regRaw = rawMap.get("ros_off_registry_v1");
     expect(regRaw).toBeDefined();
-    expect((regRaw ?? "").length).toBeLessThanOrEqual(1750);
+    expect(Buffer.byteLength(regRaw ?? "", "utf8")).toBeLessThanOrEqual(1750);
 
     await purgeAllOfflineSnapshots(fakeSecureStore);
     expect(rawMap.size).toBe(0);

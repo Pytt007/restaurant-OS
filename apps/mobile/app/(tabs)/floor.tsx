@@ -10,39 +10,53 @@ import { useFocusEffect, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   AppState,
+  BackHandler,
   KeyboardAvoidingView,
+  Linking,
   Platform,
-  Pressable,
   RefreshControl,
   ScrollView,
   StyleSheet,
-  Switch,
   Text,
-  TextInput,
   View,
+  useWindowDimensions,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { AppPressable } from "../../src/components/AppPressable";
 import { DateBar } from "../../src/components/DateBar";
 import { EmptyState } from "../../src/components/EmptyState";
+import {
+  LiveFloorKpiStrip,
+  PosBillClosePanel,
+  SeatImmediatelySwitchRow,
+  UpcomingArrivalsPanel,
+  WalkInPanel,
+} from "../../src/components/FloorActionPanels";
 import { OfflineBanner } from "../../src/components/OfflineBanner";
+import { RestaurantStatusBanner } from "../../src/components/RestaurantStatusBanner";
 import { ScreenHeader } from "../../src/components/ScreenHeader";
 import { StatusBadge } from "../../src/components/StatusBadge";
 import { ApiClientError } from "../../src/lib/api-client";
 import { useAuth } from "../../src/lib/auth-context";
 import { resolveRestaurantLogoUri } from "../../src/lib/config";
+import { confirmAction } from "../../src/lib/confirm-action";
 import {
   loadOfflineSnapshot,
   saveOfflineSnapshot,
 } from "../../src/lib/offline-snapshot-cache";
-import { formatXofMobile } from "../../src/lib/qr-code-parser";
+import {
+  formatXofMobile,
+  parseStrictXofAmount,
+} from "../../src/lib/qr-code-parser";
 import {
   canAccessQrScanner,
   canClosePosBill,
-  formatLocalDate,
   formatLocalTime,
+  normalizeStaffPhoneInput,
+  type ReservationActionId,
 } from "../../src/lib/reservation-helpers";
+import { useCurrentLocalDate } from "../../src/lib/use-current-local-date";
 import { useMobilePreferences } from "../../src/theme/preferences-context";
 import {
   ROS_FONTS,
@@ -53,6 +67,8 @@ import {
 
 export default function LiveFloorMobileScreen() {
   const router = useRouter();
+  const { width } = useWindowDimensions();
+  const isTablet = width >= 768;
   const { api, activeRestaurant, apiBaseUrl, hasPermission } = useAuth();
   const { tokens, locale } = useMobilePreferences();
   const isEn = locale === "en";
@@ -60,7 +76,7 @@ export default function LiveFloorMobileScreen() {
   const activeLogoUri = resolveRestaurantLogoUri(activeRestaurant?.logoUrl, apiBaseUrl);
 
   const timeZone = activeRestaurant?.timezone ?? "Africa/Abidjan";
-  const todayDate = formatLocalDate(new Date(), timeZone);
+  const todayDate = useCurrentLocalDate(timeZone);
   const [selectedDate, setSelectedDate] = useState(todayDate);
   const [selectedZoneId, setSelectedZoneId] = useState<string>("all");
   const isViewingToday = selectedDate === todayDate;
@@ -69,18 +85,20 @@ export default function LiveFloorMobileScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [busyPause, setBusyPause] = useState(false);
+  const [busyTransitionKey, setBusyTransitionKey] = useState<string | null>(null);
   const [errorText, setErrorText] = useState<string | null>(null);
   const [feedbackText, setFeedbackText] = useState<string | null>(null);
   const [offlineCachedAtIso, setOfflineCachedAtIso] = useState<string | null>(null);
 
-  // Panneau Walk-in 1-tap sur une table libre
+  // Panneau Walk-in 1-tap
   const [walkInTable, setWalkInTable] = useState<LiveFloorTableItemDto | null>(null);
   const [walkInPartySize, setWalkInPartySize] = useState<number>(2);
   const [walkInDuration, setWalkInDuration] = useState<number>(90);
   const [walkInGuestName, setWalkInGuestName] = useState("");
+  const [walkInGuestPhone, setWalkInGuestPhone] = useState("");
   const [submittingWalkIn, setSubmittingWalkIn] = useState(false);
 
-  // Panneau Affectation / Changement de table d'une réservation en direct
+  // Panneau Affectation / Changement de table
   const [assigningToTable, setAssigningToTable] =
     useState<LiveFloorTableItemDto | null>(null);
   const [movingReservation, setMovingReservation] =
@@ -89,7 +107,7 @@ export default function LiveFloorMobileScreen() {
   const [submittingAssign, setSubmittingAssign] = useState<boolean>(false);
   const [showUpcomingStrip, setShowUpcomingStrip] = useState<boolean>(false);
 
-  // Panneau Clôture d'addition POS en FCFA sur une table occupée
+  // Panneau Clôture d'addition POS en FCFA
   const [closingRes, setClosingRes] = useState<{
     reservation: LiveServiceReservationCardDto;
     tableLabel: string;
@@ -101,13 +119,33 @@ export default function LiveFloorMobileScreen() {
   const reqSeqRef = useRef(0);
   const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
 
-  function closeAllPanels() {
+  const closeAllPanels = useCallback(() => {
     setWalkInTable(null);
     setAssigningToTable(null);
     setMovingReservation(null);
     setClosingRes(null);
     setShowUpcomingStrip(false);
-  }
+  }, []);
+
+  const hasOpenPanel = Boolean(
+    walkInTable ||
+      assigningToTable ||
+      movingReservation ||
+      closingRes ||
+      showUpcomingStrip,
+  );
+
+  // Bouton Retour matériel Android : referme le panneau contextuel ouvert avant de quitter l'onglet
+  useFocusEffect(
+    useCallback(() => {
+      if (Platform.OS !== "android" || !hasOpenPanel) return undefined;
+      const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+        closeAllPanels();
+        return true;
+      });
+      return () => sub.remove();
+    }, [hasOpenPanel, closeAllPanels]),
+  );
 
   function showError(msg: string) {
     setErrorText(msg);
@@ -122,12 +160,15 @@ export default function LiveFloorMobileScreen() {
   }
 
   useEffect(() => {
-    setSelectedDate(formatLocalDate(new Date(), timeZone));
+    setSelectedDate(todayDate);
+  }, [todayDate]);
+
+  useEffect(() => {
     setSelectedZoneId("all");
     setLive(null);
     setOfflineCachedAtIso(null);
     closeAllPanels();
-  }, [activeRestaurant?.id, timeZone]);
+  }, [activeRestaurant?.id, closeAllPanels]);
 
   const loadLiveFloor = useCallback(
     async (mode: "initial" | "refresh" | "silent" = "initial") => {
@@ -180,7 +221,6 @@ export default function LiveFloorMobileScreen() {
     [api, activeRestaurant, selectedDate, isEn],
   );
 
-  // Polling 10s suspendu automatiquement quand l'application passe en arrière-plan
   useFocusEffect(
     useCallback(() => {
       void loadLiveFloor("initial");
@@ -247,7 +287,12 @@ export default function LiveFloorMobileScreen() {
   const permissions = activeRestaurant?.permissions ?? [];
   const isPrimaryOwner = Boolean(activeRestaurant?.isPrimaryOwner);
   const canReassignTable = hasPermission("reservation:reassign");
-  const allowQrScanner = canAccessQrScanner(permissions, isPrimaryOwner);
+  const canCheckIn = hasPermission("reservation:checkin");
+  const canSeat = hasPermission("reservation:seat");
+  const canComplete = hasPermission("reservation:complete");
+  const allowQrScanner =
+    live?.permissions.canSeatAndCheckIn ??
+    canAccessQrScanner(permissions, isPrimaryOwner);
   const allowPosBill = canClosePosBill(permissions, isPrimaryOwner);
   const canManagePause =
     live?.permissions.canManageOnlinePause ??
@@ -305,6 +350,48 @@ export default function LiveFloorMobileScreen() {
     }
   }
 
+  async function handleQuickTableTransition(
+    reservation: LiveServiceReservationCardDto,
+    action: Extract<ReservationActionId, "confirm" | "check-in" | "seat" | "complete">,
+  ) {
+    if (!activeRestaurant) return;
+    const key = `${reservation.id}:${action}`;
+    setBusyTransitionKey(key);
+    setErrorText(null);
+    try {
+      await api.runReservationAction(activeRestaurant.id, reservation.id, action, {
+        expectedVersion: reservation.version,
+      });
+      showSuccess(
+        action === "seat"
+          ? isEn
+            ? `${reservation.guestName} seated ✓`
+            : `${reservation.guestName} installé(e) ✓`
+          : action === "complete"
+            ? isEn
+              ? "Table released ✓"
+              : "Table libérée ✓"
+            : isEn
+              ? "Status updated ✓"
+              : "Statut mis à jour ✓",
+      );
+      await loadLiveFloor("refresh");
+    } catch (err) {
+      if (err instanceof ApiClientError && err.status === 409) {
+        await loadLiveFloor("refresh");
+      }
+      showError(
+        err instanceof Error
+          ? err.message
+          : isEn
+            ? "Unable to update table status."
+            : "Impossible de mettre à jour la table.",
+      );
+    } finally {
+      setBusyTransitionKey(null);
+    }
+  }
+
   async function executeSetOnlinePause(mode: SetOnlineBookingPauseBody["mode"]) {
     if (!activeRestaurant) return;
     setBusyPause(true);
@@ -314,11 +401,11 @@ export default function LiveFloorMobileScreen() {
       showSuccess(
         res.active && res.pausedUntil
           ? isEn
-            ? `⏸ Online bookings paused until ${formatLocalTime(res.pausedUntil, timeZone)} ✓`
-            : `⏸ Réservations en ligne en pause jusqu'à ${formatLocalTime(res.pausedUntil, timeZone)} ✓`
+            ? `Online bookings paused until ${formatLocalTime(res.pausedUntil, timeZone)} ✓`
+            : `Réservations en ligne en pause jusqu'à ${formatLocalTime(res.pausedUntil, timeZone)} ✓`
           : isEn
-            ? "▶ Online bookings resumed ✓"
-            : "▶ Réservations en ligne rouvertes ✓",
+            ? "Online bookings resumed ✓"
+            : "Réservations en ligne rouvertes ✓",
       );
       await loadLiveFloor("refresh");
     } catch (err) {
@@ -336,20 +423,18 @@ export default function LiveFloorMobileScreen() {
 
   function handleSetOnlinePause(mode: SetOnlineBookingPauseBody["mode"]) {
     if (mode === "pause_end_of_day") {
-      Alert.alert(
-        isEn ? "Pause online bookings all night?" : "Couper les réservations en ligne ce soir ?",
-        isEn
+      confirmAction({
+        title: isEn
+          ? "Pause online bookings all night?"
+          : "Couper les réservations en ligne ce soir ?",
+        message: isEn
           ? "Guests won't be able to book online for the rest of today."
           : "Les clients ne pourront plus réserver en ligne jusqu'à la fin de la journée.",
-        [
-          { text: isEn ? "Cancel" : "Annuler", style: "cancel" },
-          {
-            text: isEn ? "Pause tonight" : "Couper ce soir",
-            style: "destructive",
-            onPress: () => void executeSetOnlinePause(mode),
-          },
-        ],
-      );
+        cancelLabel: isEn ? "Cancel" : "Annuler",
+        confirmLabel: isEn ? "Pause tonight" : "Couper ce soir",
+        destructive: true,
+        onConfirm: () => void executeSetOnlinePause(mode),
+      });
       return;
     }
     void executeSetOnlinePause(mode);
@@ -360,6 +445,15 @@ export default function LiveFloorMobileScreen() {
     targetTable: LiveFloorTableItemDto,
   ) {
     if (!activeRestaurant) return;
+    if (reservation.state === "pending" && !hasPermission("reservation:confirm")) {
+      showError(
+        isEn
+          ? "Confirm permission is required before assigning a pending request."
+          : "Le droit de confirmation est requis avant de placer une demande en attente.",
+      );
+      return;
+    }
+
     setSubmittingAssign(true);
     setErrorText(null);
     let mutated = false;
@@ -367,7 +461,7 @@ export default function LiveFloorMobileScreen() {
       let currentVersion = reservation.version;
       let currentState = reservation.state;
 
-      if (currentState === "pending" && hasPermission("reservation:confirm")) {
+      if (currentState === "pending") {
         const confirmed = await api.runReservationAction(
           activeRestaurant.id,
           reservation.id,
@@ -399,7 +493,7 @@ export default function LiveFloorMobileScreen() {
       if (
         seatAfterAssign &&
         (currentState === "confirmed" || currentState === "checked_in") &&
-        hasPermission("reservation:seat")
+        canSeat
       ) {
         await api.runReservationAction(
           activeRestaurant.id,
@@ -421,7 +515,6 @@ export default function LiveFloorMobileScreen() {
       );
       await loadLiveFloor("refresh");
     } catch (err) {
-      // Si confirm ou reassign a réussi avant l'échec de l'étape suivante, resynchronise les versions
       if (mutated || (err instanceof ApiClientError && err.status === 409)) {
         await loadLiveFloor("refresh");
       }
@@ -442,14 +535,17 @@ export default function LiveFloorMobileScreen() {
     setSubmittingWalkIn(true);
     setErrorText(null);
     try {
+      const normalizedPhone = normalizeStaffPhoneInput(walkInGuestPhone);
       const created = await api.createWalkIn(activeRestaurant.id, {
         partySize: walkInPartySize,
         tableId: walkInTable.id,
         ...(walkInGuestName.trim() ? { guestName: walkInGuestName.trim() } : {}),
+        ...(normalizedPhone ? { guestPhone: normalizedPhone } : {}),
         durationMinutes: walkInDuration,
       });
       closeAllPanels();
       setWalkInGuestName("");
+      setWalkInGuestPhone("");
       showSuccess(
         isEn
           ? `Walk-in seated at ${created.tableLabel} (${created.partySize} guests) ✓`
@@ -469,15 +565,8 @@ export default function LiveFloorMobileScreen() {
     }
   }
 
-  async function handleClosePosBill() {
+  async function executeClosePosBill(parsedAmount: number) {
     if (!activeRestaurant || !closingRes) return;
-    const parsedAmount = Number.parseInt(billAmountText.replace(/\s+/g, ""), 10);
-    if (!Number.isFinite(parsedAmount) || parsedAmount < 0) {
-      showError(
-        isEn ? "Enter a valid FCFA amount." : "Saisissez un montant FCFA valide.",
-      );
-      return;
-    }
     setSubmittingBill(true);
     setErrorText(null);
     try {
@@ -509,19 +598,47 @@ export default function LiveFloorMobileScreen() {
     }
   }
 
+  function handleClosePosBill() {
+    if (!activeRestaurant || !closingRes) return;
+    const parsedAmount = parseStrictXofAmount(billAmountText);
+    if (parsedAmount === null) {
+      showError(
+        isEn
+          ? "Enter a valid whole FCFA amount (e.g. 45000 or 45,000)."
+          : "Saisissez un montant entier FCFA valide (ex. 45000 ou 45 000).",
+      );
+      return;
+    }
+
+    if (parsedAmount === 0) {
+      confirmAction({
+        title: isEn ? "Close with 0 FCFA?" : "Clôturer avec 0 FCFA ?",
+        message: isEn
+          ? "Confirm recording a 0 FCFA bill and freeing this table?"
+          : "Confirmez-vous une addition à 0 FCFA et la libération de la table ?",
+        cancelLabel: isEn ? "Cancel" : "Annuler",
+        confirmLabel: isEn ? "Confirm 0 FCFA" : "Confirmer 0 FCFA",
+        onConfirm: () => void executeClosePosBill(0),
+      });
+      return;
+    }
+
+    void executeClosePosBill(parsedAmount);
+  }
+
   return (
     <SafeAreaView style={styles.safeArea} edges={["top"]}>
       <ScreenHeader
         title={isEn ? "Live Service Floor" : "Salle & Live Service"}
         subtitle={
           live
-            ? `${live.kpis.seatedGuests} ${isEn ? "seated" : "en salle"} · ${live.kpis.freeTables} ${isEn ? "free" : "libres"} · ● 10s`
+            ? `${live.kpis.seatedGuests} ${isEn ? "seated" : "en salle"} · ${live.kpis.freeTables} ${isEn ? "free" : "libres"} · ${offlineCachedAtIso ? (isEn ? "offline" : "hors-ligne") : "10s"}`
             : activeRestaurant?.name ?? ""
         }
         logoUri={activeLogoUri}
         rightSlot={
           allowQrScanner ? (
-            <Pressable
+            <AppPressable
               accessibilityRole="button"
               accessibilityLabel={isEn ? "Open QR scanner" : "Ouvrir le scanner QR"}
               onPress={() => router.push("/scanner")}
@@ -529,7 +646,7 @@ export default function LiveFloorMobileScreen() {
             >
               <Ionicons name="qr-code-outline" size={16} color={tokens.onBrandAccent} />
               <Text style={styles.qrBtnText}>QR</Text>
-            </Pressable>
+            </AppPressable>
           ) : null
         }
       />
@@ -537,15 +654,17 @@ export default function LiveFloorMobileScreen() {
       <KeyboardAvoidingView
         style={styles.body}
         behavior={Platform.OS === "ios" ? "padding" : undefined}
+        keyboardVerticalOffset={Platform.OS === "ios" ? 88 : 0}
       >
-        <View style={styles.controls}>
+        <View style={[styles.controls, isTablet ? styles.tabletMax : null]}>
           <DateBar
             date={selectedDate}
             todayDate={todayDate}
             onChangeDate={setSelectedDate}
           />
 
-          {/* Barre Coup de feu : Pause réservations en ligne (affichée uniquement sur aujourd'hui) */}
+          {live ? <LiveFloorKpiStrip kpis={live.kpis} /> : null}
+
           {live && canManagePause && isViewingToday ? (
             <View
               style={[
@@ -571,26 +690,27 @@ export default function LiveFloorMobileScreen() {
                       ? `Online paused → ${formatLocalTime(live.onlineBookingPause.pausedUntil, timeZone)}`
                       : `En ligne en pause → ${formatLocalTime(live.onlineBookingPause.pausedUntil, timeZone)}`
                     : isEn
-                      ? "Online bookings open (now)"
-                      : "En ligne ouvert (maintenant)"}
+                      ? "Online bookings open"
+                      : "En ligne ouvert"}
                 </Text>
               </View>
 
               <View style={styles.pauseBtnsRow}>
                 {live.onlineBookingPause?.active ? (
                   <>
-                    <Pressable
+                    <AppPressable
                       accessibilityRole="button"
                       accessibilityState={{ disabled: busyPause }}
                       disabled={busyPause}
                       onPress={() => handleSetOnlinePause("resume")}
                       style={styles.pauseResumeBtn}
                     >
+                      <Ionicons name="play" size={11} color={tokens.onBrandAccent} />
                       <Text style={styles.pauseResumeText}>
-                        {isEn ? "▶ Resume" : "▶ Rouvrir"}
+                        {isEn ? "Resume" : "Rouvrir"}
                       </Text>
-                    </Pressable>
-                    <Pressable
+                    </AppPressable>
+                    <AppPressable
                       accessibilityRole="button"
                       accessibilityState={{ disabled: busyPause }}
                       disabled={busyPause}
@@ -598,31 +718,31 @@ export default function LiveFloorMobileScreen() {
                       style={styles.pauseChip}
                     >
                       <Text style={styles.pauseChipText}>
-                        {isEn ? "⛔ Night" : "⛔ Soirée"}
+                        {isEn ? "Night" : "Soirée"}
                       </Text>
-                    </Pressable>
+                    </AppPressable>
                   </>
                 ) : (
                   <>
-                    <Pressable
+                    <AppPressable
                       accessibilityRole="button"
                       accessibilityState={{ disabled: busyPause }}
                       disabled={busyPause}
                       onPress={() => handleSetOnlinePause("pause_30m")}
                       style={styles.pauseChip}
                     >
-                      <Text style={styles.pauseChipText}>⏸ 30m</Text>
-                    </Pressable>
-                    <Pressable
+                      <Text style={styles.pauseChipText}>30m</Text>
+                    </AppPressable>
+                    <AppPressable
                       accessibilityRole="button"
                       accessibilityState={{ disabled: busyPause }}
                       disabled={busyPause}
                       onPress={() => handleSetOnlinePause("pause_60m")}
                       style={styles.pauseChip}
                     >
-                      <Text style={styles.pauseChipText}>⏸ 1h</Text>
-                    </Pressable>
-                    <Pressable
+                      <Text style={styles.pauseChipText}>1h</Text>
+                    </AppPressable>
+                    <AppPressable
                       accessibilityRole="button"
                       accessibilityState={{ disabled: busyPause }}
                       disabled={busyPause}
@@ -630,9 +750,9 @@ export default function LiveFloorMobileScreen() {
                       style={styles.pauseChip}
                     >
                       <Text style={styles.pauseChipText}>
-                        {isEn ? "⛔ Night" : "⛔ Soirée"}
+                        {isEn ? "Night" : "Soirée"}
                       </Text>
-                    </Pressable>
+                    </AppPressable>
                   </>
                 )}
               </View>
@@ -647,7 +767,7 @@ export default function LiveFloorMobileScreen() {
                 contentContainerStyle={styles.chipRow}
                 style={styles.flexOne}
               >
-                <Pressable
+                <AppPressable
                   accessibilityRole="button"
                   accessibilityState={{ selected: selectedZoneId === "all" }}
                   onPress={() => setSelectedZoneId("all")}
@@ -664,11 +784,11 @@ export default function LiveFloorMobileScreen() {
                   >
                     {isEn ? "All zones" : "Toutes zones"}
                   </Text>
-                </Pressable>
+                </AppPressable>
                 {live.zones.map((z) => {
                   const active = selectedZoneId === z.id;
                   return (
-                    <Pressable
+                    <AppPressable
                       key={z.id}
                       accessibilityRole="button"
                       accessibilityState={{ selected: active }}
@@ -683,7 +803,7 @@ export default function LiveFloorMobileScreen() {
                       >
                         {z.name}
                       </Text>
-                    </Pressable>
+                    </AppPressable>
                   );
                 })}
               </ScrollView>
@@ -692,7 +812,7 @@ export default function LiveFloorMobileScreen() {
             )}
 
             {upcomingReservations.length > 0 ? (
-              <Pressable
+              <AppPressable
                 accessibilityRole="button"
                 accessibilityState={{ expanded: showUpcomingStrip }}
                 onPress={() => {
@@ -716,14 +836,14 @@ export default function LiveFloorMobileScreen() {
                     ? `Arrivals (${upcomingReservations.length})`
                     : `Arrivées (${upcomingReservations.length})`}
                 </Text>
-              </Pressable>
+              </AppPressable>
             ) : null}
           </View>
         </View>
 
         <ScrollView
           ref={scrollRef}
-          contentContainerStyle={styles.listContent}
+          contentContainerStyle={[styles.listContent, isTablet ? styles.tabletMax : null]}
           keyboardShouldPersistTaps="handled"
           refreshControl={
             <RefreshControl
@@ -736,6 +856,8 @@ export default function LiveFloorMobileScreen() {
           }
         >
           <OfflineBanner cachedAtIso={offlineCachedAtIso} timeZone={timeZone} />
+          <RestaurantStatusBanner />
+
           {!isViewingToday ? (
             <Text style={styles.dateHintBanner}>
               {isEn
@@ -749,7 +871,7 @@ export default function LiveFloorMobileScreen() {
             </Text>
           ) : null}
           {feedbackText ? (
-            <Pressable
+            <AppPressable
               accessibilityRole="button"
               accessibilityLabel={isEn ? "Dismiss message" : "Fermer le message"}
               onPress={() => setFeedbackText(null)}
@@ -757,80 +879,28 @@ export default function LiveFloorMobileScreen() {
               <Text accessibilityLiveRegion="polite" style={styles.successBox}>
                 {feedbackText}
               </Text>
-            </Pressable>
+            </AppPressable>
           ) : null}
 
-          {/* Bandeau dépliable des Prochaines arrivées */}
           {showUpcomingStrip && upcomingReservations.length > 0 ? (
-            <View style={styles.actionPanel}>
-              <View style={styles.panelHeader}>
-                <Text style={styles.panelTitle}>
-                  {isEn
-                    ? `Upcoming arrivals (${upcomingReservations.length})`
-                    : `Prochaines arrivées (${upcomingReservations.length})`}
-                </Text>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={isEn ? "Close panel" : "Fermer le panneau"}
-                  onPress={() => setShowUpcomingStrip(false)}
-                  style={styles.panelCloseBtn}
-                >
-                  <Ionicons name="close" size={20} color={tokens.textMuted} />
-                </Pressable>
-              </View>
-              {upcomingReservations.map((r) => (
-                <View key={r.id} style={styles.linkedResBox}>
-                  <View style={styles.panelHeader}>
-                    <Text style={styles.linkedResTitle} numberOfLines={1}>
-                      {formatLocalTime(r.startsAt, timeZone)} · {r.guestName} (
-                      {r.partySize}p)
-                    </Text>
-                    <Text style={styles.tableSub}>
-                      {r.tableLabels.length > 0
-                        ? r.tableLabels.join("+")
-                        : isEn
-                          ? "Unassigned"
-                          : "Sans table"}
-                    </Text>
-                  </View>
-                  {r.crmTags.length > 0 || r.dietaryNotes || r.preorderSummary ? (
-                    <Text style={styles.preorderNote} numberOfLines={1}>
-                      {r.crmTags.includes("vip") ? "★ VIP " : ""}
-                      {r.dietaryNotes ? `⚠ ${r.dietaryNotes} ` : ""}
-                      {r.preorderSummary ? `🍽 ${r.preorderSummary}` : ""}
-                    </Text>
-                  ) : null}
-                  <View style={styles.cardBtnRow}>
-                    <Pressable
-                      accessibilityRole="button"
-                      onPress={() => router.push(`/reservations/${r.id}`)}
-                      style={styles.secondarySmallBtn}
-                    >
-                      <Text style={styles.secondarySmallText}>
-                        {isEn ? "Open →" : "Fiche →"}
-                      </Text>
-                    </Pressable>
-                    {canReassignTable && freeTables.length > 0 ? (
-                      <Pressable
-                        accessibilityRole="button"
-                        onPress={() => {
-                          closeAllPanels();
-                          setMovingReservation(r);
-                        }}
-                        style={styles.primarySmallBtn}
-                      >
-                        <Text style={styles.primarySmallText}>
-                          {isEn ? "⇄ Assign Table" : "⇄ Placer sur table"}
-                        </Text>
-                      </Pressable>
-                    ) : null}
-                  </View>
-                </View>
-              ))}
-            </View>
+            <UpcomingArrivalsPanel
+              reservations={upcomingReservations}
+              timeZone={timeZone}
+              canReassign={canReassignTable}
+              hasFreeTables={freeTables.length > 0}
+              canCheckIn={canCheckIn}
+              canSeat={canSeat}
+              busyKey={busyTransitionKey}
+              onClose={() => setShowUpcomingStrip(false)}
+              onOpenDetail={(rid) => router.push(`/reservations/${rid}`)}
+              onStartMove={(r) => {
+                closeAllPanels();
+                setMovingReservation(r);
+              }}
+              onQuickTransition={(r, act) => void handleQuickTableTransition(r, act)}
+            />
           ) : null}
 
-          {/* Panneau : Affecter une réservation existante à une table libre choisie */}
           {assigningToTable ? (
             <View style={styles.actionPanel}>
               <View style={styles.panelHeader}>
@@ -839,36 +909,28 @@ export default function LiveFloorMobileScreen() {
                     ? `Assign booking → Table ${assigningToTable.label} (${assigningToTable.maxCapacity}p)`
                     : `Affecter une résa → Table ${assigningToTable.label} (${assigningToTable.maxCapacity}p)`}
                 </Text>
-                <Pressable
+                <AppPressable
                   accessibilityRole="button"
                   accessibilityLabel={isEn ? "Close panel" : "Fermer le panneau"}
                   onPress={() => setAssigningToTable(null)}
                   style={styles.panelCloseBtn}
                 >
                   <Ionicons name="close" size={20} color={tokens.textMuted} />
-                </Pressable>
+                </AppPressable>
               </View>
-              <View style={styles.switchInlineRow}>
-                <Text style={styles.tableSub}>
-                  {isEn
+              <SeatImmediatelySwitchRow
+                value={seatAfterAssign}
+                onChange={setSeatAfterAssign}
+                label={
+                  isEn
                     ? "Seat immediately upon assignment"
-                    : "Installer à table immédiatement"}
-                </Text>
-                <Switch
-                  accessibilityLabel={
-                    isEn
-                      ? "Seat immediately upon assignment"
-                      : "Installer à table immédiatement"
-                  }
-                  value={seatAfterAssign}
-                  onValueChange={setSeatAfterAssign}
-                  trackColor={{ false: tokens.border, true: tokens.brandAccent }}
-                />
-              </View>
+                    : "Installer à table immédiatement"
+                }
+              />
               {upcomingReservations.map((r) => {
                 const tooSmall = assigningToTable.maxCapacity < r.partySize;
                 return (
-                  <Pressable
+                  <AppPressable
                     key={r.id}
                     accessibilityRole="button"
                     accessibilityState={{ disabled: submittingAssign }}
@@ -883,7 +945,7 @@ export default function LiveFloorMobileScreen() {
                   >
                     <Text style={styles.linkedResTitle}>
                       {formatLocalTime(r.startsAt, timeZone)} · {r.guestName} (
-                      {r.partySize}p){tooSmall ? " ⚠️" : ""}
+                      {r.partySize}p)
                     </Text>
                     <Text style={styles.tableSub}>
                       {r.publicReference} ·{" "}
@@ -898,13 +960,12 @@ export default function LiveFloorMobileScreen() {
                           : ` · Capacité inférieure (${assigningToTable.maxCapacity} pl.)`
                         : ""}
                     </Text>
-                  </Pressable>
+                  </AppPressable>
                 );
               })}
             </View>
           ) : null}
 
-          {/* Panneau : Déplacer une réservation choisie vers une autre table libre */}
           {movingReservation ? (
             <View style={styles.actionPanel}>
               <View style={styles.panelHeader}>
@@ -913,33 +974,25 @@ export default function LiveFloorMobileScreen() {
                     ? `Move ${movingReservation.guestName} (${movingReservation.partySize}p)`
                     : `Placer ${movingReservation.guestName} (${movingReservation.partySize}p)`}
                 </Text>
-                <Pressable
+                <AppPressable
                   accessibilityRole="button"
                   accessibilityLabel={isEn ? "Close panel" : "Fermer le panneau"}
                   onPress={() => setMovingReservation(null)}
                   style={styles.panelCloseBtn}
                 >
                   <Ionicons name="close" size={20} color={tokens.textMuted} />
-                </Pressable>
+                </AppPressable>
               </View>
-              <View style={styles.switchInlineRow}>
-                <Text style={styles.tableSub}>
-                  {isEn ? "Seat immediately" : "Installer immédiatement"}
-                </Text>
-                <Switch
-                  accessibilityLabel={
-                    isEn ? "Seat immediately" : "Installer immédiatement"
-                  }
-                  value={seatAfterAssign}
-                  onValueChange={setSeatAfterAssign}
-                  trackColor={{ false: tokens.border, true: tokens.brandAccent }}
-                />
-              </View>
+              <SeatImmediatelySwitchRow
+                value={seatAfterAssign}
+                onChange={setSeatAfterAssign}
+                label={isEn ? "Seat immediately" : "Installer immédiatement"}
+              />
               <View style={styles.partyRow}>
                 {sortedTargetTables.map((ft) => {
                   const tooSmall = ft.maxCapacity < movingReservation.partySize;
                   return (
-                    <Pressable
+                    <AppPressable
                       key={ft.id}
                       accessibilityRole="button"
                       accessibilityState={{ disabled: submittingAssign }}
@@ -953,209 +1006,44 @@ export default function LiveFloorMobileScreen() {
                       ]}
                     >
                       <Text style={styles.partyPillText}>
-                        {ft.label} ({ft.maxCapacity}p){tooSmall ? " ⚠️" : ""}
+                        {ft.label} ({ft.maxCapacity}p)
                       </Text>
-                    </Pressable>
+                    </AppPressable>
                   );
                 })}
               </View>
             </View>
           ) : null}
 
-          {/* Panneau Walk-in 1-tap */}
           {walkInTable ? (
-            <View style={styles.actionPanel}>
-              <View style={styles.panelHeader}>
-                <Text style={styles.panelTitle}>
-                  {isEn
-                    ? `Seat Walk-in · Table ${walkInTable.label}`
-                    : `Installer un passage · Table ${walkInTable.label}`}
-                </Text>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={isEn ? "Close panel" : "Fermer le panneau"}
-                  onPress={() => setWalkInTable(null)}
-                  style={styles.panelCloseBtn}
-                >
-                  <Ionicons name="close" size={20} color={tokens.textMuted} />
-                </Pressable>
-              </View>
-              <View style={styles.stepperRow}>
-                <Text style={styles.tableSub}>
-                  {isEn ? "Guests:" : "Couverts :"}
-                </Text>
-                <View style={styles.stepper}>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={isEn ? "Decrease guests" : "Retirer un couvert"}
-                    onPress={() => setWalkInPartySize((p) => Math.max(1, p - 1))}
-                    style={styles.stepBtn}
-                  >
-                    <Ionicons name="remove" size={16} color={tokens.ink} />
-                  </Pressable>
-                  <Text style={styles.stepperVal}>{walkInPartySize}</Text>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={isEn ? "Increase guests" : "Ajouter un couvert"}
-                    onPress={() => setWalkInPartySize((p) => Math.min(50, p + 1))}
-                    style={styles.stepBtn}
-                  >
-                    <Ionicons name="add" size={16} color={tokens.ink} />
-                  </Pressable>
-                </View>
-              </View>
-              <View style={styles.partyRow}>
-                {[1, 2, 3, 4, 6, 8].map((n) => (
-                  <Pressable
-                    key={n}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: walkInPartySize === n }}
-                    onPress={() => setWalkInPartySize(n)}
-                    style={[
-                      styles.partyPill,
-                      walkInPartySize === n ? styles.partyPillActive : null,
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.partyPillText,
-                        walkInPartySize === n ? styles.partyPillTextActive : null,
-                      ]}
-                    >
-                      {n}p
-                    </Text>
-                  </Pressable>
-                ))}
-              </View>
-              <View style={styles.partyRow}>
-                {[60, 90, 120].map((dur) => (
-                  <Pressable
-                    key={dur}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: walkInDuration === dur }}
-                    onPress={() => setWalkInDuration(dur)}
-                    style={[
-                      styles.partyPill,
-                      walkInDuration === dur ? styles.partyPillActive : null,
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.partyPillText,
-                        walkInDuration === dur ? styles.partyPillTextActive : null,
-                      ]}
-                    >
-                      {dur} min
-                    </Text>
-                  </Pressable>
-                ))}
-              </View>
-              <TextInput
-                value={walkInGuestName}
-                onChangeText={setWalkInGuestName}
-                placeholder={
-                  isEn ? "Guest name (optional)" : "Nom du client (optionnel)"
-                }
-                placeholderTextColor={tokens.textMuted}
-                returnKeyType="done"
-                onSubmitEditing={() => void handleConfirmWalkIn()}
-                style={styles.input}
-              />
-              <Pressable
-                accessibilityRole="button"
-                accessibilityState={{ disabled: submittingWalkIn, busy: submittingWalkIn }}
-                disabled={submittingWalkIn}
-                onPress={() => void handleConfirmWalkIn()}
-                style={styles.primaryBtn}
-              >
-                <Text style={styles.primaryBtnText}>
-                  {submittingWalkIn
-                    ? "..."
-                    : isEn
-                      ? "Seat immediately ✓"
-                      : "Installer maintenant ✓"}
-                </Text>
-              </Pressable>
-            </View>
+            <WalkInPanel
+              table={walkInTable}
+              partySize={walkInPartySize}
+              durationMinutes={walkInDuration}
+              guestName={walkInGuestName}
+              guestPhone={walkInGuestPhone}
+              submitting={submittingWalkIn}
+              onChangePartySize={setWalkInPartySize}
+              onChangeDuration={setWalkInDuration}
+              onChangeGuestName={setWalkInGuestName}
+              onChangeGuestPhone={setWalkInGuestPhone}
+              onSubmit={() => void handleConfirmWalkIn()}
+              onClose={() => setWalkInTable(null)}
+            />
           ) : null}
 
-          {/* Panneau Clôture d'addition POS FCFA */}
           {closingRes ? (
-            <View style={styles.actionPanel}>
-              <View style={styles.panelHeader}>
-                <Text style={styles.panelTitle}>
-                  {isEn
-                    ? `Close Bill · ${closingRes.reservation.guestName}`
-                    : `Clôturer l'addition · ${closingRes.reservation.guestName}`}
-                </Text>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={isEn ? "Close panel" : "Fermer le panneau"}
-                  onPress={() => setClosingRes(null)}
-                  style={styles.panelCloseBtn}
-                >
-                  <Ionicons name="close" size={20} color={tokens.textMuted} />
-                </Pressable>
-              </View>
-              <TextInput
-                value={billAmountText}
-                onChangeText={setBillAmountText}
-                placeholder={
-                  isEn
-                    ? "Bill amount in FCFA (e.g. 45000)"
-                    : "Montant addition en FCFA (ex. 45000)"
-                }
-                placeholderTextColor={tokens.textMuted}
-                keyboardType="number-pad"
-                returnKeyType="done"
-                onSubmitEditing={() => void handleClosePosBill()}
-                style={styles.input}
-              />
-              <View style={styles.partyRow}>
-                {(
-                  [
-                    { id: "mobile_money", label: "Mobile Money" },
-                    { id: "card", label: isEn ? "Card" : "Carte CB" },
-                    { id: "cash", label: isEn ? "Cash" : "Espèces" },
-                  ] as const
-                ).map((ch) => (
-                  <Pressable
-                    key={ch.id}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: billChannel === ch.id }}
-                    onPress={() => setBillChannel(ch.id)}
-                    style={[
-                      styles.partyPill,
-                      billChannel === ch.id ? styles.partyPillActive : null,
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.partyPillText,
-                        billChannel === ch.id ? styles.partyPillTextActive : null,
-                      ]}
-                    >
-                      {ch.label}
-                    </Text>
-                  </Pressable>
-                ))}
-              </View>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityState={{ disabled: submittingBill, busy: submittingBill }}
-                disabled={submittingBill}
-                onPress={() => void handleClosePosBill()}
-                style={styles.primaryBtn}
-              >
-                <Text style={styles.primaryBtnText}>
-                  {submittingBill
-                    ? "..."
-                    : isEn
-                      ? "Record Revenue & Free Table ✓"
-                      : "Enregistrer CA & Libérer la table ✓"}
-                </Text>
-              </Pressable>
-            </View>
+            <PosBillClosePanel
+              guestName={closingRes.reservation.guestName}
+              tableLabel={closingRes.tableLabel}
+              amountText={billAmountText}
+              channel={billChannel}
+              submitting={submittingBill}
+              onChangeAmount={setBillAmountText}
+              onChangeChannel={setBillChannel}
+              onSubmit={handleClosePosBill}
+              onClose={() => setClosingRes(null)}
+            />
           ) : null}
 
           {loading && !live ? (
@@ -1179,17 +1067,29 @@ export default function LiveFloorMobileScreen() {
                 ? (reservationsById.get(t.activeReservationId) ?? null)
                 : null;
               const isVip = res?.crmTags.includes("vip") ?? false;
+              const rowBusy = res
+                ? (busyTransitionKey?.startsWith(`${res.id}:`) ?? false)
+                : false;
 
               return (
                 <View key={t.id} style={styles.tableCard}>
                   <View style={styles.tableTop}>
                     <View style={styles.tableInfo}>
-                      <Text style={styles.tableLabel}>
-                        {t.label} {isVip ? "★ VIP" : ""}
-                      </Text>
+                      <View style={styles.tableTitleRow}>
+                        <Text style={styles.tableLabel}>{t.label}</Text>
+                        {isVip ? (
+                          <View style={styles.vipTag}>
+                            <Ionicons name="star" size={11} color={tokens.brandPrimary} />
+                            <Text style={styles.vipTagText}>VIP</Text>
+                          </View>
+                        ) : null}
+                      </View>
                       <Text style={styles.tableSub}>
                         {t.zoneName} · {t.minCapacity}–{t.maxCapacity}{" "}
                         {isEn ? "seats" : "places"}
+                        {t.nextReservationPartySize && t.liveStatus === "free"
+                          ? ` · ${isEn ? "Next" : "Suiv."} ${t.nextReservationPartySize}p`
+                          : ""}
                       </Text>
                     </View>
                     <StatusBadge
@@ -1202,35 +1102,103 @@ export default function LiveFloorMobileScreen() {
 
                   {res ? (
                     <View style={styles.linkedResBox}>
-                      <Text style={styles.linkedResTitle}>
-                        {res.guestName} ({res.partySize}{" "}
-                        {isEn ? "guests" : "couverts"}) · {res.publicReference}
-                      </Text>
+                      <View style={styles.panelHeader}>
+                        <Text style={styles.linkedResTitle}>
+                          {res.guestName} ({res.partySize}{" "}
+                          {isEn ? "guests" : "couverts"}) · {res.publicReference}
+                        </Text>
+                        {res.guestPhone ? (
+                          <AppPressable
+                            accessibilityRole="button"
+                            accessibilityLabel={
+                              isEn ? `Call ${res.guestName}` : `Appeler ${res.guestName}`
+                            }
+                            onPress={() => void Linking.openURL(`tel:${res.guestPhone}`)}
+                            style={styles.phoneIconBtn}
+                          >
+                            <Ionicons
+                              name="call-outline"
+                              size={15}
+                              color={tokens.brandPrimary}
+                            />
+                          </AppPressable>
+                        ) : null}
+                      </View>
+
                       {res.dietaryNotes ? (
                         <Text style={styles.alertNote}>
-                          ⚠️ {res.dietaryNotes}
+                          {isEn ? "Allergy / Diet: " : "Allergie / Régime : "}
+                          {res.dietaryNotes}
                         </Text>
                       ) : null}
                       {res.preorderSummary ? (
                         <Text style={styles.preorderNote}>
-                          🍽️ {res.preorderSummary}
+                          {isEn ? "Pre-order: " : "Précommande : "}
+                          {res.preorderSummary}
                         </Text>
                       ) : null}
+                      {res.notes ? (
+                        <Text style={styles.tableSub}>{res.notes}</Text>
+                      ) : null}
+                      {res.eventTitle || res.depositState ? (
+                        <Text style={styles.tableSub}>
+                          {res.eventTitle ? `${res.eventTitle} ` : ""}
+                          {res.depositState
+                            ? `· ${isEn ? "Deposit" : "Acompte"}: ${res.depositState}`
+                            : ""}
+                        </Text>
+                      ) : null}
+
                       <View style={styles.cardBtnRow}>
-                        <Pressable
+                        <AppPressable
                           accessibilityRole="button"
                           onPress={() => router.push(`/reservations/${res.id}`)}
                           style={styles.secondarySmallBtn}
                         >
                           <Text style={styles.secondarySmallText}>
-                            {isEn ? "Details →" : "Fiche →"}
+                            {isEn ? "Details" : "Fiche"}
                           </Text>
-                        </Pressable>
+                        </AppPressable>
+
+                        {res.state === "confirmed" && canCheckIn ? (
+                          <AppPressable
+                            accessibilityRole="button"
+                            disabled={rowBusy}
+                            onPress={() => void handleQuickTableTransition(res, "check-in")}
+                            style={styles.secondarySmallBtn}
+                          >
+                            <Text style={styles.secondarySmallText}>
+                              {busyTransitionKey === `${res.id}:check-in`
+                                ? "..."
+                                : isEn
+                                  ? "Check in"
+                                  : "Arrivée"}
+                            </Text>
+                          </AppPressable>
+                        ) : null}
+
+                        {(res.state === "confirmed" || res.state === "checked_in") &&
+                        canSeat ? (
+                          <AppPressable
+                            accessibilityRole="button"
+                            disabled={rowBusy}
+                            onPress={() => void handleQuickTableTransition(res, "seat")}
+                            style={styles.primarySmallBtn}
+                          >
+                            <Text style={styles.primarySmallText}>
+                              {busyTransitionKey === `${res.id}:seat`
+                                ? "..."
+                                : isEn
+                                  ? "Seat"
+                                  : "Installer"}
+                            </Text>
+                          </AppPressable>
+                        ) : null}
+
                         {canReassignTable &&
                         freeTables.length > 0 &&
-                        (res.state === "confirmed" ||
-                          res.state === "checked_in") ? (
-                          <Pressable
+                        (res.state === "confirmed" || res.state === "checked_in") ? (
+                          <AppPressable
                             accessibilityRole="button"
                             onPress={() => {
                               closeAllPanels();
@@ -1239,36 +1207,76 @@ export default function LiveFloorMobileScreen() {
                             }}
                             style={styles.secondarySmallBtn}
                           >
-                            <Text style={styles.secondarySmallText}>
-                              {isEn ? "⇄ Move" : "⇄ Table"}
-                            </Text>
-                          </Pressable>
+                            <Ionicons
+                              name="swap-horizontal-outline"
+                              size={15}
+                              color={tokens.ink}
+                            />
+                          </AppPressable>
                         ) : null}
-                        {allowPosBill && t.liveStatus === "seated" ? (
-                          <Pressable
+
+                        {t.liveStatus === "seated" && canComplete && !allowPosBill ? (
+                          <AppPressable
                             accessibilityRole="button"
-                            onPress={() => {
-                              closeAllPanels();
-                              setClosingRes({
-                                reservation: res,
-                                tableLabel: t.label,
-                              });
-                              setBillAmountText("");
-                              scrollRef.current?.scrollTo({ y: 0, animated: true });
-                            }}
+                            disabled={rowBusy}
+                            onPress={() => void handleQuickTableTransition(res, "complete")}
                             style={styles.primarySmallBtn}
                           >
                             <Text style={styles.primarySmallText}>
-                              {isEn ? "Close Bill (FCFA)" : "Clôturer addition"}
+                              {busyTransitionKey === `${res.id}:complete`
+                                ? "..."
+                                : isEn
+                                  ? "Release Table"
+                                  : "Libérer table"}
                             </Text>
-                          </Pressable>
+                          </AppPressable>
+                        ) : null}
+
+                        {t.liveStatus === "seated" && allowPosBill ? (
+                          <>
+                            {canComplete ? (
+                              <AppPressable
+                                accessibilityRole="button"
+                                disabled={rowBusy}
+                                onPress={() =>
+                                  void handleQuickTableTransition(res, "complete")
+                                }
+                                style={styles.secondarySmallBtn}
+                              >
+                                <Text style={styles.secondarySmallText}>
+                                  {busyTransitionKey === `${res.id}:complete`
+                                    ? "..."
+                                    : isEn
+                                      ? "Free"
+                                      : "Libérer"}
+                                </Text>
+                              </AppPressable>
+                            ) : null}
+                            <AppPressable
+                              accessibilityRole="button"
+                              onPress={() => {
+                                closeAllPanels();
+                                setClosingRes({
+                                  reservation: res,
+                                  tableLabel: t.label,
+                                });
+                                setBillAmountText("");
+                                scrollRef.current?.scrollTo({ y: 0, animated: true });
+                              }}
+                              style={styles.primarySmallBtn}
+                            >
+                              <Text style={styles.primarySmallText}>
+                                {isEn ? "Close Bill (FCFA)" : "Clôturer addition"}
+                              </Text>
+                            </AppPressable>
+                          </>
                         ) : null}
                       </View>
                     </View>
                   ) : t.liveStatus === "free" ? (
                     <View style={styles.freeActionsRow}>
                       {isViewingToday && live?.permissions.canCreateWalkIn ? (
-                        <Pressable
+                        <AppPressable
                           accessibilityRole="button"
                           onPress={() => {
                             closeAllPanels();
@@ -1280,16 +1288,16 @@ export default function LiveFloorMobileScreen() {
                         >
                           <Ionicons
                             name="person-add-outline"
-                            size={14}
+                            size={15}
                             color={tokens.brandPrimary}
                           />
                           <Text style={styles.walkInBtnText}>
                             {isEn ? "+ Walk-in" : "+ Passage (1-tap)"}
                           </Text>
-                        </Pressable>
+                        </AppPressable>
                       ) : null}
                       {canReassignTable && upcomingReservations.length > 0 ? (
-                        <Pressable
+                        <AppPressable
                           accessibilityRole="button"
                           onPress={() => {
                             closeAllPanels();
@@ -1299,9 +1307,9 @@ export default function LiveFloorMobileScreen() {
                           style={styles.secondarySmallBtn}
                         >
                           <Text style={styles.secondarySmallText}>
-                            {isEn ? "⇄ Assign" : "⇄ Affecter résa"}
+                            {isEn ? "Assign" : "Affecter résa"}
                           </Text>
-                        </Pressable>
+                        </AppPressable>
                       ) : null}
                     </View>
                   ) : t.blockReason ? (
@@ -1327,14 +1335,19 @@ function createStyles(tokens: RosMobilePalette) {
       borderTopRightRadius: ROS_RADIUS.xl,
       overflow: "hidden",
     },
+    tabletMax: {
+      maxWidth: 920,
+      width: "100%",
+      alignSelf: "center",
+    },
     flexOne: { flex: 1 },
     qrBtn: {
-      minHeight: 40,
+      minHeight: 42,
       flexDirection: "row",
       alignItems: "center",
-      gap: 4,
+      gap: 5,
       backgroundColor: tokens.brandAccent,
-      paddingHorizontal: 12,
+      paddingHorizontal: 14,
       paddingVertical: 8,
       borderRadius: ROS_RADIUS.pill,
     },
@@ -1387,9 +1400,9 @@ function createStyles(tokens: RosMobilePalette) {
       gap: 6,
     },
     pauseChip: {
-      minHeight: 36,
+      minHeight: 40,
       justifyContent: "center",
-      paddingHorizontal: 10,
+      paddingHorizontal: 11,
       paddingVertical: 6,
       borderRadius: ROS_RADIUS.sm,
       borderWidth: 1,
@@ -1402,7 +1415,10 @@ function createStyles(tokens: RosMobilePalette) {
       color: tokens.ink,
     },
     pauseResumeBtn: {
-      minHeight: 36,
+      minHeight: 40,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 4,
       justifyContent: "center",
       paddingHorizontal: 12,
       paddingVertical: 6,
@@ -1421,7 +1437,7 @@ function createStyles(tokens: RosMobilePalette) {
     },
     chipRow: { gap: ROS_SPACING.sm },
     chip: {
-      minHeight: 38,
+      minHeight: 40,
       justifyContent: "center",
       paddingHorizontal: ROS_SPACING.md,
       paddingVertical: 7,
@@ -1498,46 +1514,14 @@ function createStyles(tokens: RosMobilePalette) {
       flex: 1,
     },
     panelCloseBtn: {
-      width: 40,
-      height: 40,
+      width: 44,
+      height: 44,
       alignItems: "center",
       justifyContent: "center",
-    },
-    switchInlineRow: {
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "space-between",
-    },
-    stepperRow: {
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "space-between",
-    },
-    stepper: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: ROS_SPACING.sm,
-    },
-    stepBtn: {
-      width: 40,
-      height: 40,
-      borderRadius: ROS_RADIUS.md,
-      borderWidth: 1,
-      borderColor: tokens.border,
-      backgroundColor: tokens.surfaceSubtle,
-      alignItems: "center",
-      justifyContent: "center",
-    },
-    stepperVal: {
-      fontFamily: ROS_FONTS.extrabold,
-      fontSize: 16,
-      color: tokens.ink,
-      minWidth: 28,
-      textAlign: "center",
     },
     partyRow: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
     partyPill: {
-      minHeight: 40,
+      minHeight: 42,
       justifyContent: "center",
       paddingHorizontal: 12,
       paddingVertical: 7,
@@ -1546,42 +1530,14 @@ function createStyles(tokens: RosMobilePalette) {
       borderColor: tokens.border,
       backgroundColor: tokens.surfaceSubtle,
     },
-    partyPillActive: {
-      backgroundColor: tokens.brandAccent,
-      borderColor: tokens.brandAccent,
-    },
     partyPillText: {
       fontFamily: ROS_FONTS.extrabold,
       fontSize: 13,
       color: tokens.ink,
     },
-    partyPillTextActive: { color: tokens.onBrandAccent },
     capacityWarnBox: {
       borderColor: tokens.pendingBorder,
       backgroundColor: tokens.pendingBg,
-    },
-    input: {
-      minHeight: 44,
-      borderWidth: 1,
-      borderColor: tokens.border,
-      backgroundColor: tokens.surfaceSubtle,
-      borderRadius: ROS_RADIUS.md,
-      paddingHorizontal: 12,
-      fontFamily: ROS_FONTS.regular,
-      fontSize: 14,
-      color: tokens.ink,
-    },
-    primaryBtn: {
-      minHeight: 46,
-      backgroundColor: tokens.brandAccent,
-      borderRadius: ROS_RADIUS.md,
-      alignItems: "center",
-      justifyContent: "center",
-    },
-    primaryBtnText: {
-      fontFamily: ROS_FONTS.extrabold,
-      color: tokens.onBrandAccent,
-      fontSize: 14,
     },
     tableCard: {
       backgroundColor: tokens.surface,
@@ -1598,7 +1554,28 @@ function createStyles(tokens: RosMobilePalette) {
       gap: ROS_SPACING.sm,
     },
     tableInfo: { flex: 1 },
+    tableTitleRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+    },
     tableLabel: { fontFamily: ROS_FONTS.extrabold, fontSize: 16, color: tokens.ink },
+    vipTag: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 3,
+      paddingHorizontal: 7,
+      paddingVertical: 2,
+      borderRadius: ROS_RADIUS.pill,
+      backgroundColor: tokens.brandCream,
+      borderWidth: 1,
+      borderColor: tokens.pendingBorder,
+    },
+    vipTagText: {
+      fontFamily: ROS_FONTS.extrabold,
+      fontSize: 10,
+      color: tokens.brandPrimary,
+    },
     tableSub: {
       fontFamily: ROS_FONTS.regular,
       fontSize: 12,
@@ -1619,6 +1596,16 @@ function createStyles(tokens: RosMobilePalette) {
       color: tokens.ink,
       flex: 1,
     },
+    phoneIconBtn: {
+      width: 38,
+      height: 38,
+      borderRadius: ROS_RADIUS.pill,
+      borderWidth: 1,
+      borderColor: tokens.pendingBorder,
+      backgroundColor: tokens.brandCream,
+      alignItems: "center",
+      justifyContent: "center",
+    },
     alertNote: {
       fontFamily: ROS_FONTS.bold,
       fontSize: 12,
@@ -1636,13 +1623,14 @@ function createStyles(tokens: RosMobilePalette) {
       gap: 8,
     },
     secondarySmallBtn: {
-      minHeight: 40,
+      minHeight: 42,
       paddingHorizontal: 12,
       paddingVertical: 8,
       borderRadius: ROS_RADIUS.sm,
       borderWidth: 1,
       borderColor: tokens.border,
       backgroundColor: tokens.surface,
+      alignItems: "center",
       justifyContent: "center",
     },
     secondarySmallText: {
@@ -1652,7 +1640,7 @@ function createStyles(tokens: RosMobilePalette) {
     },
     primarySmallBtn: {
       flex: 1,
-      minHeight: 40,
+      minHeight: 42,
       paddingHorizontal: 12,
       paddingVertical: 8,
       borderRadius: ROS_RADIUS.sm,
@@ -1666,7 +1654,7 @@ function createStyles(tokens: RosMobilePalette) {
       color: tokens.onBrandAccent,
     },
     walkInBtn: {
-      minHeight: 40,
+      minHeight: 42,
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "center",

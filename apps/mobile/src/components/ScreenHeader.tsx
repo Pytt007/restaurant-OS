@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { Image, StyleSheet, Text, View } from "react-native";
+import { useAuth } from "../lib/auth-context";
 import { useMobilePreferences } from "../theme/preferences-context";
 import { ROS_FONTS, ROS_RADIUS, ROS_SPACING } from "../theme/tokens";
 
@@ -15,6 +16,7 @@ export function ScreenHeader({
   rightSlot?: React.ReactNode;
 }) {
   const { tokens } = useMobilePreferences();
+  const { getAuthenticatedImageHeaders } = useAuth();
   const [logoFailed, setLogoFailed] = useState(false);
 
   useEffect(() => {
@@ -22,19 +24,24 @@ export function ScreenHeader({
   }, [logoUri]);
 
   const showLogo = Boolean(logoUri && !logoFailed);
+  const authHeaders = getAuthenticatedImageHeaders(logoUri);
 
   return (
     <View style={[styles.container, { backgroundColor: tokens.shellBg }]}>
       {showLogo ? (
         <Image
-          source={{ uri: logoUri! }}
+          source={
+            authHeaders
+              ? { uri: logoUri!, headers: authHeaders }
+              : { uri: logoUri! }
+          }
           onError={() => setLogoFailed(true)}
           accessibilityLabel={title}
           style={[
             styles.logo,
             {
               borderColor: tokens.shellBorder,
-              backgroundColor: tokens.logoBackdrop,
+              backgroundColor: tokens.shellSurface,
             },
           ]}
           resizeMode="cover"
@@ -70,8 +77,8 @@ const styles = StyleSheet.create({
     gap: ROS_SPACING.md,
   },
   logo: {
-    width: 38,
-    height: 38,
+    width: 40,
+    height: 40,
     borderRadius: ROS_RADIUS.sm,
     borderWidth: 1,
   },

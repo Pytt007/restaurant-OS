@@ -51,6 +51,9 @@ interface AuthContextValue {
   setApiBaseUrl: (nextUrl: string) => Promise<string>;
   signOut: () => Promise<void>;
   hasPermission: (permissionCode: string) => boolean;
+  getAuthenticatedImageHeaders: (
+    imageUri: string | null | undefined,
+  ) => Record<string, string> | undefined;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -68,6 +71,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [apiBaseUrl, setApiBaseUrlState] = useState<string>(() =>
     getDefaultApiBaseUrl(Platform.OS),
   );
+  const [sessionToken, setSessionToken] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [challengeCookie, setChallengeCookie] = useState<string | null>(null);
   const [isOfflineBoot, setIsOfflineBoot] = useState<boolean>(false);
@@ -83,6 +87,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     clearingSessionRef.current = true;
     try {
       tokenRef.current = null;
+      setSessionToken(null);
       setChallengeCookie(null);
       setMe(null);
       setIsOfflineBoot(false);
@@ -102,6 +107,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       createRestaurantOsApiClient({
         getBaseUrl: () => apiBaseUrlRef.current,
         getLocale: () => localeRef.current,
+        isWebPlatform: Platform.OS === "web",
         getToken: async () => {
           if (tokenRef.current) return tokenRef.current;
           const stored = await mobileSecureStorage.getItem(AUTH_TOKEN_STORAGE_KEY);
@@ -151,6 +157,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           return;
         }
         tokenRef.current = storedToken;
+        if (active) setSessionToken(storedToken);
         const profile = await api.getMe();
         if (active) {
           setMe(profile);
@@ -196,6 +203,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         return;
       }
       tokenRef.current = outcome.token;
+      setSessionToken(outcome.token);
       await mobileSecureStorage.setItem(AUTH_TOKEN_STORAGE_KEY, outcome.token);
       await loadSessionAndProfile();
     },
@@ -205,6 +213,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const completeTwoFactor = useCallback(
     async (token: string) => {
       tokenRef.current = token;
+      setSessionToken(token);
       setChallengeCookie(null);
       await mobileSecureStorage.setItem(AUTH_TOKEN_STORAGE_KEY, token);
       await loadSessionAndProfile();
@@ -251,26 +260,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const setApiBaseUrl = useCallback(
     async (nextUrl: string) => {
       const secured = assertSecureRemoteApiUrl(nextUrl, localeRef.current);
-      const urlChanged = secured !== apiBaseUrlRef.current;
+      const previousUrl = apiBaseUrlRef.current;
+      const urlChanged = secured !== previousUrl;
+      const previousToken = tokenRef.current;
+
       apiBaseUrlRef.current = secured;
       setApiBaseUrlState(secured);
       await mobileSecureStorage.setItem(API_URL_STORAGE_KEY, secured);
 
       // Sécurité : changer d'environnement API (ex. Staging -> Prod) invalide la session et purge le cache
-      if (urlChanged && (tokenRef.current || statusRef.current === "authenticated")) {
-        const previousToken = tokenRef.current;
+      if (urlChanged && (previousToken || statusRef.current === "authenticated")) {
         await clearLocalSession(
           localeRef.current === "en"
             ? "API environment changed. Please sign in again."
             : "Environnement API modifié. Veuillez vous reconnecter.",
         );
-        if (previousToken) {
-          void api.signOut(previousToken);
-        }
       }
       return secured;
     },
-    [api, clearLocalSession],
+    [clearLocalSession],
   );
 
   const signOut = useCallback(async () => {
@@ -300,6 +308,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [activeRestaurant],
   );
 
+  const getAuthenticatedImageHeaders = useCallback(
+    (imageUri: string | null | undefined): Record<string, string> | undefined => {
+      if (!imageUri || !sessionToken || Platform.OS === "web") return undefined;
+      const cleanBase = apiBaseUrl.replace(/\/+$/, "");
+      // N'injecte le jeton Bearer QUE vers la route privée `/api/v1/restaurants/.../logo` du même serveur API
+      if (imageUri.startsWith(`${cleanBase}/api/v1/restaurants/`)) {
+        return { Authorization: `Bearer ${sessionToken}` };
+      }
+      return undefined;
+    },
+    [apiBaseUrl, sessionToken],
+  );
+
   const value = useMemo<AuthContextValue>(
     () => ({
       status,
@@ -318,6 +339,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setApiBaseUrl,
       signOut,
       hasPermission,
+      getAuthenticatedImageHeaders,
     }),
     [
       status,
@@ -336,6 +358,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setApiBaseUrl,
       signOut,
       hasPermission,
+      getAuthenticatedImageHeaders,
     ],
   );
 

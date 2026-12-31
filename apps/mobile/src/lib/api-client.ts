@@ -21,6 +21,7 @@ import type {
   StaffManageDepositBody,
   StaffReviewActionBody,
   StaffWhatsAppConversationActionBody,
+  UpdateReservationBody,
   WhatsAppConversationSummaryDto,
   WhatsAppMessageItemDto,
 } from "@ros/contracts";
@@ -149,6 +150,7 @@ export interface ApiClientDeps {
   getLocale?: () => "fr" | "en";
   onUnauthorized?: () => void;
   timeoutMs?: number;
+  isWebPlatform?: boolean;
   fetchImpl?: typeof fetch;
 }
 
@@ -165,19 +167,81 @@ function buildQueryString(params: Record<string, string | number | undefined>): 
   return encoded ? `?${encoded}` : "";
 }
 
+/**
+ * Découpe un en-tête combiné `Set-Cookie` en paires `name=value` valides sans jamais couper
+ * sur la virgule d'une date `Expires=Wed, 31 Dec 2026 20:00:00 GMT` (100 % compatible Hermes).
+ */
+export function splitSetCookieHeader(raw: string): string | null {
+  if (!raw || !raw.trim()) return null;
+  const cookies: string[] = [];
+  let index = 0;
+  const length = raw.length;
+
+  while (index < length) {
+    let start = index;
+    while (start < length && (raw[start] === " " || raw[start] === ",")) {
+      start += 1;
+    }
+    if (start >= length) break;
+
+    let pos = start;
+    let inExpires = false;
+    while (pos < length) {
+      const ch = raw[pos];
+      if (!inExpires && raw.slice(pos, pos + 8).toLowerCase() === "expires=") {
+        inExpires = true;
+        pos += 8;
+        continue;
+      }
+      if (ch === ";") {
+        inExpires = false;
+        pos += 1;
+        continue;
+      }
+      if (ch === "," && !inExpires) {
+        // Vérifie si la suite ressemble au début d'un nouveau cookie `token_name=`
+        const rest = raw.slice(pos + 1);
+        if (/^\s*[A-Za-z0-9!#$%&'*+.^_`|~-]+=/.test(rest)) {
+          break;
+        }
+      }
+      pos += 1;
+    }
+
+    const fullCookie = raw.slice(start, pos).trim();
+    const firstPair = fullCookie.split(";")[0]?.trim() ?? "";
+    const eqIdx = firstPair.indexOf("=");
+    if (
+      eqIdx > 0 &&
+      /^[A-Za-z0-9!#$%&'*+.^_`|~-]+$/.test(firstPair.slice(0, eqIdx))
+    ) {
+      cookies.push(firstPair);
+    }
+    index = pos + 1;
+  }
+
+  return cookies.length > 0 ? cookies.join("; ") : null;
+}
+
 function extractSetCookieHeader(headers: Headers): string | null {
+  const anyHeaders = headers as Headers & { getSetCookie?: () => string[] };
+  if (typeof anyHeaders.getSetCookie === "function") {
+    const list = anyHeaders.getSetCookie();
+    if (Array.isArray(list) && list.length > 0) {
+      const pairs = list
+        .map((entry) => splitSetCookieHeader(entry))
+        .filter((v): v is string => Boolean(v));
+      if (pairs.length > 0) return pairs.join("; ");
+    }
+  }
   const raw = headers.get("set-cookie");
-  if (!raw) return null;
-  const parts = raw
-    .split(/,(?=[^;]+=[^;]+)/g)
-    .map((segment) => segment.split(";")[0]?.trim())
-    .filter((v): v is string => Boolean(v));
-  return parts.length > 0 ? parts.join("; ") : null;
+  return raw ? splitSetCookieHeader(raw) : null;
 }
 
 export function createRestaurantOsApiClient(deps: ApiClientDeps) {
   const fetchFn = deps.fetchImpl ?? fetch;
   const timeoutMs = deps.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const isWeb = deps.isWebPlatform ?? typeof document !== "undefined";
   const isEn = () => (deps.getLocale?.() ?? "fr") === "en";
 
   async function requestRaw(
@@ -188,9 +252,11 @@ export function createRestaurantOsApiClient(deps: ApiClientDeps) {
       headers?: Record<string, string>;
       skipAuth?: boolean;
       overrideTimeoutMs?: number;
+      overrideBaseUrl?: string;
+      authFlowCookies?: boolean;
     } = {},
   ): Promise<Response> {
-    const baseUrl = deps.getBaseUrl().replace(/\/+$/, "");
+    const baseUrl = (options.overrideBaseUrl ?? deps.getBaseUrl()).replace(/\/+$/, "");
     const headers: Record<string, string> = {
       Accept: "application/json",
       ...options.headers,
@@ -217,6 +283,13 @@ export function createRestaurantOsApiClient(deps: ApiClientDeps) {
       method: options.method ?? "GET",
       headers,
       signal: controller.signal,
+      // Sur Web : `include` sur /api/auth/* pour le cookie HTTP-only 2FA cross-origin ;
+      // Sur Natif : `omit` hors challenge 2FA pour empêcher NSURLSession/OkHttp de réinjecter un vieux cookie de session.
+      credentials: options.authFlowCookies
+        ? isWeb
+          ? "include"
+          : "same-origin"
+        : "omit",
     };
     if (serializedBody !== undefined) {
       init.body = serializedBody;
@@ -311,10 +384,20 @@ export function createRestaurantOsApiClient(deps: ApiClientDeps) {
       return parseEnvelope<HealthResponseData>(res);
     },
 
+    async checkHealthAtUrl(targetBaseUrl: string): Promise<HealthResponseData> {
+      const res = await requestRaw("/api/v1/health", {
+        skipAuth: true,
+        overrideBaseUrl: targetBaseUrl,
+        overrideTimeoutMs: 10_000,
+      });
+      return parseEnvelope<HealthResponseData>(res);
+    },
+
     async signInWithEmail(email: string, password: string): Promise<SignInOutcome> {
       const res = await requestRaw("/api/auth/sign-in/email", {
         method: "POST",
         skipAuth: true,
+        authFlowCookies: true,
         body: { email: email.trim(), password },
       });
       const payload = (await res.json().catch(() => null)) as {
@@ -336,7 +419,7 @@ export function createRestaurantOsApiClient(deps: ApiClientDeps) {
         return {
           status: "two_factor_required",
           token: null,
-          challengeCookie: extractSetCookieHeader(res.headers),
+          challengeCookie: isWeb ? null : extractSetCookieHeader(res.headers),
         };
       }
 
@@ -349,12 +432,13 @@ export function createRestaurantOsApiClient(deps: ApiClientDeps) {
 
     async verifyTwoFactorTotp(code: string, challengeCookie: string | null): Promise<string> {
       const headers: Record<string, string> = {};
-      if (challengeCookie) {
+      if (challengeCookie && !isWeb) {
         headers.Cookie = challengeCookie;
       }
       const res = await requestRaw("/api/auth/two-factor/verify-totp", {
         method: "POST",
         skipAuth: true,
+        authFlowCookies: true,
         headers,
         body: { code: code.trim() },
       });
@@ -385,12 +469,13 @@ export function createRestaurantOsApiClient(deps: ApiClientDeps) {
       challengeCookie: string | null,
     ): Promise<string> {
       const headers: Record<string, string> = {};
-      if (challengeCookie) {
+      if (challengeCookie && !isWeb) {
         headers.Cookie = challengeCookie;
       }
       const res = await requestRaw("/api/auth/two-factor/verify-backup-code", {
         method: "POST",
         skipAuth: true,
+        authFlowCookies: true,
         headers,
         body: { code: code.trim() },
       });
@@ -558,6 +643,24 @@ export function createRestaurantOsApiClient(deps: ApiClientDeps) {
         `/api/v1/restaurants/${restaurantId}/reservations/${reservationId}/reassign`,
         {
           method: "POST",
+          body,
+        },
+      );
+      const out = await parseEnvelope<
+        OperationalReservationItem | { reservation: OperationalReservationItem }
+      >(res);
+      return "reservation" in out ? out.reservation : out;
+    },
+
+    async updateReservation(
+      restaurantId: string,
+      reservationId: string,
+      body: UpdateReservationBody,
+    ): Promise<OperationalReservationItem> {
+      const res = await requestRaw(
+        `/api/v1/restaurants/${restaurantId}/reservations/${reservationId}`,
+        {
+          method: "PATCH",
           body,
         },
       );

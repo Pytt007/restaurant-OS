@@ -1,9 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { ApiClientError, createRestaurantOsApiClient } from "../src/lib/api-client";
+import {
+  ApiClientError,
+  createRestaurantOsApiClient,
+  splitSetCookieHeader,
+} from "../src/lib/api-client";
 
 describe("@ros/mobile api-client", () => {
   it("extrait set-auth-token à la connexion et injecte Authorization Bearer + Idempotency-Key", async () => {
-    const calls: Array<{ url: string; method: string; headers: Record<string, string> }> = [];
+    const calls: Array<{
+      url: string;
+      method: string;
+      credentials?: RequestCredentials | undefined;
+      headers: Record<string, string>;
+    }> = [];
     let currentToken: string | null = null;
 
     const fakeFetch: typeof fetch = async (input, init) => {
@@ -14,7 +23,7 @@ describe("@ros/mobile api-client", () => {
       headers.forEach((v, k) => {
         headerRecord[k.toLowerCase()] = v;
       });
-      calls.push({ url, method, headers: headerRecord });
+      calls.push({ url, method, credentials: init?.credentials, headers: headerRecord });
 
       if (url.endsWith("/api/auth/sign-in/email")) {
         return new Response(JSON.stringify({ user: { id: "u1" } }), {
@@ -38,6 +47,7 @@ describe("@ros/mobile api-client", () => {
     const client = createRestaurantOsApiClient({
       getBaseUrl: () => "http://10.0.2.2:3000",
       getToken: () => currentToken,
+      isWebPlatform: false,
       fetchImpl: fakeFetch,
     });
 
@@ -58,22 +68,36 @@ describe("@ros/mobile api-client", () => {
     const createCall = calls.find((c) => c.url.endsWith("/api/v1/restaurants/r1/reservations"));
     expect(createCall?.headers.authorization).toBe("Bearer tok_bearer_123");
     expect(createCall?.headers["idempotency-key"]).toMatch(/^mob-create-/);
+    expect(createCall?.credentials).toBe("omit");
   });
 
-  it("gère la redirection 2FA et conserve le cookie de challenge jusqu'à verifyTwoFactorTotp", async () => {
-    const fakeFetch: typeof fetch = async (input, init) => {
+  it("découpe un Set-Cookie combiné contenant Expires=Wed, ... sans casser sur la virgule (Hermes-safe)", () => {
+    const combined =
+      "__Secure-ros_pre=abc; Expires=Wed, 31 Dec 2026 23:59:59 GMT; Path=/; HttpOnly, better-auth.two_factor=chal123; Max-Age=300; Path=/; HttpOnly";
+    expect(splitSetCookieHeader(combined)).toBe(
+      "__Secure-ros_pre=abc; better-auth.two_factor=chal123",
+    );
+    expect(splitSetCookieHeader("   ")).toBeNull();
+  });
+
+  it("gère la redirection 2FA sur natif (Cookie header) et sur Web (credentials: include sans Cookie interdit)", async () => {
+    // 1. Mode Natif (iOS/Android)
+    const nativeFetch: typeof fetch = async (input, init) => {
       const url = String(input);
       const headers = new Headers(init?.headers);
 
       if (url.endsWith("/api/auth/sign-in/email")) {
         return new Response(JSON.stringify({ twoFactorRedirect: true }), {
           status: 200,
-          headers: { "set-cookie": "better-auth.two_factor=chal123; Path=/; HttpOnly" },
+          headers: {
+            "set-cookie":
+              "better-auth.two_factor=chal123; Expires=Wed, 31 Dec 2026 20:00:00 GMT; Path=/; HttpOnly",
+          },
         });
       }
 
       if (url.endsWith("/api/auth/two-factor/verify-totp")) {
-        expect(headers.get("cookie")).toContain("better-auth.two_factor=chal123");
+        expect(headers.get("cookie")).toBe("better-auth.two_factor=chal123");
         return new Response(JSON.stringify({ status: true }), {
           status: 200,
           headers: { "set-auth-token": "tok_after_2fa" },
@@ -83,18 +107,69 @@ describe("@ros/mobile api-client", () => {
       return new Response("{}", { status: 404 });
     };
 
-    const client = createRestaurantOsApiClient({
+    const nativeClient = createRestaurantOsApiClient({
       getBaseUrl: () => "http://localhost:3000",
       getToken: () => null,
-      fetchImpl: fakeFetch,
+      isWebPlatform: false,
+      fetchImpl: nativeFetch,
     });
 
-    const outcome = await client.signInWithEmail("owner@ros.test", "StrongPassword#2026");
+    const outcome = await nativeClient.signInWithEmail("owner@ros.test", "StrongPassword#2026");
     expect(outcome.status).toBe("two_factor_required");
-    expect(outcome.challengeCookie).toContain("better-auth.two_factor=chal123");
+    expect(outcome.challengeCookie).toBe("better-auth.two_factor=chal123");
 
-    const token = await client.verifyTwoFactorTotp("123456", outcome.challengeCookie);
+    const token = await nativeClient.verifyTwoFactorTotp("123456", outcome.challengeCookie);
     expect(token).toBe("tok_after_2fa");
+
+    // 2. Mode Web (navigateur cross-origin)
+    const webCalls: Array<{
+      url: string;
+      credentials?: RequestCredentials | undefined;
+      hasCookieHeader: boolean;
+    }> = [];
+    const webFetch: typeof fetch = async (input, init) => {
+      const url = String(input);
+      const headers = new Headers(init?.headers);
+      webCalls.push({
+        url,
+        credentials: init?.credentials,
+        hasCookieHeader: headers.has("cookie"),
+      });
+      if (url.endsWith("/api/auth/sign-in/email")) {
+        return new Response(JSON.stringify({ twoFactorRedirect: true }), { status: 200 });
+      }
+      if (url.endsWith("/api/auth/two-factor/verify-totp")) {
+        return new Response(JSON.stringify({ status: true }), {
+          status: 200,
+          headers: { "set-auth-token": "tok_web_2fa" },
+        });
+      }
+      return new Response("{}", { status: 404 });
+    };
+
+    const webClient = createRestaurantOsApiClient({
+      getBaseUrl: () => "https://staging.dji.example",
+      getToken: () => null,
+      isWebPlatform: true,
+      fetchImpl: webFetch,
+    });
+
+    const webOutcome = await webClient.signInWithEmail("owner@ros.test", "StrongPassword#2026");
+    expect(webOutcome.challengeCookie).toBeNull();
+    const webToken = await webClient.verifyTwoFactorTotp("654321", "ignored_cookie");
+    expect(webToken).toBe("tok_web_2fa");
+    expect(webCalls).toEqual([
+      {
+        url: "https://staging.dji.example/api/auth/sign-in/email",
+        credentials: "include",
+        hasCookieHeader: false,
+      },
+      {
+        url: "https://staging.dji.example/api/auth/two-factor/verify-totp",
+        credentials: "include",
+        hasCookieHeader: false,
+      },
+    ]);
   });
 
   it("mappe les enveloppes d'erreur /api/v1 vers ApiClientError", async () => {
@@ -127,15 +202,20 @@ describe("@ros/mobile api-client", () => {
     }
   });
 
-  it("appelle les endpoints mobiles Vagues 3 à 6 (Check-in QR, Walk-in, Addition POS, Rupture 86, Avis IA & Vue Groupe)", async () => {
-    const calledPaths: Array<{ method: string; path: string }> = [];
+  it("appelle les endpoints mobiles Vagues 3 à 6 + checkHealthAtUrl + PATCH updateReservation", async () => {
+    const calledPaths: Array<{ method: string; url: string }> = [];
 
     const fakeFetch: typeof fetch = async (input, init) => {
-      const parsed = new URL(String(input));
       calledPaths.push({
         method: init?.method ?? "GET",
-        path: `${parsed.pathname}${parsed.search}`,
+        url: String(input),
       });
+      if (String(input).endsWith("/api/v1/health")) {
+        return new Response(
+          JSON.stringify({ data: { status: "ok", appEnv: "staging" } }),
+          { status: 200 },
+        );
+      }
       return new Response(
         JSON.stringify({
           data: {
@@ -157,6 +237,9 @@ describe("@ros/mobile api-client", () => {
       fetchImpl: fakeFetch,
     });
 
+    const health = await client.checkHealthAtUrl("https://staging-probe.dji.example///");
+    expect(health).toEqual({ status: "ok", appEnv: "staging" });
+
     const checkIn = await client.quickCheckInByCode("r1", {
       code: "EVT-123456",
       seatImmediately: true,
@@ -168,7 +251,7 @@ describe("@ros/mobile api-client", () => {
     const posOut = await client.recordPosBill("r1", {
       reservationId: "11111111-1111-4111-8111-111111111111",
       amountXof: 48000,
-      paymentChannel: "mobile_money",
+      paymentChannel: "mixed",
       completeReservation: true,
     });
     expect(posOut).toBeDefined();
@@ -181,17 +264,51 @@ describe("@ros/mobile api-client", () => {
       expectedVersion: 2,
       tableId: "tbl-4",
     });
+    await client.updateReservation("r1", "res-1", {
+      expectedVersion: 3,
+      partySize: 6,
+      notes: "Allergie arachides",
+    });
     await client.setOnlineBookingPause("r1", { mode: "pause_60m" });
 
     expect(calledPaths).toEqual([
-      { method: "POST", path: "/api/v1/restaurants/r1/live-service/check-in-code" },
-      { method: "POST", path: "/api/v1/restaurants/r1/live-service/walk-in" },
-      { method: "PATCH", path: "/api/v1/restaurants/r1/menu/items/item-1" },
-      { method: "POST", path: "/api/v1/restaurants/r1/pos-bills" },
-      { method: "POST", path: "/api/v1/restaurants/r1/reviews/rev-1" },
-      { method: "GET", path: "/api/v1/group/overview?period=30d" },
-      { method: "POST", path: "/api/v1/restaurants/r1/reservations/res-1/reassign" },
-      { method: "POST", path: "/api/v1/restaurants/r1/live-service/online-pause" },
+      { method: "GET", url: "https://staging-probe.dji.example/api/v1/health" },
+      {
+        method: "POST",
+        url: "https://api.dji.example/api/v1/restaurants/r1/live-service/check-in-code",
+      },
+      {
+        method: "POST",
+        url: "https://api.dji.example/api/v1/restaurants/r1/live-service/walk-in",
+      },
+      {
+        method: "PATCH",
+        url: "https://api.dji.example/api/v1/restaurants/r1/menu/items/item-1",
+      },
+      {
+        method: "POST",
+        url: "https://api.dji.example/api/v1/restaurants/r1/pos-bills",
+      },
+      {
+        method: "POST",
+        url: "https://api.dji.example/api/v1/restaurants/r1/reviews/rev-1",
+      },
+      {
+        method: "GET",
+        url: "https://api.dji.example/api/v1/group/overview?period=30d",
+      },
+      {
+        method: "POST",
+        url: "https://api.dji.example/api/v1/restaurants/r1/reservations/res-1/reassign",
+      },
+      {
+        method: "PATCH",
+        url: "https://api.dji.example/api/v1/restaurants/r1/reservations/res-1",
+      },
+      {
+        method: "POST",
+        url: "https://api.dji.example/api/v1/restaurants/r1/live-service/online-pause",
+      },
     ]);
   });
 

@@ -1,20 +1,29 @@
 import { Ionicons } from "@expo/vector-icons";
-import { CameraView, useCameraPermissions, type BarcodeScanningResult } from "expo-camera";
+import {
+  CameraView,
+  useCameraPermissions,
+  type BarcodeScanningResult,
+} from "expo-camera";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  BackHandler,
   Linking,
-  Pressable,
   ScrollView,
   StyleSheet,
   Switch,
   Text,
   TextInput,
+  useWindowDimensions,
+  Vibration,
   View,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import { AppPressable } from "../src/components/AppPressable";
 import { EmptyState } from "../src/components/EmptyState";
+import { OfflineBanner } from "../src/components/OfflineBanner";
+import { RestaurantStatusBanner } from "../src/components/RestaurantStatusBanner";
 import { ScreenHeader } from "../src/components/ScreenHeader";
 import { StatusBadge } from "../src/components/StatusBadge";
 import {
@@ -23,6 +32,7 @@ import {
 } from "../src/lib/api-client";
 import { useAuth } from "../src/lib/auth-context";
 import { resolveRestaurantLogoUri } from "../src/lib/config";
+import { safeNavigateBack } from "../src/lib/navigation";
 import { extractCheckInCodeFromQrPayload } from "../src/lib/qr-code-parser";
 import { canAccessQrScanner } from "../src/lib/reservation-helpers";
 import { useMobilePreferences } from "../src/theme/preferences-context";
@@ -35,6 +45,9 @@ import {
 
 export default function QrAndTicketCheckInScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const { width: windowWidth } = useWindowDimensions();
+  const isTablet = windowWidth >= 768;
   const params = useLocalSearchParams<{ code?: string }>();
   const { api, activeRestaurant, apiBaseUrl } = useAuth();
   const { tokens, locale } = useMobilePreferences();
@@ -51,6 +64,7 @@ export default function QrAndTicketCheckInScreen() {
   const [cameraActive, setCameraActive] = useState(false);
   const [torchOn, setTorchOn] = useState(false);
   const scanLockRef = useRef(false);
+  const timersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
 
   const [rawInput, setRawInput] = useState("");
   const [seatImmediately, setSeatImmediately] = useState(true);
@@ -58,6 +72,34 @@ export default function QrAndTicketCheckInScreen() {
   const [errorText, setErrorText] = useState<string | null>(null);
   const [lastFlash, setLastFlash] = useState<"ok" | "err" | null>(null);
   const [history, setHistory] = useState<QuickCheckInOutcomeDto[]>([]);
+
+  const scheduleTimer = useCallback((fn: () => void, delayMs: number) => {
+    const timerId = setTimeout(() => {
+      timersRef.current = timersRef.current.filter((id) => id !== timerId);
+      fn();
+    }, delayMs);
+    timersRef.current.push(timerId);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      for (const timerId of timersRef.current) {
+        clearTimeout(timerId);
+      }
+      timersRef.current = [];
+    };
+  }, []);
+
+  // Bouton retour physique Android : referme d'abord le flux caméra actif
+  useEffect(() => {
+    if (!cameraActive) return;
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      setCameraActive(false);
+      setTorchOn(false);
+      return true;
+    });
+    return () => sub.remove();
+  }, [cameraActive]);
 
   useEffect(() => {
     if (params.code && typeof params.code === "string") {
@@ -100,6 +142,7 @@ export default function QrAndTicketCheckInScreen() {
           ? "Enter or scan a valid ROS-…, EVT-…, or PASS-… code."
           : "Saisissez ou scannez un code valide (ROS-…, EVT-… ou PASS-…).",
       );
+      scheduleTimer(() => setLastFlash(null), 1500);
       return;
     }
 
@@ -124,7 +167,7 @@ export default function QrAndTicketCheckInScreen() {
       );
     } finally {
       setSubmitting(false);
-      setTimeout(() => setLastFlash(null), 1500);
+      scheduleTimer(() => setLastFlash(null), 1500);
     }
   }
 
@@ -140,20 +183,26 @@ export default function QrAndTicketCheckInScreen() {
           ? "Unrecognized QR code (expected ROS-…, EVT-…, or PASS-…)."
           : "QR Code non reconnu (format attendu : ROS-…, EVT-… ou PASS-…).",
       );
-      setTimeout(() => {
+      scheduleTimer(() => {
         scanLockRef.current = false;
         setLastFlash(null);
       }, 1500);
       return;
     }
 
-    // Fermeture automatique de la caméra après détection d'un QR valide
+    // Retour haptique discret + fermeture automatique de la caméra après détection d'un QR valide
+    try {
+      Vibration.vibrate(40);
+    } catch {
+      // Ignoré sur les plateformes sans moteur vibrant (ex. Web desktop)
+    }
+
     scanLockRef.current = true;
     setCameraActive(false);
     setTorchOn(false);
     setRawInput(extracted);
     void handleValidateCode(extracted).finally(() => {
-      setTimeout(() => {
+      scheduleTimer(() => {
         scanLockRef.current = false;
       }, 1200);
     });
@@ -163,7 +212,7 @@ export default function QrAndTicketCheckInScreen() {
     permission !== null && !permission.granted && !permission.canAskAgain;
 
   return (
-    <SafeAreaView style={styles.safeArea} edges={["top", "bottom"]}>
+    <SafeAreaView style={styles.safeArea} edges={["top"]}>
       <ScreenHeader
         title={isEn ? "QR & Ticket Check-in" : "Check-in QR & Billets"}
         subtitle={
@@ -173,34 +222,51 @@ export default function QrAndTicketCheckInScreen() {
         }
         logoUri={activeLogoUri}
         rightSlot={
-          <Pressable
+          <AppPressable
             accessibilityRole="button"
             accessibilityLabel={isEn ? "Close" : "Fermer"}
-            onPress={() => router.back()}
+            onPress={() => safeNavigateBack(router)}
             style={styles.closeBtn}
           >
             <Ionicons name="close" size={20} color={tokens.brandGold} />
-          </Pressable>
+          </AppPressable>
         }
       />
 
       <ScrollView
         style={styles.body}
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[
+          styles.content,
+          isTablet ? styles.contentTablet : null,
+          { paddingBottom: Math.max(insets.bottom, 16) + 28 },
+        ]}
         keyboardShouldPersistTaps="handled"
       >
-        {!allowScanner ? (
+        {!activeRestaurant ? (
+          <EmptyState
+            icon="storefront-outline"
+            title={isEn ? "No linked venue" : "Aucun établissement rattaché"}
+            description={
+              isEn
+                ? "Select an active venue before scanning guest passes."
+                : "Sélectionnez un établissement actif avant de scanner des QR clients."
+            }
+          />
+        ) : !allowScanner ? (
           <EmptyState
             icon="lock-closed-outline"
             title={isEn ? "Access restricted" : "Accès réservé"}
             description={
               isEn
-                ? "Your role does not include check-in, seating, or confirmation permissions."
-                : "Votre rôle ne dispose pas des droits d'arrivée, d'installation ou de confirmation."
+                ? "Your role does not include check-in, seating, or table completion permissions."
+                : "Votre rôle ne dispose pas des droits d'arrivée, d'installation ou de clôture salle."
             }
           />
         ) : (
           <>
+            <RestaurantStatusBanner />
+            <OfflineBanner timeZone={activeRestaurant.timezone ?? "Africa/Abidjan"} />
+
             <View
               style={[
                 styles.card,
@@ -225,7 +291,7 @@ export default function QrAndTicketCheckInScreen() {
               </View>
 
               <View style={styles.cameraActionsRow}>
-                <Pressable
+                <AppPressable
                   accessibilityRole="button"
                   onPress={() => void handleToggleCamera()}
                   style={[
@@ -252,10 +318,10 @@ export default function QrAndTicketCheckInScreen() {
                         ? "Scan QR with Camera"
                         : "Scanner un QR par Caméra"}
                   </Text>
-                </Pressable>
+                </AppPressable>
 
                 {cameraActive ? (
-                  <Pressable
+                  <AppPressable
                     accessibilityRole="button"
                     accessibilityLabel={
                       torchOn
@@ -275,12 +341,12 @@ export default function QrAndTicketCheckInScreen() {
                       size={18}
                       color={torchOn ? tokens.onBrandAccent : tokens.ink}
                     />
-                  </Pressable>
+                  </AppPressable>
                 ) : null}
               </View>
 
               {cameraDeniedForever ? (
-                <Pressable
+                <AppPressable
                   accessibilityRole="button"
                   onPress={() => void Linking.openSettings()}
                   style={styles.settingsBtn}
@@ -289,7 +355,7 @@ export default function QrAndTicketCheckInScreen() {
                   <Text style={styles.settingsBtnText}>
                     {isEn ? "Open app settings to enable camera" : "Ouvrir les réglages caméra"}
                   </Text>
-                </Pressable>
+                </AppPressable>
               ) : null}
 
               {cameraActive ? (
@@ -312,18 +378,23 @@ export default function QrAndTicketCheckInScreen() {
 
               <View style={styles.prefixRow}>
                 {(["ROS-", "EVT-", "PASS-"] as const).map((prefix) => (
-                  <Pressable
+                  <AppPressable
                     key={prefix}
                     accessibilityRole="button"
                     onPress={() => setRawInput(prefix)}
                     style={styles.prefixChip}
                   >
                     <Text style={styles.prefixChipText}>{prefix}…</Text>
-                  </Pressable>
+                  </AppPressable>
                 ))}
               </View>
 
               <TextInput
+                accessibilityLabel={
+                  isEn
+                    ? "Reservation, event ticket, or day-pass code"
+                    : "Code réservation, billet événement ou day-pass"
+                }
                 value={rawInput}
                 onChangeText={setRawInput}
                 placeholder="Ex. ROS-AB12CD34 · EVT-9K3M · PASS-7P2Q"
@@ -342,16 +413,18 @@ export default function QrAndTicketCheckInScreen() {
                   </Text>
                   <Text style={styles.switchSub}>
                     {isEn
-                      ? "Starts the table occupancy timer right away"
-                      : "Démarre tout de suite le chronomètre de table en salle"}
+                      ? "Applies to ROS-… bookings with an assigned table (starts occupancy timer)"
+                      : "S'applique aux réservations ROS-… avec table attribuée (lance le chrono salle)"}
                   </Text>
                 </View>
                 <Switch
                   accessibilityLabel={
                     isEn ? "Seat immediately at table" : "Installer immédiatement à table"
                   }
+                  accessibilityState={{ checked: seatImmediately }}
                   value={seatImmediately}
                   onValueChange={setSeatImmediately}
+                  thumbColor={seatImmediately ? tokens.onBrandAccent : tokens.surface}
                   trackColor={{ false: tokens.border, true: tokens.brandAccent }}
                 />
               </View>
@@ -362,7 +435,7 @@ export default function QrAndTicketCheckInScreen() {
                 </Text>
               ) : null}
 
-              <Pressable
+              <AppPressable
                 accessibilityRole="button"
                 accessibilityState={{
                   disabled: submitting || !rawInput.trim(),
@@ -389,7 +462,7 @@ export default function QrAndTicketCheckInScreen() {
                     </Text>
                   </>
                 )}
-              </Pressable>
+              </AppPressable>
             </View>
 
             {history.length > 0 ? (
@@ -431,7 +504,12 @@ function createStyles(tokens: RosMobilePalette) {
       borderTopLeftRadius: ROS_RADIUS.xl,
       borderTopRightRadius: ROS_RADIUS.xl,
     },
-    content: { padding: ROS_SPACING.lg, gap: ROS_SPACING.md, paddingBottom: 36 },
+    content: { padding: ROS_SPACING.lg, gap: ROS_SPACING.md },
+    contentTablet: {
+      width: "100%",
+      maxWidth: 720,
+      alignSelf: "center",
+    },
     closeBtn: {
       width: 44,
       height: 44,
@@ -596,7 +674,12 @@ function createStyles(tokens: RosMobilePalette) {
       gap: ROS_SPACING.sm,
     },
     switchTitle: { fontFamily: ROS_FONTS.bold, fontSize: 14, color: tokens.ink },
-    switchSub: { fontFamily: ROS_FONTS.regular, fontSize: 11, color: tokens.textMuted },
+    switchSub: {
+      fontFamily: ROS_FONTS.regular,
+      fontSize: 11,
+      color: tokens.textMuted,
+      lineHeight: 15,
+    },
     errorBox: {
       backgroundColor: tokens.dangerBg,
       borderColor: tokens.dangerBorder,

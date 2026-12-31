@@ -1,11 +1,13 @@
 import type {
   DepositPaymentMethodDto,
   DepositStateDto,
+  MeResponseData,
   OperationalReservationItem,
 } from "@ros/contracts";
 import { ROS_TOKENS, type RosMobilePalette } from "../theme/tokens";
 
 export type ReservationState = OperationalReservationItem["state"];
+export type RestaurantOperationalStatus = MeResponseData["restaurants"][number]["status"];
 export type ReservationActionId =
   | "confirm"
   | "reject"
@@ -106,6 +108,54 @@ export function getReservationStateMeta(
   }
 }
 
+export function getRestaurantStatusMeta(
+  status: RestaurantOperationalStatus,
+  tokens: RosMobilePalette = ROS_TOKENS,
+  locale: "fr" | "en" = "fr",
+): (StatusVisualMeta & { bannerMessage: string | null }) {
+  const isEn = locale === "en";
+  switch (status) {
+    case "active":
+      return {
+        label: isEn ? "Active" : "Actif",
+        color: tokens.success,
+        bgColor: tokens.successBg,
+        borderColor: tokens.successBorder,
+        bannerMessage: null,
+      };
+    case "draft":
+      return {
+        label: isEn ? "Draft" : "Brouillon",
+        color: tokens.pending,
+        bgColor: tokens.pendingBg,
+        borderColor: tokens.pendingBorder,
+        bannerMessage: isEn
+          ? "Venue in draft mode — activate it from the web dashboard to open public bookings."
+          : "Établissement en brouillon — activez-le depuis le dashboard Web pour ouvrir les réservations publiques.",
+      };
+    case "suspended":
+      return {
+        label: isEn ? "Suspended" : "Suspendu",
+        color: tokens.danger,
+        bgColor: tokens.dangerBg,
+        borderColor: tokens.dangerBorder,
+        bannerMessage: isEn
+          ? "Venue subscription suspended — new bookings are disabled until billing renewal."
+          : "Abonnement suspendu — la création de nouvelles réservations est bloquée jusqu'au renouvellement.",
+      };
+    case "closed":
+      return {
+        label: isEn ? "Closed" : "Fermé",
+        color: tokens.neutral,
+        bgColor: tokens.neutralBg,
+        borderColor: tokens.neutralBorder,
+        bannerMessage: isEn
+          ? "This venue is permanently closed (read-only access)."
+          : "Cet établissement est clôturé (consultation en lecture seule).",
+      };
+  }
+}
+
 export function getDepositStateMeta(
   state: DepositStateDto,
   tokens: RosMobilePalette = ROS_TOKENS,
@@ -179,18 +229,25 @@ export function formatDepositMethodLabel(
     card_hold: { fr: "Empreinte CB", en: "Card hold" },
     mobile_money: { fr: "Mobile Money", en: "Mobile Money" },
     cash: { fr: "Espèces", en: "Cash" },
+    mixed: { fr: "Mixte", en: "Mixed" },
   };
   const found = labels[method];
   if (found) return isEn ? found.en : found.fr;
   return method.replace(/_/g, " ").toUpperCase();
 }
 
+/**
+ * Libellés des rôles officiels `@ros/contracts` (`owner | manager | receptionist | custom`)
+ * + alias éventuels de rôles personnalisés.
+ */
 export function formatRoleLabel(roleCode: string, locale: "fr" | "en" = "fr"): string {
   const isEn = locale === "en";
   const map: Record<string, { fr: string; en: string }> = {
     owner: { fr: "Propriétaire", en: "Owner" },
-    admin: { fr: "Administrateur", en: "Admin" },
     manager: { fr: "Manager", en: "Manager" },
+    receptionist: { fr: "Réceptionniste", en: "Receptionist" },
+    custom: { fr: "Rôle personnalisé", en: "Custom role" },
+    admin: { fr: "Administrateur", en: "Admin" },
     host: { fr: "Accueil", en: "Host" },
     staff: { fr: "Équipe", en: "Staff" },
     server: { fr: "Serveur", en: "Server" },
@@ -201,8 +258,109 @@ export function formatRoleLabel(roleCode: string, locale: "fr" | "en" = "fr"): s
   return found ? (isEn ? found.en : found.fr) : roleCode;
 }
 
-// --- Gardes RBAC alignées sur les moteurs backend (`apps/web/src/lib/*-engine.ts`) ---
+export function formatPermissionLabel(code: string, locale: "fr" | "en" = "fr"): string {
+  const isEn = locale === "en";
+  const labels: Record<string, { fr: string; en: string }> = {
+    "dashboard:read": { fr: "Tableau de bord", en: "Dashboard view" },
+    "reservation:read": { fr: "Lire réservations", en: "View bookings" },
+    "reservation:create": { fr: "Créer réservations", en: "Create bookings" },
+    "reservation:update": { fr: "Modifier réservations", en: "Edit bookings" },
+    "reservation:confirm": { fr: "Confirmer réservations", en: "Confirm bookings" },
+    "reservation:reject": { fr: "Refuser demandes", en: "Decline bookings" },
+    "reservation:cancel": { fr: "Annuler réservations", en: "Cancel bookings" },
+    "reservation:checkin": { fr: "Enregistrer arrivées", en: "Check-in guests" },
+    "reservation:seat": { fr: "Placer à table", en: "Seat at table" },
+    "reservation:complete": { fr: "Clôturer tables", en: "Complete tables" },
+    "reservation:no_show": { fr: "Marquer No-show", en: "Mark No-show" },
+    "reservation:reassign": { fr: "Changer de table", en: "Reassign tables" },
+    "reservation:recover": { fr: "Réémettre lien client", en: "Reissue guest link" },
+    "table:read": { fr: "Consulter plan de salle", en: "View floor plan" },
+    "table:write": { fr: "Configurer tables & carte", en: "Edit tables & menu" },
+    "zone:write": { fr: "Configurer zones", en: "Edit floor zones" },
+    "schedule:write": { fr: "Horaires & pauses", en: "Schedules & rush pause" },
+    "customer:read": { fr: "Fiches clients CRM", en: "View guest CRM" },
+    "customer:write": { fr: "Éditer CRM & avis", en: "Edit CRM & reviews" },
+    "member:read": { fr: "Consulter l'équipe", en: "View staff" },
+    "member:invite": { fr: "Inviter l'équipe", en: "Invite staff" },
+    "member:suspend": { fr: "Suspendre membre", en: "Suspend staff" },
+    "member:reactivate": { fr: "Réactiver membre", en: "Reactivate staff" },
+    "role:read": { fr: "Consulter les rôles", en: "View roles" },
+    "role:write": { fr: "Gérer les rôles", en: "Manage custom roles" },
+    "report:read": { fr: "Consulter rapports", en: "View reports" },
+    "report:create": { fr: "Créer rapports", en: "Create reports" },
+    "report:edit_own": { fr: "Modifier ses rapports", en: "Edit own reports" },
+    "report:share": { fr: "Partager rapports", en: "Share reports" },
+    "report:export": { fr: "Exporter rapports", en: "Export reports" },
+    "audit:read": { fr: "Journal d'audit", en: "Audit log" },
+    "data:import": { fr: "Importer données", en: "Data import" },
+    "data:import:commit": { fr: "Valider import", en: "Commit import" },
+    "data:export": { fr: "Exporter archive ZIP", en: "Export ZIP archive" },
+    "data:export:download": { fr: "Télécharger archive", en: "Download archive" },
+    "billing:change": { fr: "Gérer abonnement", en: "Manage subscription" },
+    "payment_method:manage": { fr: "Moyens de paiement", en: "Payment methods" },
+    "integration_secret:manage": { fr: "Clés d'intégration", en: "Integration secrets" },
+    "protected_rights:admin": { fr: "Droits protégés", en: "Protected rights" },
+    "ownership:transfer": { fr: "Transfert propriété", en: "Ownership transfer" },
+  };
+  const found = labels[code];
+  return found ? (isEn ? found.en : found.fr) : code;
+}
 
+// --- Gardes RBAC strictement alignées sur les moteurs backend (`apps/web/src/lib/*-engine.ts`) ---
+
+export function canReadDashboardTab(
+  permissions: readonly string[],
+  isPrimaryOwner = false,
+): boolean {
+  return isPrimaryOwner || permissions.includes("dashboard:read");
+}
+
+export function canReadReservationsTab(
+  permissions: readonly string[],
+  isPrimaryOwner = false,
+): boolean {
+  return isPrimaryOwner || permissions.includes("reservation:read");
+}
+
+export function canReadLiveFloorTab(
+  permissions: readonly string[],
+  isPrimaryOwner = false,
+): boolean {
+  return (
+    isPrimaryOwner ||
+    permissions.includes("reservation:read") ||
+    permissions.includes("table:read") ||
+    permissions.includes("dashboard:read")
+  );
+}
+
+export function canReadInboxTab(
+  permissions: readonly string[],
+  isPrimaryOwner = false,
+): boolean {
+  return (
+    isPrimaryOwner ||
+    permissions.includes("customer:read") ||
+    permissions.includes("reservation:read") ||
+    permissions.includes("dashboard:read") ||
+    permissions.includes("schedule:write")
+  );
+}
+
+export function resolveFirstPermittedTabRoute(
+  permissions: readonly string[],
+  isPrimaryOwner = false,
+): "/(tabs)" | "/(tabs)/reservations" | "/(tabs)/floor" | "/(tabs)/inbox" | "/(tabs)/profile" {
+  if (canReadDashboardTab(permissions, isPrimaryOwner)) return "/(tabs)";
+  if (canReadReservationsTab(permissions, isPrimaryOwner)) return "/(tabs)/reservations";
+  if (canReadLiveFloorTab(permissions, isPrimaryOwner)) return "/(tabs)/floor";
+  if (canReadInboxTab(permissions, isPrimaryOwner)) return "/(tabs)/inbox";
+  return "/(tabs)/profile";
+}
+
+/**
+ * Aligné exactement sur `canSeatAndCheckInLiveService` (`apps/web/src/lib/live-service-engine.ts`).
+ */
 export function canAccessQrScanner(
   permissions: readonly string[],
   isPrimaryOwner = false,
@@ -211,7 +369,7 @@ export function canAccessQrScanner(
   return (
     permissions.includes("reservation:checkin") ||
     permissions.includes("reservation:seat") ||
-    permissions.includes("reservation:confirm")
+    permissions.includes("reservation:complete")
   );
 }
 
@@ -352,8 +510,8 @@ export function getAvailableReservationActions(
     if (can("reservation:complete")) {
       actions.push({
         action: "complete",
-        label: isEn ? "Close table" : "Clôturer la table",
-        tone: "primary",
+        label: isEn ? "Release table (no bill)" : "Libérer table (sans addition)",
+        tone: "secondary",
       });
     }
     return actions;
@@ -369,6 +527,20 @@ export function canRescheduleReservation(
 ): boolean {
   return (
     (state === "pending" || state === "confirmed") &&
+    (isPrimaryOwner || permissions.includes("reservation:update"))
+  );
+}
+
+export function canEditReservationDetails(
+  state: ReservationState,
+  permissions: readonly string[],
+  isPrimaryOwner = false,
+): boolean {
+  return (
+    (state === "pending" ||
+      state === "confirmed" ||
+      state === "checked_in" ||
+      state === "seated") &&
     (isPrimaryOwner || permissions.includes("reservation:update"))
   );
 }
@@ -429,8 +601,6 @@ export function formatReservationEventLabel(
     no_show: { fr: "No-show", en: "No-show" },
   };
 
-  // Clés officielles écrites par `apps/web/src/lib/reservation-engine.ts` et `live-service-engine.ts`
-  // + alias courts pour rétrocompatibilité.
   const eventNames: Record<string, { fr: string; en: string }> = {
     reservation_created_pending: {
       fr: "Demande créée (en attente)",

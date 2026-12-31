@@ -6,24 +6,29 @@ import {
   ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
   View,
+  useWindowDimensions,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import { AppPressable } from "../../src/components/AppPressable";
 import { DateBar } from "../../src/components/DateBar";
+import { EmptyState } from "../../src/components/EmptyState";
+import { OfflineBanner } from "../../src/components/OfflineBanner";
+import { RestaurantStatusBanner } from "../../src/components/RestaurantStatusBanner";
 import { ScreenHeader } from "../../src/components/ScreenHeader";
 import { ApiClientError, type AvailabilitySlotDto } from "../../src/lib/api-client";
 import { useAuth } from "../../src/lib/auth-context";
 import { resolveRestaurantLogoUri } from "../../src/lib/config";
+import { safeNavigateBack } from "../../src/lib/navigation";
 import {
-  formatLocalDate,
   formatLocalTime,
   normalizeStaffPhoneInput,
 } from "../../src/lib/reservation-helpers";
+import { useCurrentLocalDate } from "../../src/lib/use-current-local-date";
 import { useMobilePreferences } from "../../src/theme/preferences-context";
 import {
   ROS_FONTS,
@@ -34,6 +39,9 @@ import {
 
 export default function NewReservationScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const isTablet = width >= 768;
   const { api, activeRestaurant, apiBaseUrl } = useAuth();
   const { tokens, locale } = useMobilePreferences();
   const isEn = locale === "en";
@@ -41,7 +49,7 @@ export default function NewReservationScreen() {
   const activeLogoUri = resolveRestaurantLogoUri(activeRestaurant?.logoUrl, apiBaseUrl);
 
   const timeZone = activeRestaurant?.timezone ?? "Africa/Abidjan";
-  const todayDate = formatLocalDate(new Date(), timeZone);
+  const todayDate = useCurrentLocalDate(timeZone);
 
   const [selectedDate, setSelectedDate] = useState(todayDate);
   const [partySize, setPartySize] = useState(2);
@@ -123,10 +131,29 @@ export default function NewReservationScreen() {
       return;
     }
 
+    const cleanName = name.trim();
+    if (!cleanName) {
+      setErrorText(
+        isEn ? "Guest full name is required." : "Le nom complet du client est requis.",
+      );
+      return;
+    }
+
+    const normalizedPhone = normalizeStaffPhoneInput(phone);
+    const cleanEmail = email.trim().length > 0 ? email.trim() : undefined;
+    if (!normalizedPhone && !cleanEmail) {
+      setErrorText(
+        isEn
+          ? "Provide at least an international phone number or an email address."
+          : "Un numéro de téléphone ou une adresse e-mail est requis.",
+      );
+      return;
+    }
+
     const candidate = {
-      name: name.trim(),
-      phone: normalizeStaffPhoneInput(phone),
-      email: email.trim().length > 0 ? email.trim() : undefined,
+      name: cleanName,
+      phone: normalizedPhone,
+      email: cleanEmail,
       notes: notes.trim().length > 0 ? notes.trim() : undefined,
       startsAt: selectedSlotIso,
       partySize,
@@ -135,10 +162,19 @@ export default function NewReservationScreen() {
 
     const parsed = createStaffReservationBodySchema.safeParse(candidate);
     if (!parsed.success) {
-      setErrorText(
-        parsed.error.issues[0]?.message ??
-          (isEn ? "Invalid booking details." : "Données de réservation invalides."),
-      );
+      const issue = parsed.error.issues[0];
+      const field = issue?.path[0];
+      if (isEn) {
+        if (field === "phone") {
+          setErrorText("Enter a valid international phone number (e.g. +2250701020304).");
+        } else if (field === "email") {
+          setErrorText("Enter a valid email address.");
+        } else {
+          setErrorText("Invalid booking details. Please check your inputs.");
+        }
+      } else {
+        setErrorText(issue?.message ?? "Données de réservation invalides.");
+      }
       return;
     }
 
@@ -161,198 +197,252 @@ export default function NewReservationScreen() {
   }
 
   return (
-    <SafeAreaView style={styles.safeArea} edges={["top", "bottom"]}>
+    <SafeAreaView style={styles.safeArea} edges={["top"]}>
       <ScreenHeader
         title={isEn ? "New booking" : "Nouvelle réservation"}
         subtitle={activeRestaurant?.name ?? ""}
         logoUri={activeLogoUri}
         rightSlot={
-          <Pressable
+          <AppPressable
             accessibilityRole="button"
             accessibilityLabel={isEn ? "Close" : "Fermer"}
-            onPress={() => router.back()}
+            onPress={() => safeNavigateBack(router)}
             style={styles.closeBtn}
           >
             <Ionicons name="close" size={20} color={tokens.brandGold} />
-          </Pressable>
+          </AppPressable>
         }
       />
 
       <KeyboardAvoidingView
         style={styles.flex}
         behavior={Platform.OS === "ios" ? "padding" : undefined}
+        keyboardVerticalOffset={Platform.OS === "ios" ? 88 : 0}
       >
         <ScrollView
           style={styles.body}
-          contentContainerStyle={styles.content}
+          contentContainerStyle={[
+            styles.content,
+            { paddingBottom: Math.max(insets.bottom, 16) + 32 },
+            isTablet ? styles.tabletMax : null,
+          ]}
           keyboardShouldPersistTaps="handled"
         >
-          {errorText ? (
-            <Text accessibilityLiveRegion="polite" style={styles.errorBox}>
-              {errorText}
-            </Text>
-          ) : null}
+          <OfflineBanner timeZone={timeZone} />
+          <RestaurantStatusBanner />
 
-          <View style={styles.card}>
-            <Text style={styles.sectionTitle}>
-              {isEn ? "1. Date, guests & time slot" : "1. Date, couverts & créneau"}
-            </Text>
-            <DateBar
-              date={selectedDate}
-              todayDate={todayDate}
-              onChangeDate={setSelectedDate}
-            />
-
-            <View style={styles.partyRow}>
-              <Text style={styles.partyLabel}>
-                {isEn ? "Number of guests" : "Nombre de couverts"}
-              </Text>
-              <View style={styles.stepper}>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={isEn ? "Decrease guests" : "Retirer un couvert"}
-                  onPress={() => setPartySize((p) => Math.max(1, p - 1))}
-                  style={styles.stepBtn}
-                >
-                  <Ionicons name="remove" size={18} color={tokens.ink} />
-                </Pressable>
-                <Text style={styles.partyValue}>{partySize}</Text>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={isEn ? "Increase guests" : "Ajouter un couvert"}
-                  onPress={() => setPartySize((p) => Math.min(200, p + 1))}
-                  style={styles.stepBtn}
-                >
-                  <Ionicons name="add" size={18} color={tokens.ink} />
-                </Pressable>
-              </View>
-            </View>
-
-            {loadingSlots ? (
-              <ActivityIndicator color={tokens.brandPrimary} />
-            ) : outsideWindowReason ? (
-              <Text style={styles.emptySlots}>{outsideWindowReason}</Text>
-            ) : slots.length === 0 ? (
-              <Text style={styles.emptySlots}>
-                {isEn
-                  ? `No time slot available for ${partySize} guests on this date.`
-                  : `Aucun créneau disponible pour ${partySize} couverts à cette date.`}
-              </Text>
-            ) : (
-              <View style={styles.slotsWrap}>
-                {slots.map((sl) => {
-                  const active = selectedSlotIso === sl.startsAt;
-                  return (
-                    <Pressable
-                      key={sl.startsAt}
-                      accessibilityRole="button"
-                      accessibilityState={{ selected: active }}
-                      onPress={() => setSelectedSlotIso(sl.startsAt)}
-                      style={[styles.slotChip, active ? styles.slotChipActive : null]}
-                    >
-                      <Text style={[styles.slotText, active ? styles.slotTextActive : null]}>
-                        {formatLocalTime(sl.startsAt, timeZone)} · {sl.serviceName}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-            )}
-          </View>
-
-          <View style={styles.card}>
-            <Text style={styles.sectionTitle}>
-              {isEn ? "2. Guest details" : "2. Coordonnées client"}
-            </Text>
-            <Text style={styles.helperText}>
-              {isEn
-                ? "Provide at least a phone number or an email address."
-                : "Renseignez au moins un numéro de téléphone ou une adresse e-mail."}
-            </Text>
-
-            <Text style={styles.inputLabel}>{isEn ? "Full name *" : "Nom complet *"}</Text>
-            <TextInput
-              style={styles.input}
-              value={name}
-              onChangeText={setName}
-              placeholder="Ex. Awa Koné"
-              placeholderTextColor={tokens.textMuted}
-              returnKeyType="next"
-              onSubmitEditing={() => phoneRef.current?.focus()}
-            />
-
-            <Text style={styles.inputLabel}>
-              {isEn
-                ? "Phone (local CI or international E.164)"
-                : "Téléphone (local 07… ou international +225…)"}
-            </Text>
-            <TextInput
-              ref={phoneRef}
-              style={styles.input}
-              value={phone}
-              onChangeText={setPhone}
-              placeholder="+225 07 01 02 03 04"
-              placeholderTextColor={tokens.textMuted}
-              keyboardType="phone-pad"
-              autoCapitalize="none"
-              returnKeyType="next"
-              onSubmitEditing={() => emailRef.current?.focus()}
-            />
-
-            <Text style={styles.inputLabel}>
-              {isEn ? "Email (optional if phone provided)" : "E-mail (optionnel si téléphone fourni)"}
-            </Text>
-            <TextInput
-              ref={emailRef}
-              style={styles.input}
-              value={email}
-              onChangeText={setEmail}
-              placeholder={isEn ? "guest@example.com" : "client@exemple.ci"}
-              placeholderTextColor={tokens.textMuted}
-              keyboardType="email-address"
-              autoCapitalize="none"
-              returnKeyType="next"
-              onSubmitEditing={() => notesRef.current?.focus()}
-            />
-
-            <Text style={styles.inputLabel}>
-              {isEn ? "Service notes (optional)" : "Notes de service (optionnel)"}
-            </Text>
-            <TextInput
-              ref={notesRef}
-              style={styles.input}
-              value={notes}
-              onChangeText={setNotes}
-              placeholder={
-                isEn ? "Terrace, birthday, high chair..." : "Terrasse, anniversaire, chaise haute..."
+          {!activeRestaurant ? (
+            <EmptyState
+              icon="storefront-outline"
+              title={isEn ? "No active venue" : "Aucun établissement actif"}
+              description={
+                isEn
+                  ? "Select or activate a venue before creating a booking."
+                  : "Sélectionnez ou activez un établissement avant de créer une réservation."
               }
-              placeholderTextColor={tokens.textMuted}
-              returnKeyType="done"
-              onSubmitEditing={() => void handleSubmit()}
             />
-          </View>
+          ) : (
+            <>
+              {errorText ? (
+                <Text accessibilityLiveRegion="polite" style={styles.errorBox}>
+                  {errorText}
+                </Text>
+              ) : null}
 
-          <Pressable
-            accessibilityRole="button"
-            accessibilityState={{
-              disabled: submitting || !selectedSlotIso,
-              busy: submitting,
-            }}
-            disabled={submitting || !selectedSlotIso}
-            onPress={() => void handleSubmit()}
-            style={[
-              styles.submitBtn,
-              submitting || !selectedSlotIso ? styles.disabledBtn : null,
-            ]}
-          >
-            {submitting ? (
-              <ActivityIndicator color={tokens.onBrandAccent} />
-            ) : (
-              <Text style={styles.submitBtnText}>
-                {isEn ? "Create booking" : "Créer la réservation"}
-              </Text>
-            )}
-          </Pressable>
+              <View style={styles.card}>
+                <Text style={styles.sectionTitle}>
+                  {isEn ? "1. Date, guests & time slot" : "1. Date, couverts & créneau"}
+                </Text>
+                <DateBar
+                  date={selectedDate}
+                  todayDate={todayDate}
+                  onChangeDate={setSelectedDate}
+                />
+
+                <View style={styles.partyRow}>
+                  <Text style={styles.partyLabel}>
+                    {isEn ? "Number of guests" : "Nombre de couverts"}
+                  </Text>
+                  <View style={styles.stepper}>
+                    <AppPressable
+                      accessibilityRole="button"
+                      accessibilityLabel={isEn ? "Decrease guests" : "Retirer un couvert"}
+                      onPress={() => setPartySize((p) => Math.max(1, p - 1))}
+                      style={styles.stepBtn}
+                    >
+                      <Ionicons name="remove" size={18} color={tokens.ink} />
+                    </AppPressable>
+                    <Text style={styles.partyValue}>{partySize}</Text>
+                    <AppPressable
+                      accessibilityRole="button"
+                      accessibilityLabel={isEn ? "Increase guests" : "Ajouter un couvert"}
+                      onPress={() => setPartySize((p) => Math.min(200, p + 1))}
+                      style={styles.stepBtn}
+                    >
+                      <Ionicons name="add" size={18} color={tokens.ink} />
+                    </AppPressable>
+                  </View>
+                </View>
+
+                <View style={styles.slotsWrap}>
+                  {[2, 4, 6, 8, 12, 20].map((preset) => (
+                    <AppPressable
+                      key={preset}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: partySize === preset }}
+                      onPress={() => setPartySize(preset)}
+                      style={[
+                        styles.presetChip,
+                        partySize === preset ? styles.slotChipActive : null,
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.slotText,
+                          partySize === preset ? styles.slotTextActive : null,
+                        ]}
+                      >
+                        {preset}p
+                      </Text>
+                    </AppPressable>
+                  ))}
+                </View>
+
+                {loadingSlots ? (
+                  <ActivityIndicator color={tokens.brandPrimary} />
+                ) : outsideWindowReason ? (
+                  <Text style={styles.emptySlots}>{outsideWindowReason}</Text>
+                ) : slots.length === 0 ? (
+                  <Text style={styles.emptySlots}>
+                    {isEn
+                      ? `No time slot available for ${partySize} guests on this date.`
+                      : `Aucun créneau disponible pour ${partySize} couverts à cette date.`}
+                  </Text>
+                ) : (
+                  <View style={styles.slotsWrap}>
+                    {slots.map((sl) => {
+                      const active = selectedSlotIso === sl.startsAt;
+                      return (
+                        <AppPressable
+                          key={sl.startsAt}
+                          accessibilityRole="button"
+                          accessibilityState={{ selected: active }}
+                          onPress={() => setSelectedSlotIso(sl.startsAt)}
+                          style={[styles.slotChip, active ? styles.slotChipActive : null]}
+                        >
+                          <Text style={[styles.slotText, active ? styles.slotTextActive : null]}>
+                            {formatLocalTime(sl.startsAt, timeZone)} · {sl.serviceName}
+                          </Text>
+                        </AppPressable>
+                      );
+                    })}
+                  </View>
+                )}
+              </View>
+
+              <View style={styles.card}>
+                <Text style={styles.sectionTitle}>
+                  {isEn ? "2. Guest details" : "2. Coordonnées client"}
+                </Text>
+                <Text style={styles.helperText}>
+                  {isEn
+                    ? "Provide at least a phone number or an email address."
+                    : "Renseignez au moins un numéro de téléphone ou une adresse e-mail."}
+                </Text>
+
+                <Text style={styles.inputLabel}>{isEn ? "Full name *" : "Nom complet *"}</Text>
+                <TextInput
+                  accessibilityLabel={isEn ? "Full name" : "Nom complet"}
+                  style={styles.input}
+                  value={name}
+                  onChangeText={setName}
+                  placeholder="Ex. Awa Koné"
+                  placeholderTextColor={tokens.textMuted}
+                  returnKeyType="next"
+                  onSubmitEditing={() => phoneRef.current?.focus()}
+                />
+
+                <Text style={styles.inputLabel}>
+                  {isEn
+                    ? "Phone (local CI or international E.164)"
+                    : "Téléphone (local 07… ou international +225…)"}
+                </Text>
+                <TextInput
+                  ref={phoneRef}
+                  accessibilityLabel={isEn ? "Phone number" : "Numéro de téléphone"}
+                  style={styles.input}
+                  value={phone}
+                  onChangeText={setPhone}
+                  placeholder="+225 07 01 02 03 04"
+                  placeholderTextColor={tokens.textMuted}
+                  keyboardType="phone-pad"
+                  autoCapitalize="none"
+                  returnKeyType="next"
+                  onSubmitEditing={() => emailRef.current?.focus()}
+                />
+
+                <Text style={styles.inputLabel}>
+                  {isEn
+                    ? "Email (optional if phone provided)"
+                    : "E-mail (optionnel si téléphone fourni)"}
+                </Text>
+                <TextInput
+                  ref={emailRef}
+                  accessibilityLabel={isEn ? "Email address" : "Adresse e-mail"}
+                  style={styles.input}
+                  value={email}
+                  onChangeText={setEmail}
+                  placeholder={isEn ? "guest@example.com" : "client@exemple.ci"}
+                  placeholderTextColor={tokens.textMuted}
+                  keyboardType="email-address"
+                  autoCapitalize="none"
+                  returnKeyType="next"
+                  onSubmitEditing={() => notesRef.current?.focus()}
+                />
+
+                <Text style={styles.inputLabel}>
+                  {isEn ? "Service notes (optional)" : "Notes de service (optionnel)"}
+                </Text>
+                <TextInput
+                  ref={notesRef}
+                  accessibilityLabel={isEn ? "Service notes" : "Notes de service"}
+                  style={styles.input}
+                  value={notes}
+                  onChangeText={setNotes}
+                  placeholder={
+                    isEn
+                      ? "Terrace, birthday, high chair..."
+                      : "Terrasse, anniversaire, chaise haute..."
+                  }
+                  placeholderTextColor={tokens.textMuted}
+                  returnKeyType="done"
+                  onSubmitEditing={() => void handleSubmit()}
+                />
+              </View>
+
+              <AppPressable
+                accessibilityRole="button"
+                accessibilityState={{
+                  disabled: submitting || !selectedSlotIso,
+                  busy: submitting,
+                }}
+                disabled={submitting || !selectedSlotIso}
+                onPress={() => void handleSubmit()}
+                style={[
+                  styles.submitBtn,
+                  submitting || !selectedSlotIso ? styles.disabledBtn : null,
+                ]}
+              >
+                {submitting ? (
+                  <ActivityIndicator color={tokens.onBrandAccent} />
+                ) : (
+                  <Text style={styles.submitBtnText}>
+                    {isEn ? "Create booking" : "Créer la réservation"}
+                  </Text>
+                )}
+              </AppPressable>
+            </>
+          )}
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -374,10 +464,14 @@ function createStyles(tokens: RosMobilePalette) {
       borderTopLeftRadius: ROS_RADIUS.xl,
       borderTopRightRadius: ROS_RADIUS.xl,
     },
+    tabletMax: {
+      maxWidth: 860,
+      width: "100%",
+      alignSelf: "center",
+    },
     content: {
       padding: ROS_SPACING.lg,
       gap: ROS_SPACING.md,
-      paddingBottom: 40,
     },
     closeBtn: {
       width: 44,
@@ -455,8 +549,18 @@ function createStyles(tokens: RosMobilePalette) {
       flexWrap: "wrap",
       gap: ROS_SPACING.sm,
     },
+    presetChip: {
+      minHeight: 38,
+      justifyContent: "center",
+      paddingHorizontal: 11,
+      paddingVertical: 6,
+      borderRadius: ROS_RADIUS.pill,
+      borderWidth: 1,
+      borderColor: tokens.border,
+      backgroundColor: tokens.surfaceSubtle,
+    },
     slotChip: {
-      minHeight: 40,
+      minHeight: 42,
       justifyContent: "center",
       paddingHorizontal: ROS_SPACING.md,
       paddingVertical: 9,

@@ -3,18 +3,19 @@ import { useRouter } from "expo-router";
 import React, { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   KeyboardAvoidingView,
   Platform,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
+  useWindowDimensions,
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { AppPressable } from "../../src/components/AppPressable";
 import { OfflineBanner } from "../../src/components/OfflineBanner";
+import { RestaurantStatusBanner } from "../../src/components/RestaurantStatusBanner";
 import { ScreenHeader } from "../../src/components/ScreenHeader";
 import { StatusBadge } from "../../src/components/StatusBadge";
 import { ApiClientError } from "../../src/lib/api-client";
@@ -24,9 +25,12 @@ import {
   CLOUD_API_PRESETS,
   resolveRestaurantLogoUri,
 } from "../../src/lib/config";
+import { confirmAction } from "../../src/lib/confirm-action";
 import {
   canAccessQrScanner,
+  formatPermissionLabel,
   formatRoleLabel,
+  getRestaurantStatusMeta,
 } from "../../src/lib/reservation-helpers";
 import { useMobilePreferences } from "../../src/theme/preferences-context";
 import {
@@ -38,6 +42,8 @@ import {
 
 export default function ProfileScreen() {
   const router = useRouter();
+  const { width: windowWidth } = useWindowDimensions();
+  const isTablet = windowWidth >= 768;
   const {
     api,
     me,
@@ -58,47 +64,43 @@ export default function ProfileScreen() {
   );
 
   const [switchingId, setSwitchingId] = useState<string | null>(null);
+  const [refreshingProfile, setRefreshingProfile] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const [errorText, setErrorText] = useState<string | null>(null);
   const [editingApi, setEditingApi] = useState(false);
   const [apiDraft, setApiDraft] = useState(apiBaseUrl);
   const [apiHealthMsg, setApiHealthMsg] = useState<string | null>(null);
+  const [apiHealthOk, setApiHealthOk] = useState<boolean>(true);
   const [testingApi, setTestingApi] = useState(false);
 
   useEffect(() => {
     setApiDraft(apiBaseUrl);
   }, [apiBaseUrl]);
 
-  async function applyAndTestApiUrl(nextRawUrl: string) {
-    setTestingApi(true);
-    setApiHealthMsg(null);
+  async function handleRefreshProfile() {
+    setRefreshingProfile(true);
+    setErrorText(null);
     try {
-      const saved = await setApiBaseUrl(nextRawUrl);
-      setApiDraft(saved);
-      const health = await api.checkHealth();
-      setApiHealthMsg(
-        isEn
-          ? `Server OK (${health.status}${health.appEnv ? ` · ${health.appEnv}` : ""})`
-          : `Serveur joignable (${health.status}${health.appEnv ? ` · ${health.appEnv}` : ""})`,
-      );
+      await refreshMe();
     } catch (err) {
-      setApiHealthMsg(
-        err instanceof Error
+      setErrorText(
+        err instanceof ApiClientError || err instanceof Error
           ? err.message
           : isEn
-            ? "Unable to reach API server."
-            : "Serveur API injoignable.",
+            ? "Unable to refresh account."
+            : "Impossible d'actualiser le profil.",
       );
     } finally {
-      setTestingApi(false);
+      setRefreshingProfile(false);
     }
   }
 
-  function handleSaveAndTestApi() {
+  async function handleSaveAndTestApi() {
     let secured: string;
     try {
       secured = assertSecureRemoteApiUrl(apiDraft, locale);
     } catch (err) {
+      setApiHealthOk(false);
       setApiHealthMsg(
         err instanceof Error
           ? err.message
@@ -109,25 +111,63 @@ export default function ProfileScreen() {
       return;
     }
 
-    if (secured !== apiBaseUrl) {
-      Alert.alert(
-        isEn ? "Change API server?" : "Changer de serveur API ?",
-        isEn
-          ? "Switching environments will sign you out and clear the local offline cache."
-          : "Changer d'environnement va vous déconnecter et effacer le cache hors-ligne local.",
-        [
-          { text: isEn ? "Cancel" : "Annuler", style: "cancel" },
-          {
-            text: isEn ? "Switch & sign out" : "Changer & déconnecter",
-            style: "destructive",
-            onPress: () => void applyAndTestApiUrl(secured),
-          },
-        ],
-      );
-      return;
-    }
+    // Étape 1 : sonde `/api/v1/health` sur l'URL cible AVANT toute modification de session ou de cache
+    setTestingApi(true);
+    setApiHealthMsg(null);
+    try {
+      const health = await api.checkHealthAtUrl(secured);
+      const statusSummary = isEn
+        ? `Server OK (${health.status}${health.appEnv ? ` · ${health.appEnv}` : ""})`
+        : `Serveur joignable (${health.status}${health.appEnv ? ` · ${health.appEnv}` : ""})`;
 
-    void applyAndTestApiUrl(secured);
+      if (secured === apiBaseUrl) {
+        const saved = await setApiBaseUrl(secured);
+        setApiDraft(saved);
+        setApiHealthOk(true);
+        setApiHealthMsg(statusSummary);
+        return;
+      }
+
+      // Étape 2 : le serveur cible répond bien -> demander confirmation avant de basculer et déconnecter
+      confirmAction({
+        title: isEn ? "Change API server?" : "Changer de serveur API ?",
+        message: isEn
+          ? `${statusSummary}.\nSwitching environments will sign you out and clear the local offline cache.`
+          : `${statusSummary}.\nChanger d'environnement va vous déconnecter et effacer le cache hors-ligne local.`,
+        confirmLabel: isEn ? "Switch & sign out" : "Changer & déconnecter",
+        cancelLabel: isEn ? "Cancel" : "Annuler",
+        destructive: true,
+        onConfirm: () => {
+          void setApiBaseUrl(secured)
+            .then((saved) => {
+              setApiDraft(saved);
+              setApiHealthOk(true);
+              setApiHealthMsg(statusSummary);
+            })
+            .catch((applyErr) => {
+              setApiHealthOk(false);
+              setApiHealthMsg(
+                applyErr instanceof Error
+                  ? applyErr.message
+                  : isEn
+                    ? "Unable to save API URL."
+                    : "Impossible d'enregistrer l'URL API.",
+              );
+            });
+        },
+      });
+    } catch (err) {
+      setApiHealthOk(false);
+      setApiHealthMsg(
+        err instanceof Error
+          ? err.message
+          : isEn
+            ? "Unable to reach API server — current session preserved."
+            : "Serveur API injoignable — votre session actuelle est préservée.",
+      );
+    } finally {
+      setTestingApi(false);
+    }
   }
 
   const activeLogoUri = resolveRestaurantLogoUri(activeRestaurant?.logoUrl, apiBaseUrl);
@@ -152,23 +192,19 @@ export default function ProfileScreen() {
   }
 
   function confirmSignOut() {
-    Alert.alert(
-      isEn ? "Sign out?" : "Se déconnecter ?",
-      isEn
+    confirmAction({
+      title: isEn ? "Sign out?" : "Se déconnecter ?",
+      message: isEn
         ? "This will clear the offline cache stored on this device."
         : "Le cache hors-ligne stocké sur cet appareil sera effacé.",
-      [
-        { text: isEn ? "Cancel" : "Annuler", style: "cancel" },
-        {
-          text: isEn ? "Sign out" : "Se déconnecter",
-          style: "destructive",
-          onPress: () => {
-            setSigningOut(true);
-            void signOut().finally(() => setSigningOut(false));
-          },
-        },
-      ],
-    );
+      confirmLabel: isEn ? "Sign out" : "Se déconnecter",
+      cancelLabel: isEn ? "Cancel" : "Annuler",
+      destructive: true,
+      onConfirm: () => {
+        setSigningOut(true);
+        void signOut().finally(() => setSigningOut(false));
+      },
+    });
   }
 
   return (
@@ -178,14 +214,20 @@ export default function ProfileScreen() {
         subtitle={me?.user.email ?? ""}
         logoUri={activeLogoUri}
         rightSlot={
-          <Pressable
+          <AppPressable
             accessibilityRole="button"
             accessibilityLabel={isEn ? "Refresh account" : "Actualiser le profil"}
-            onPress={() => void refreshMe().catch(() => undefined)}
+            accessibilityState={{ disabled: refreshingProfile, busy: refreshingProfile }}
+            disabled={refreshingProfile}
+            onPress={() => void handleRefreshProfile()}
             style={styles.refreshBtn}
           >
-            <Ionicons name="refresh" size={18} color={tokens.brandGold} />
-          </Pressable>
+            {refreshingProfile ? (
+              <ActivityIndicator size="small" color={tokens.brandGold} />
+            ) : (
+              <Ionicons name="refresh" size={18} color={tokens.brandGold} />
+            )}
+          </AppPressable>
         }
       />
 
@@ -195,9 +237,13 @@ export default function ProfileScreen() {
       >
         <ScrollView
           style={styles.body}
-          contentContainerStyle={styles.content}
+          contentContainerStyle={[
+            styles.content,
+            isTablet ? styles.contentTablet : null,
+          ]}
           keyboardShouldPersistTaps="handled"
         >
+          <RestaurantStatusBanner />
           <OfflineBanner timeZone={activeRestaurant?.timezone ?? "Africa/Abidjan"} />
 
           {errorText ? (
@@ -211,7 +257,7 @@ export default function ProfileScreen() {
               {isEn ? "Operations & Multi-Venue Hub" : "Outils Salle & Direction Groupe"}
             </Text>
             {allowQrScanner ? (
-              <Pressable
+              <AppPressable
                 accessibilityRole="button"
                 onPress={() => router.push("/scanner")}
                 style={styles.restRow}
@@ -223,9 +269,9 @@ export default function ProfileScreen() {
                   <Text style={styles.restMeta}>ROS-… · EVT-… · PASS-…</Text>
                 </View>
                 <Ionicons name="qr-code-outline" size={20} color={tokens.brandPrimary} />
-              </Pressable>
+              </AppPressable>
             ) : null}
-            <Pressable
+            <AppPressable
               accessibilityRole="button"
               onPress={() => router.push("/menu-86")}
               style={styles.restRow}
@@ -239,9 +285,9 @@ export default function ProfileScreen() {
                 </Text>
               </View>
               <Ionicons name="restaurant-outline" size={20} color={tokens.brandPrimary} />
-            </Pressable>
+            </AppPressable>
             {hasMultipleVenues ? (
-              <Pressable
+              <AppPressable
                 accessibilityRole="button"
                 onPress={() => router.push("/group")}
                 style={styles.restRow}
@@ -259,7 +305,7 @@ export default function ProfileScreen() {
                   </Text>
                 </View>
                 <Ionicons name="business-outline" size={20} color={tokens.brandPrimary} />
-              </Pressable>
+              </AppPressable>
             ) : null}
           </View>
 
@@ -270,7 +316,7 @@ export default function ProfileScreen() {
             <View style={styles.prefRow}>
               <Text style={styles.prefLabel}>{isEn ? "Theme" : "Thème"}</Text>
               <View style={styles.segment}>
-                <Pressable
+                <AppPressable
                   accessibilityRole="button"
                   accessibilityState={{ selected: theme === "light" }}
                   onPress={() => setTheme("light")}
@@ -289,8 +335,8 @@ export default function ProfileScreen() {
                   >
                     {isEn ? "Light" : "Clair"}
                   </Text>
-                </Pressable>
-                <Pressable
+                </AppPressable>
+                <AppPressable
                   accessibilityRole="button"
                   accessibilityState={{ selected: theme === "dark" }}
                   onPress={() => setTheme("dark")}
@@ -309,14 +355,14 @@ export default function ProfileScreen() {
                   >
                     {isEn ? "Dark" : "Sombre"}
                   </Text>
-                </Pressable>
+                </AppPressable>
               </View>
             </View>
 
             <View style={styles.prefRow}>
               <Text style={styles.prefLabel}>{isEn ? "Language" : "Langue"}</Text>
               <View style={styles.segment}>
-                <Pressable
+                <AppPressable
                   accessibilityRole="button"
                   accessibilityState={{ selected: locale === "fr" }}
                   onPress={() => setLocale("fr")}
@@ -330,8 +376,8 @@ export default function ProfileScreen() {
                   >
                     Français
                   </Text>
-                </Pressable>
-                <Pressable
+                </AppPressable>
+                <AppPressable
                   accessibilityRole="button"
                   accessibilityState={{ selected: locale === "en" }}
                   onPress={() => setLocale("en")}
@@ -345,7 +391,7 @@ export default function ProfileScreen() {
                   >
                     English
                   </Text>
-                </Pressable>
+                </AppPressable>
               </View>
             </View>
           </View>
@@ -393,17 +439,33 @@ export default function ProfileScreen() {
             {(me?.restaurants ?? []).map((rest) => {
               const isCurrent = rest.id === activeRestaurant?.id;
               const isSwitching = switchingId === rest.id;
+              const statusMeta = getRestaurantStatusMeta(rest.status, tokens, locale);
               return (
-                <Pressable
+                <AppPressable
                   key={rest.id}
                   accessibilityRole="button"
-                  accessibilityState={{ selected: isCurrent, disabled: isCurrent || Boolean(switchingId) }}
+                  accessibilityState={{
+                    selected: isCurrent,
+                    disabled: isCurrent || Boolean(switchingId),
+                  }}
                   disabled={isCurrent || Boolean(switchingId)}
                   onPress={() => void handleSwitchRestaurant(rest.id)}
                   style={[styles.restRow, isCurrent ? styles.restRowActive : null]}
                 >
                   <View style={styles.restInfo}>
-                    <Text style={styles.restName}>{rest.name}</Text>
+                    <View style={styles.restTitleRow}>
+                      <Text style={styles.restName} numberOfLines={1}>
+                        {rest.name}
+                      </Text>
+                      {rest.status !== "active" ? (
+                        <StatusBadge
+                          label={statusMeta.label}
+                          color={statusMeta.color}
+                          bgColor={statusMeta.bgColor}
+                          borderColor={statusMeta.borderColor}
+                        />
+                      ) : null}
+                    </View>
                     <Text style={styles.restMeta}>
                       {rest.currentPlanCode.toUpperCase()} ·{" "}
                       {formatRoleLabel(rest.roleCode, locale)} · {rest.timezone}
@@ -416,7 +478,7 @@ export default function ProfileScreen() {
                   ) : (
                     <Text style={styles.switchLink}>{isEn ? "Switch" : "Basculer"}</Text>
                   )}
-                </Pressable>
+                </AppPressable>
               );
             })}
           </View>
@@ -431,7 +493,9 @@ export default function ProfileScreen() {
               <View style={styles.permList}>
                 {activeRestaurant.permissions.map((perm) => (
                   <View key={perm} style={styles.permChip}>
-                    <Text style={styles.permText}>{perm}</Text>
+                    <Text style={styles.permText}>
+                      {formatPermissionLabel(perm, locale)}
+                    </Text>
                   </View>
                 ))}
               </View>
@@ -443,7 +507,7 @@ export default function ProfileScreen() {
               <Text style={styles.sectionTitle}>
                 {isEn ? "API Environment" : "Environnement API"}
               </Text>
-              <Pressable
+              <AppPressable
                 accessibilityRole="button"
                 onPress={() => {
                   setApiDraft(apiBaseUrl);
@@ -461,7 +525,7 @@ export default function ProfileScreen() {
                       ? "Test / Edit"
                       : "Tester / Modifier"}
                 </Text>
-              </Pressable>
+              </AppPressable>
             </View>
             <Text style={styles.apiUrl}>{apiBaseUrl}</Text>
             <Text style={styles.apiHint}>
@@ -473,41 +537,40 @@ export default function ProfileScreen() {
             {editingApi ? (
               <View style={styles.apiEditBox}>
                 <View style={styles.badgeRow}>
-                  <Pressable
+                  <AppPressable
                     accessibilityRole="button"
                     onPress={() => setApiDraft(CLOUD_API_PRESETS.staging)}
                     style={styles.presetChip}
                   >
-                    <Text style={styles.permText}>
-                      {isEn ? "Staging Cloud" : "Staging Cloud"}
-                    </Text>
-                  </Pressable>
-                  <Pressable
+                    <Text style={styles.permText}>Staging Cloud</Text>
+                  </AppPressable>
+                  <AppPressable
                     accessibilityRole="button"
                     onPress={() => setApiDraft(CLOUD_API_PRESETS.production)}
                     style={styles.presetChip}
                   >
-                    <Text style={styles.permText}>
-                      {isEn ? "Production Cloud" : "Production Cloud"}
-                    </Text>
-                  </Pressable>
+                    <Text style={styles.permText}>Production Cloud</Text>
+                  </AppPressable>
                 </View>
                 <TextInput
+                  accessibilityLabel={
+                    isEn ? "API server base URL" : "URL de base du serveur API"
+                  }
                   value={apiDraft}
                   onChangeText={setApiDraft}
                   autoCapitalize="none"
                   autoCorrect={false}
                   keyboardType="url"
                   returnKeyType="done"
-                  onSubmitEditing={handleSaveAndTestApi}
+                  onSubmitEditing={() => void handleSaveAndTestApi()}
                   placeholder="https://..."
                   placeholderTextColor={tokens.textMuted}
                   style={styles.apiInput}
                 />
-                <Pressable
+                <AppPressable
                   accessibilityRole="button"
                   accessibilityState={{ disabled: testingApi, busy: testingApi }}
-                  onPress={handleSaveAndTestApi}
+                  onPress={() => void handleSaveAndTestApi()}
                   disabled={testingApi}
                   style={styles.apiTestBtn}
                 >
@@ -515,12 +578,18 @@ export default function ProfileScreen() {
                     <ActivityIndicator size="small" color={tokens.onBrandAccent} />
                   ) : (
                     <Text style={styles.apiTestBtnText}>
-                      {isEn ? "Save & test /health" : "Enregistrer & tester /health"}
+                      {isEn ? "Test /health & Save" : "Tester /health & Enregistrer"}
                     </Text>
                   )}
-                </Pressable>
+                </AppPressable>
                 {apiHealthMsg ? (
-                  <Text accessibilityLiveRegion="polite" style={styles.apiHint}>
+                  <Text
+                    accessibilityLiveRegion="polite"
+                    style={[
+                      styles.apiHealthStatus,
+                      { color: apiHealthOk ? tokens.success : tokens.danger },
+                    ]}
+                  >
                     {apiHealthMsg}
                   </Text>
                 ) : null}
@@ -528,7 +597,7 @@ export default function ProfileScreen() {
             ) : null}
           </View>
 
-          <Pressable
+          <AppPressable
             accessibilityRole="button"
             accessibilityState={{ disabled: signingOut, busy: signingOut }}
             onPress={confirmSignOut}
@@ -543,7 +612,7 @@ export default function ProfileScreen() {
                 <Text style={styles.logoutText}>{isEn ? "Sign out" : "Se déconnecter"}</Text>
               </>
             )}
-          </Pressable>
+          </AppPressable>
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -569,6 +638,11 @@ function createStyles(tokens: RosMobilePalette) {
       padding: ROS_SPACING.lg,
       gap: ROS_SPACING.md,
       paddingBottom: 36,
+    },
+    contentTablet: {
+      width: "100%",
+      maxWidth: 860,
+      alignSelf: "center",
     },
     refreshBtn: {
       width: 44,
@@ -665,6 +739,7 @@ function createStyles(tokens: RosMobilePalette) {
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "space-between",
+      gap: ROS_SPACING.sm,
       padding: ROS_SPACING.md,
       borderRadius: ROS_RADIUS.md,
       borderWidth: 1,
@@ -678,6 +753,12 @@ function createStyles(tokens: RosMobilePalette) {
     restInfo: {
       flex: 1,
       gap: 2,
+    },
+    restTitleRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      flexWrap: "wrap",
+      gap: 6,
     },
     restName: {
       fontFamily: ROS_FONTS.extrabold,
@@ -709,8 +790,8 @@ function createStyles(tokens: RosMobilePalette) {
       borderWidth: 1,
       borderColor: tokens.border,
       borderRadius: ROS_RADIUS.sm,
-      paddingHorizontal: 8,
-      paddingVertical: 4,
+      paddingHorizontal: 9,
+      paddingVertical: 5,
     },
     presetChip: {
       minHeight: 40,
@@ -736,6 +817,11 @@ function createStyles(tokens: RosMobilePalette) {
       fontFamily: ROS_FONTS.regular,
       fontSize: 12,
       color: tokens.textMuted,
+      lineHeight: 17,
+    },
+    apiHealthStatus: {
+      fontFamily: ROS_FONTS.bold,
+      fontSize: 12,
       lineHeight: 17,
     },
     apiEditBox: {

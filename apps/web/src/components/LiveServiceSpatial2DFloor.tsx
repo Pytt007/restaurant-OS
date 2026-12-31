@@ -219,9 +219,25 @@ export function LiveServiceSpatial2DFloor({
                 // Palette temps réel haute lisibilité (clair & sombre)
                 let fill = "#FFFFFF";
                 let stroke = "#16A34A";
-                let statusText = tr("Libre", "Free");
+                let statusText = table.nextReservationAt
+                  ? `${tr("Libre →", "Free →")} ${formatShortTime(
+                      table.nextReservationAt,
+                      timezone,
+                      locale,
+                    )}`
+                  : tr("Libre", "Free");
                 let statusColor = "#15803D";
-                let subText = `${table.minCapacity}–${table.maxCapacity} ${tr("p.", "g.")}`;
+                let subText = table.nextReservationAt
+                  ? `${tr("2e serv.", "Next")} ${formatShortTime(
+                      table.nextReservationAt,
+                      timezone,
+                      locale,
+                    )}${
+                      table.nextReservationPartySize
+                        ? ` (${table.nextReservationPartySize}p)`
+                        : ""
+                    }`
+                  : `${table.minCapacity}–${table.maxCapacity} ${tr("p.", "g.")}`;
 
                 if (table.liveStatus === "seated") {
                   fill = "#FFF4E5";

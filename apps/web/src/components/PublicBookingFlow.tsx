@@ -5,8 +5,15 @@ import {
   formatDepositXof,
   GuestDepositPaymentCard,
 } from "@/components/GuestDepositPaymentCard";
+import { LocalQrCodeBadge } from "@/components/LocalQrCodeBadge";
 import { PublicWaitlistCard } from "@/components/PublicWaitlistCard";
 import { RestaurantAvatar } from "@/components/RestaurantAvatar";
+import {
+  buildGoogleCalendarUrl,
+  buildReservationIcsContent,
+  loadSavedGuestContact,
+  persistOrClearGuestContact,
+} from "@/lib/guest-calendar-and-memory";
 import { getIntlLocale, useI18n } from "@/lib/i18n";
 import type {
   PublicDepositPolicyDto,
@@ -211,6 +218,18 @@ export function PublicBookingFlow({
   const [phoneSuggestion, setPhoneSuggestion] = useState<string | null>(null);
   const [guestEmail, setGuestEmail] = useState<string>("");
   const [guestNotes, setGuestNotes] = useState<string>("");
+  const [rememberContact, setRememberContact] = useState<boolean>(false);
+
+  // Pré-remplissage local opt-in (strictement nom/téléphone/e-mail, jamais de jeton privé DEC-069)
+  useEffect(() => {
+    const saved = loadSavedGuestContact();
+    if (saved) {
+      if (saved.name) setGuestName((prev) => prev || saved.name);
+      if (saved.phone) setGuestPhone((prev) => prev || saved.phone);
+      if (saved.email) setGuestEmail((prev) => prev || saved.email);
+      setRememberContact(true);
+    }
+  }, []);
 
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -399,6 +418,12 @@ export function PublicBookingFlow({
         return;
       }
 
+      persistOrClearGuestContact(rememberContact, {
+        name: guestName.trim(),
+        phone: normalizedPhone ?? guestPhone.trim(),
+        email: guestEmail.trim(),
+      });
+
       volatilePrivateLinkRef.current = json.data.privateLink ?? null;
       setBookingResult({
         reservationReference: json.data.reservationReference,
@@ -444,6 +469,28 @@ export function PublicBookingFlow({
     } else {
       window.location.assign(link);
     }
+  }
+
+  function handleDownloadCalendarIcs(res: BookingResult) {
+    if (typeof window === "undefined") return;
+    const ics = buildReservationIcsContent({
+      reference: res.reservationReference,
+      restaurantName: restaurant.name,
+      startsAtIso: res.startsAt,
+      endsAtIso: res.endsAt,
+      partySize: res.partySize,
+      serviceName: res.serviceName,
+      locale,
+    });
+    const blob = new Blob([ics], { type: "text/calendar;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `reservation-${res.reservationReference}.ics`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1500);
   }
 
   function handleResetForNewBooking() {
@@ -648,6 +695,55 @@ export function PublicBookingFlow({
               ) : null}
             </div>
           ) : null}
+
+          {/* Pass QR d'accueil immédiat (100 % local, contient uniquement la référence ROS-…) + Ajout Calendrier 1-clic */}
+          <div className="mt-5 grid grid-cols-1 items-center gap-4 rounded-[var(--ros-radius-panel)] border border-[var(--ros-border)] bg-[var(--ros-bg)] p-4 sm:grid-cols-[auto_1fr] print:hidden">
+            <div className="flex justify-center">
+              <LocalQrCodeBadge
+                value={bookingResult.reservationReference}
+                size={128}
+                downloadFilename={`pass-${bookingResult.reservationReference}.png`}
+                showDownload={true}
+              />
+            </div>
+            <div className="flex flex-col gap-2.5 text-left">
+              <div>
+                <p className="text-xs font-extrabold tracking-wide text-[var(--ros-ink)] uppercase">
+                  {tr("Pass QR d'accueil & Agenda", "Check-in QR Pass & Calendar")}
+                </p>
+                <p className="mt-1 text-xs leading-relaxed text-[var(--ros-text-muted)]">
+                  {tr(
+                    "Présentez ce QR Code à l'hôtesse en arrivant pour un accueil en 1 seconde, et ajoutez le créneau à votre calendrier pour recevoir un rappel automatique.",
+                    "Show this QR code to the host upon arrival for 1-second check-in, and save the date to your calendar for an automatic reminder.",
+                  )}
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <ActionButton
+                  variant="secondary"
+                  onClick={() => handleDownloadCalendarIcs(bookingResult)}
+                >
+                  {tr("📅 Apple / Outlook (.ics)", "📅 Apple / Outlook (.ics)")}
+                </ActionButton>
+                <a
+                  href={buildGoogleCalendarUrl({
+                    reference: bookingResult.reservationReference,
+                    restaurantName: restaurant.name,
+                    startsAtIso: bookingResult.startsAt,
+                    endsAtIso: bookingResult.endsAt,
+                    partySize: bookingResult.partySize,
+                    serviceName: bookingResult.serviceName,
+                    locale,
+                  })}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex min-h-[40px] items-center justify-center rounded-[var(--ros-radius-control)] border border-[var(--ros-border)] bg-[var(--ros-surface)] px-3.5 py-2 text-xs font-bold text-[var(--ros-ink)] transition hover:border-[var(--ros-brand-primary)] sm:text-sm"
+                >
+                  {tr("📅 Google Calendar ↗", "📅 Google Calendar ↗")}
+                </a>
+              </div>
+            </div>
+          </div>
 
           <div className="mt-5 flex flex-wrap justify-center gap-2 print:hidden">
             <ActionButton variant="secondary" onClick={() => window.print()}>
@@ -1143,6 +1239,31 @@ export function PublicBookingFlow({
                   )}
                 </button>
               )}
+
+              <div className="flex items-center gap-2">
+                <input
+                  id="pub-remember-contact"
+                  type="checkbox"
+                  checked={rememberContact}
+                  onChange={(e) => {
+                    const next = e.target.checked;
+                    setRememberContact(next);
+                    if (!next) {
+                      persistOrClearGuestContact(false, { name: "", phone: "", email: "" });
+                    }
+                  }}
+                  className="h-4 w-4 cursor-pointer accent-[#FF8604]"
+                />
+                <label
+                  htmlFor="pub-remember-contact"
+                  className="cursor-pointer text-xs font-medium text-[var(--ros-text-muted)]"
+                >
+                  {tr(
+                    "Se souvenir de mon nom et de mon téléphone sur cet appareil",
+                    "Remember my name and phone on this device",
+                  )}
+                </label>
+              </div>
 
               {restaurant.depositPolicy?.enabled &&
               partySize >= restaurant.depositPolicy.minPartySize ? (

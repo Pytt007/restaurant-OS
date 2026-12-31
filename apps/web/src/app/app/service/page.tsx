@@ -22,6 +22,7 @@ import {
   PageHeader,
   StatusBadge,
 } from "@ros/ui";
+import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 
 function formatShortTime(iso: string, timeZone: string, locale: "fr" | "en"): string {
@@ -71,30 +72,35 @@ export default function LiveServiceTabletPage() {
     message: string;
   } | null>(null);
 
-  const loadSnapshot = useCallback(async () => {
-    if (!restaurantId) return;
-    setLoading(true);
-    try {
-      const res = await fetch(`/api/v1/restaurants/${restaurantId}/live-service`, {
-        cache: "no-store",
-      });
-      const json = (await res.json().catch(() => ({}))) as {
-        data?: LiveServiceSnapshotData;
-        error?: { message?: string };
-      };
-      if (!res.ok || !json.data) {
-        throw new Error(json.error?.message ?? "Impossible de charger le service en direct.");
+  const loadSnapshot = useCallback(
+    async (silent = false) => {
+      if (!restaurantId) return;
+      if (!silent) setLoading(true);
+      try {
+        const res = await fetch(`/api/v1/restaurants/${restaurantId}/live-service`, {
+          cache: "no-store",
+        });
+        const json = (await res.json().catch(() => ({}))) as {
+          data?: LiveServiceSnapshotData;
+          error?: { message?: string };
+        };
+        if (!res.ok || !json.data) {
+          throw new Error(json.error?.message ?? "Impossible de charger le service en direct.");
+        }
+        setSnapshot(json.data);
+      } catch (err) {
+        if (!silent) {
+          setFeedback({
+            type: "danger",
+            message: err instanceof Error ? err.message : "Erreur réseau.",
+          });
+        }
+      } finally {
+        if (!silent) setLoading(false);
       }
-      setSnapshot(json.data);
-    } catch (err) {
-      setFeedback({
-        type: "danger",
-        message: err instanceof Error ? err.message : "Erreur réseau.",
-      });
-    } finally {
-      setLoading(false);
-    }
-  }, [restaurantId]);
+    },
+    [restaurantId],
+  );
 
   useEffect(() => {
     void loadSnapshot();
@@ -120,9 +126,21 @@ export default function LiveServiceTabletPage() {
   useEffect(() => {
     if (!autoRefresh || !restaurantId) return;
     const id = window.setInterval(() => {
-      void loadSnapshot();
-    }, 20_000);
-    return () => window.clearInterval(id);
+      if (typeof document !== "undefined" && document.visibilityState !== "visible") {
+        return;
+      }
+      void loadSnapshot(true);
+    }, 8_000);
+    const onVisChange = () => {
+      if (typeof document !== "undefined" && document.visibilityState === "visible") {
+        void loadSnapshot(true);
+      }
+    };
+    document.addEventListener("visibilitychange", onVisChange);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener("visibilitychange", onVisChange);
+    };
   }, [autoRefresh, restaurantId, loadSnapshot]);
 
   const visibleTables = useMemo(() => {
@@ -528,7 +546,7 @@ export default function LiveServiceTabletPage() {
                 onClick={() => setAutoRefresh((v) => !v)}
               >
                 {autoRefresh
-                  ? tr("● Direct auto (20 s)", "● Live auto (20s)")
+                  ? tr("● Direct auto (8 s)", "● Live auto (8s)")
                   : tr("Direct en pause", "Auto-refresh paused")}
               </ActionButton>
               <ActionButton
@@ -936,6 +954,13 @@ export default function LiveServiceTabletPage() {
                         {tr("☷ Grille", "☷ Grid")}
                       </button>
                     </div>
+
+                    <Link
+                      href="/app/salle"
+                      className="inline-flex min-h-[30px] items-center rounded-[8px] border border-[var(--ros-border)] bg-[var(--ros-bg)] px-2.5 py-1 text-xs font-bold text-[var(--ros-ink)] transition hover:border-[var(--ros-brand-primary)] hover:text-[var(--ros-brand-primary)]"
+                    >
+                      {tr("✎ Éditer le plan", "✎ Edit floor")}
+                    </Link>
                   </div>
                 </div>
 
@@ -1070,9 +1095,37 @@ export default function LiveServiceTabletPage() {
 
                           <div className="mt-2">
                             {table.liveStatus === "free" ? (
-                              <p className="text-xs font-semibold text-[var(--ros-success)]">
-                                {tr("Libre", "Free")}
-                              </p>
+                              <>
+                                <p className="text-xs font-semibold text-[var(--ros-success)]">
+                                  {table.nextReservationAt
+                                    ? tr(
+                                        `Libre jusqu'à ${formatShortTime(
+                                          table.nextReservationAt,
+                                          snapshot.restaurant.timezone,
+                                          locale,
+                                        )}`,
+                                        `Free until ${formatShortTime(
+                                          table.nextReservationAt,
+                                          snapshot.restaurant.timezone,
+                                          locale,
+                                        )}`,
+                                      )
+                                    : tr("Libre", "Free")}
+                                </p>
+                                {table.nextReservationAt ? (
+                                  <p className="truncate text-[11px] text-[var(--ros-text-muted)]">
+                                    {tr("Prochain service :", "Next booking:")}{" "}
+                                    {formatShortTime(
+                                      table.nextReservationAt,
+                                      snapshot.restaurant.timezone,
+                                      locale,
+                                    )}
+                                    {table.nextReservationPartySize
+                                      ? ` (${table.nextReservationPartySize}p)`
+                                      : ""}
+                                  </p>
+                                ) : null}
+                              </>
                             ) : table.liveStatus === "blocked" ? (
                               <p className="truncate text-xs font-semibold text-[var(--ros-danger)]">
                                 {table.blockReason ?? tr("Bloquée", "Blocked")}
@@ -1130,10 +1183,31 @@ export default function LiveServiceTabletPage() {
                     {selectedTable.liveStatus === "free" ? (
                       <div className="mt-3 flex flex-col gap-2.5">
                         <p className="text-xs text-[var(--ros-text-muted)]">
-                          {tr(
-                            "Cette table est libre immédiatement.",
-                            "This table is free right now.",
-                          )}
+                          {selectedTable.nextReservationAt
+                            ? tr(
+                                `Cette table est libre jusqu'à ${formatShortTime(
+                                  selectedTable.nextReservationAt,
+                                  snapshot.restaurant.timezone,
+                                  locale,
+                                )} (réservée ensuite${
+                                  selectedTable.nextReservationPartySize
+                                    ? ` pour ${selectedTable.nextReservationPartySize} pers.`
+                                    : ""
+                                }).`,
+                                `This table is free until ${formatShortTime(
+                                  selectedTable.nextReservationAt,
+                                  snapshot.restaurant.timezone,
+                                  locale,
+                                )} (booked afterwards${
+                                  selectedTable.nextReservationPartySize
+                                    ? ` for ${selectedTable.nextReservationPartySize} guests`
+                                    : ""
+                                }).`,
+                              )
+                            : tr(
+                                "Cette table est libre immédiatement pour toute la soirée.",
+                                "This table is free right now with no later booking tonight.",
+                              )}
                         </p>
                         {snapshot.permissions.canCreateWalkIn ? (
                           <ActionButton

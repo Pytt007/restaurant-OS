@@ -314,6 +314,8 @@ export const liveFloorTableItemSchema = z.object({
   elapsedSeatedMinutes: z.number().int().nonnegative().nullable(),
   activeReservationId: z.string().uuid().nullable(),
   blockReason: z.string().nullable(),
+  nextReservationAt: z.string().datetime().nullable().optional(),
+  nextReservationPartySize: z.number().int().positive().nullable().optional(),
 });
 export type LiveFloorTableItemDto = z.infer<typeof liveFloorTableItemSchema>;
 

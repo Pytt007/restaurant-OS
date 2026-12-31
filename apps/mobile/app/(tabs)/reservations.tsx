@@ -20,6 +20,11 @@ import { StatusBadge } from "../../src/components/StatusBadge";
 import { ApiClientError } from "../../src/lib/api-client";
 import { useAuth } from "../../src/lib/auth-context";
 import {
+  filterOfflineReservations,
+  loadOfflineSnapshot,
+  saveOfflineSnapshot,
+} from "../../src/lib/offline-snapshot-cache";
+import {
   formatLocalDate,
   formatLocalTime,
   getReservationStateMeta,
@@ -57,6 +62,7 @@ export default function ReservationsListScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [errorText, setErrorText] = useState<string | null>(null);
+  const [offlineCachedAtIso, setOfflineCachedAtIso] = useState<string | null>(null);
 
   useEffect(() => {
     setSelectedDate(formatLocalDate(new Date(), timeZone));
@@ -83,12 +89,48 @@ export default function ReservationsListScreen() {
         }
         const res = await api.listReservations(activeRestaurant.id, query);
         setItems(res.reservations);
+        setOfflineCachedAtIso(null);
+        if (trimmedSearch.length === 0) {
+          void saveOfflineSnapshot(
+            "reservations",
+            `${activeRestaurant.id}_${selectedDate}_${stateFilter}`,
+            res.reservations,
+          );
+          if (stateFilter === "active" || stateFilter === "all") {
+            void saveOfflineSnapshot(
+              "reservations_base",
+              `${activeRestaurant.id}_${selectedDate}`,
+              res.reservations,
+            );
+          }
+        }
       } catch (err) {
-        setErrorText(
-          err instanceof ApiClientError || err instanceof Error
-            ? err.message
-            : "Impossible de charger les réservations.",
+        const exactCached = await loadOfflineSnapshot<OperationalReservationItem[]>(
+          "reservations",
+          `${activeRestaurant.id}_${selectedDate}_${stateFilter}`,
         );
+        const baseCached =
+          exactCached ??
+          (await loadOfflineSnapshot<OperationalReservationItem[]>(
+            "reservations_base",
+            `${activeRestaurant.id}_${selectedDate}`,
+          ));
+        if (baseCached) {
+          setItems(
+            filterOfflineReservations(baseCached.payload, {
+              stateFilter,
+              searchText,
+            }),
+          );
+          setOfflineCachedAtIso(baseCached.cachedAtIso);
+          setErrorText(null);
+        } else {
+          setErrorText(
+            err instanceof ApiClientError || err instanceof Error
+              ? err.message
+              : "Impossible de charger les réservations.",
+          );
+        }
       } finally {
         setLoading(false);
         setRefreshing(false);
@@ -188,6 +230,13 @@ export default function ReservationsListScreen() {
             />
           }
         >
+          {offlineCachedAtIso ? (
+            <Text style={styles.offlineBanner}>
+              {isEn
+                ? `⚡ Offline cache · Last sync ${formatLocalTime(offlineCachedAtIso, timeZone)}`
+                : `⚡ Mode hors-ligne · Dernière synchro ${formatLocalTime(offlineCachedAtIso, timeZone)}`}
+            </Text>
+          ) : null}
           {errorText ? <Text style={styles.errorBox}>{errorText}</Text> : null}
 
           {loading && items.length === 0 ? (
@@ -339,6 +388,17 @@ function createStyles(tokens: RosMobilePalette) {
       borderRadius: ROS_RADIUS.md,
       fontSize: 13,
       fontWeight: "600",
+    },
+    offlineBanner: {
+      backgroundColor: tokens.brandCream,
+      borderColor: tokens.pendingBorder,
+      borderWidth: 1,
+      color: tokens.brandPrimary,
+      paddingVertical: 8,
+      paddingHorizontal: ROS_SPACING.md,
+      borderRadius: ROS_RADIUS.md,
+      fontSize: 12,
+      fontWeight: "700",
     },
     card: {
       backgroundColor: tokens.surface,

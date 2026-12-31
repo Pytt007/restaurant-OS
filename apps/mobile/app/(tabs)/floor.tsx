@@ -24,8 +24,12 @@ import { ScreenHeader } from "../../src/components/ScreenHeader";
 import { StatusBadge } from "../../src/components/StatusBadge";
 import { ApiClientError } from "../../src/lib/api-client";
 import { useAuth } from "../../src/lib/auth-context";
+import {
+  loadOfflineSnapshot,
+  saveOfflineSnapshot,
+} from "../../src/lib/offline-snapshot-cache";
 import { formatXofMobile } from "../../src/lib/qr-code-parser";
-import { formatLocalDate } from "../../src/lib/reservation-helpers";
+import { formatLocalDate, formatLocalTime } from "../../src/lib/reservation-helpers";
 import { useMobilePreferences } from "../../src/theme/preferences-context";
 import { ROS_RADIUS, ROS_SPACING, type RosMobilePalette } from "../../src/theme/tokens";
 
@@ -51,6 +55,7 @@ export default function LiveFloorMobileScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [errorText, setErrorText] = useState<string | null>(null);
   const [feedbackText, setFeedbackText] = useState<string | null>(null);
+  const [offlineCachedAtIso, setOfflineCachedAtIso] = useState<string | null>(null);
 
   // Panneau Walk-in 1-tap sur une table libre
   const [walkInTable, setWalkInTable] = useState<LiveFloorTableItemDto | null>(null);
@@ -86,12 +91,28 @@ export default function LiveFloorMobileScreen() {
           date: selectedDate,
         });
         setLive(res);
-      } catch (err) {
-        setErrorText(
-          err instanceof ApiClientError || err instanceof Error
-            ? err.message
-            : "Impossible de charger la salle en direct.",
+        setOfflineCachedAtIso(null);
+        void saveOfflineSnapshot(
+          "live_floor",
+          `${activeRestaurant.id}_${selectedDate}`,
+          res,
         );
+      } catch (err) {
+        const cached = await loadOfflineSnapshot<LiveServiceSnapshotData>(
+          "live_floor",
+          `${activeRestaurant.id}_${selectedDate}`,
+        );
+        if (cached) {
+          setLive(cached.payload);
+          setOfflineCachedAtIso(cached.cachedAtIso);
+          setErrorText(null);
+        } else {
+          setErrorText(
+            err instanceof ApiClientError || err instanceof Error
+              ? err.message
+              : "Impossible de charger la salle en direct.",
+          );
+        }
       } finally {
         setLoading(false);
         setRefreshing(false);
@@ -124,7 +145,11 @@ export default function LiveFloorMobileScreen() {
     switch (table.liveStatus) {
       case "free":
         return {
-          label: isEn ? "Free" : "Libre",
+          label: table.nextReservationAt
+            ? `${isEn ? "Free →" : "Libre →"} ${formatLocalTime(table.nextReservationAt, timeZone)}`
+            : isEn
+              ? "Free"
+              : "Libre",
           color: tokens.success,
           bg: tokens.successBg,
           border: tokens.successBorder,
@@ -314,6 +339,13 @@ export default function LiveFloorMobileScreen() {
             />
           }
         >
+          {offlineCachedAtIso ? (
+            <Text style={styles.offlineBanner}>
+              {isEn
+                ? `⚡ Offline cache · Last sync ${formatLocalTime(offlineCachedAtIso, timeZone)}`
+                : `⚡ Mode hors-ligne · Dernière synchro ${formatLocalTime(offlineCachedAtIso, timeZone)}`}
+            </Text>
+          ) : null}
           {errorText ? <Text style={styles.errorBox}>{errorText}</Text> : null}
           {feedbackText ? (
             <Pressable onPress={() => setFeedbackText(null)}>
@@ -740,5 +772,16 @@ function createStyles(tokens: RosMobilePalette) {
       color: tokens.brandPrimary,
     },
     blockReason: { fontSize: 12, color: tokens.danger, fontWeight: "600" },
+    offlineBanner: {
+      backgroundColor: tokens.brandCream,
+      borderColor: tokens.pendingBorder,
+      borderWidth: 1,
+      color: tokens.brandPrimary,
+      paddingVertical: 8,
+      paddingHorizontal: ROS_SPACING.md,
+      borderRadius: ROS_RADIUS.md,
+      fontSize: 12,
+      fontWeight: "700",
+    },
   });
 }

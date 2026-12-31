@@ -7,6 +7,7 @@ import {
   type RestaurantOsApiClient,
 } from "./api-client";
 import { getDefaultApiBaseUrl, normalizeApiBaseUrl } from "./config";
+import { clearOfflineSessionMemory } from "./offline-snapshot-cache";
 import {
   API_URL_STORAGE_KEY,
   AUTH_TOKEN_STORAGE_KEY,
@@ -187,6 +188,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const signOut = useCallback(async () => {
     await api.signOut();
     tokenRef.current = null;
+    clearOfflineSessionMemory();
     setChallengeCookie(null);
     setMe(null);
     setStatus("unauthenticated");

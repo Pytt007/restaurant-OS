@@ -526,12 +526,35 @@ export async function getLiveServiceSnapshotInTx(
       }
     }
   }
+  // Prochaine réservation future sur chaque table (pour afficher « Libre jusqu'à HH:MM » au 1er service)
+  const nextFutureResByTable = new Map<
+    string,
+    { reservationId: string; startsAt: string; partySize: number }
+  >();
+  for (const res of reservations) {
+    if (res.state === "confirmed" || res.state === "pending") {
+      const startMs = new Date(res.startsAt).getTime();
+      if (startMs > nowUtc.getTime()) {
+        for (const tId of res.tableIds) {
+          if (!nextFutureResByTable.has(tId)) {
+            nextFutureResByTable.set(tId, {
+              reservationId: res.id,
+              startsAt: res.startsAt,
+              partySize: res.partySize,
+            });
+          }
+        }
+      }
+    }
+  }
+
   for (const res of reservations) {
     if (res.state === "confirmed" || res.state === "pending") {
       const startMs = new Date(res.startsAt).getTime();
       const endMs = new Date(res.endsAt).getTime();
-      // Proche dans les 3 prochaines heures ou en cours
-      if (endMs >= nowUtc.getTime() && startMs <= nowUtc.getTime() + 3 * 3_600_000) {
+      // Arrivée imminente (dans les 75 prochaines minutes) ou créneau déjà entamé : table réservée pour l'accueil.
+      // Au-delà de 75 min, la table reste « Libre » avec l'indication « Libre jusqu'à HH:MM » pour le 1er service.
+      if (endMs >= nowUtc.getTime() && startMs <= nowUtc.getTime() + 75 * 60_000) {
         for (const tId of res.tableIds) {
           if (!tableStateMap.has(tId)) {
             tableStateMap.set(tId, {
@@ -559,6 +582,7 @@ export async function getLiveServiceSnapshotInTx(
 
     const live = tableStateMap.get(t.id);
     const blockReason = manualBlockByTable.get(t.id) ?? null;
+    const nextFuture = nextFutureResByTable.get(t.id) ?? null;
 
     let liveStatus: LiveFloorTableItemDto["liveStatus"] = "free";
     if (live) {
@@ -566,6 +590,9 @@ export async function getLiveServiceSnapshotInTx(
     } else if (blockReason) {
       liveStatus = "blocked";
     }
+
+    const showNextFuture =
+      nextFuture && (!live || nextFuture.reservationId !== live.reservationId);
 
     return {
       id: t.id,
@@ -583,6 +610,8 @@ export async function getLiveServiceSnapshotInTx(
       elapsedSeatedMinutes: live?.elapsedSeatedMinutes ?? null,
       activeReservationId: live?.reservationId ?? null,
       blockReason,
+      nextReservationAt: showNextFuture ? nextFuture.startsAt : null,
+      nextReservationPartySize: showNextFuture ? nextFuture.partySize : null,
     };
   });
 

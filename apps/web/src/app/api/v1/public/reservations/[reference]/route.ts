@@ -131,28 +131,27 @@ export async function GET(
         const selfCancelAllowed =
           (row.state === "pending" || row.state === "confirmed") &&
           canSelfCancelReservation(nowUtc, new Date(row.service_start), row.self_cancel_cutoff_hours);
-        const [deposit, preorder, eventTicket, dayPassTicket] = await Promise.all([
-          loadReservationDepositSummaryInTx(
-            client,
-            tokenRow.restaurant_id,
-            tokenRow.reservation_id,
-          ),
-          loadReservationPreorderSummaryInTx(
-            client,
-            tokenRow.restaurant_id,
-            tokenRow.reservation_id,
-          ),
-          loadReservationEventTicketInTx(
-            client,
-            tokenRow.restaurant_id,
-            tokenRow.reservation_id,
-          ),
-          loadReservationDayPassTicketInTx(
-            client,
-            tokenRow.restaurant_id,
-            tokenRow.reservation_id,
-          ),
-        ]);
+        // Requêtes séquentielles sur le PoolClient (zéro requête concurrente sur un même client pg)
+        const deposit = await loadReservationDepositSummaryInTx(
+          client,
+          tokenRow.restaurant_id,
+          tokenRow.reservation_id,
+        );
+        const preorder = await loadReservationPreorderSummaryInTx(
+          client,
+          tokenRow.restaurant_id,
+          tokenRow.reservation_id,
+        );
+        const eventTicket = await loadReservationEventTicketInTx(
+          client,
+          tokenRow.restaurant_id,
+          tokenRow.reservation_id,
+        );
+        const dayPassTicket = await loadReservationDayPassTicketInTx(
+          client,
+          tokenRow.restaurant_id,
+          tokenRow.reservation_id,
+        );
 
         return {
           reservationReference: row.public_reference,

@@ -186,27 +186,17 @@ export async function getLiveServiceSnapshotInTx(
   const dayStartUtc = localDateTimeToUtc(localDate, "00:00", rest.timezone);
   const dayEndUtc = new Date(dayStartUtc.getTime() + 28 * 3_600_000); // couvre les services passant minuit (+4h)
 
-  const [
-    hasZoneSize,
-    hasShape,
-    hasCrmTags,
-    hasDeposits,
-    hasMenu,
-    hasEvents,
-    hasWaitlist,
-  ] = await Promise.all([
-    hasZonePlanSizeColumnsInTx(client),
-    hasTableShapeColumnInTx(client),
-    hasCrmVague1ColumnsInTx(client),
-    hasDepositSchemaInTx(client),
-    hasDigitalMenuSchemaInTx(client),
-    hasEventsSchemaInTx(client),
-    client
-      .query<{ ok: boolean }>(
-        `SELECT (to_regclass('public.waitlist_entries') IS NOT NULL) AS ok`,
-      )
-      .then((r) => Boolean(r.rows[0]?.ok)),
-  ]);
+  // Requêtes séquentielles sur le PoolClient (zéro requête concurrente sur un même client pg)
+  const hasZoneSize = await hasZonePlanSizeColumnsInTx(client);
+  const hasShape = await hasTableShapeColumnInTx(client);
+  const hasCrmTags = await hasCrmVague1ColumnsInTx(client);
+  const hasDeposits = await hasDepositSchemaInTx(client);
+  const hasMenu = await hasDigitalMenuSchemaInTx(client);
+  const hasEvents = await hasEventsSchemaInTx(client);
+  const wlCheckRes = await client.query<{ ok: boolean }>(
+    `SELECT (to_regclass('public.waitlist_entries') IS NOT NULL) AS ok`,
+  );
+  const hasWaitlist = Boolean(wlCheckRes.rows[0]?.ok);
 
   const zonesRes = await client.query<{
     id: string;

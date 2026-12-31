@@ -15,11 +15,18 @@ import {
 } from "@/lib/digital-menu-engine";
 import { hashToken } from "@/lib/rbac";
 import { extractPrivateReservationToken } from "@/lib/reservation-route-helpers";
-import { putGuestPreorderBodySchema } from "@ros/contracts";
-import { withReservationTokenLookup, withTenantTransaction } from "@ros/db";
+import {
+  putGuestPreorderBodySchema,
+} from "@ros/contracts";
+import {
+  withReservationTokenLookup,
+  withTenantTransaction,
+  type Pool,
+} from "@ros/db";
 import { isPrivateTokenExpired } from "@ros/domain";
 
 async function resolvePrivateReservationContext(
+  pool: Pool,
   request: Request,
   reference: string,
   requestId: string,
@@ -36,55 +43,52 @@ async function resolvePrivateReservationContext(
   const tokenHash = hashToken(rawToken);
   const nowUtc = new Date();
 
-  return withAppPool(async (pool) => {
-    const tokenRow = await withReservationTokenLookup(pool, tokenHash, async (client) => {
-      const res = await client.query<{
-        restaurant_id: string;
-        reservation_id: string;
-        expires_at: Date;
-        revoked_at: Date | null;
-      }>(
-        `SELECT restaurant_id, reservation_id, expires_at, revoked_at
-         FROM reservation_access_tokens
-         WHERE token_hash = $1
-         LIMIT 1`,
-        [tokenHash],
-      );
-      return res.rows[0] ?? null;
-    });
-
-    if (!tokenRow) {
-      return {
-        ok: false as const,
-        response: apiError(
-          404,
-          "NOT_FOUND",
-          "Lien de réservation introuvable ou invalide.",
-          requestId,
-        ),
-      };
-    }
-
-    if (tokenRow.revoked_at || isPrivateTokenExpired(nowUtc, new Date(tokenRow.expires_at))) {
-      return {
-        ok: false as const,
-        response: apiError(
-          410,
-          "LINK_EXPIRED",
-          "Ce lien privé de réservation est révoqué ou expiré.",
-          requestId,
-        ),
-      };
-    }
-
-    return {
-      ok: true as const,
-      pool,
-      normalizedRef,
-      restaurantId: tokenRow.restaurant_id,
-      reservationId: tokenRow.reservation_id,
-    };
+  const tokenRow = await withReservationTokenLookup(pool, tokenHash, async (client) => {
+    const res = await client.query<{
+      restaurant_id: string;
+      reservation_id: string;
+      expires_at: Date;
+      revoked_at: Date | null;
+    }>(
+      `SELECT restaurant_id, reservation_id, expires_at, revoked_at
+       FROM reservation_access_tokens
+       WHERE token_hash = $1
+       LIMIT 1`,
+      [tokenHash],
+    );
+    return res.rows[0] ?? null;
   });
+
+  if (!tokenRow) {
+    return {
+      ok: false as const,
+      response: apiError(
+        404,
+        "NOT_FOUND",
+        "Lien de réservation introuvable ou invalide.",
+        requestId,
+      ),
+    };
+  }
+
+  if (tokenRow.revoked_at || isPrivateTokenExpired(nowUtc, new Date(tokenRow.expires_at))) {
+    return {
+      ok: false as const,
+      response: apiError(
+        410,
+        "LINK_EXPIRED",
+        "Ce lien privé de réservation est révoqué ou expiré.",
+        requestId,
+      ),
+    };
+  }
+
+  return {
+    ok: true as const,
+    normalizedRef,
+    restaurantId: tokenRow.restaurant_id,
+    reservationId: tokenRow.reservation_id,
+  };
 }
 
 export async function GET(
@@ -94,42 +98,42 @@ export async function GET(
   const requestId = getRequestId(request);
   try {
     const { reference } = await context.params;
-    const resolved = await resolvePrivateReservationContext(request, reference, requestId);
-    if (!resolved.ok) return resolved.response;
+    return await withAppPool(async (pool) => {
+      const resolved = await resolvePrivateReservationContext(pool, request, reference, requestId);
+      if (!resolved.ok) return resolved.response;
 
-    const payload = await withTenantTransaction(
-      resolved.pool,
-      resolved.restaurantId,
-      async (client) => {
-        const refCheck = await client.query<{ public_reference: string }>(
-          `SELECT public_reference FROM reservations WHERE restaurant_id = $1 AND id = $2 LIMIT 1`,
-          [resolved.restaurantId, resolved.reservationId],
-        );
-        if (refCheck.rows[0]?.public_reference !== resolved.normalizedRef) {
-          return null;
-        }
-        const [preorder, menu] = await Promise.all([
-          loadReservationPreorderSummaryInTx(
+      const payload = await withTenantTransaction(
+        pool,
+        resolved.restaurantId,
+        async (client) => {
+          const refCheck = await client.query<{ public_reference: string }>(
+            `SELECT public_reference FROM reservations WHERE restaurant_id = $1 AND id = $2 LIMIT 1`,
+            [resolved.restaurantId, resolved.reservationId],
+          );
+          if (refCheck.rows[0]?.public_reference !== resolved.normalizedRef) {
+            return null;
+          }
+          const preorder = await loadReservationPreorderSummaryInTx(
             client,
             resolved.restaurantId,
             resolved.reservationId,
-          ),
-          loadPublicDigitalMenuInTx(client, resolved.restaurantId),
-        ]);
-        return {
-          preorder,
-          categories: menu?.categories ?? [],
-          menuHighlightNote: menu?.restaurant.menuHighlightNote ?? null,
-        };
-      },
-      { readOnly: true },
-    );
+          );
+          const menu = await loadPublicDigitalMenuInTx(client, resolved.restaurantId);
+          return {
+            preorder,
+            categories: menu?.categories ?? [],
+            menuHighlightNote: menu?.restaurant.menuHighlightNote ?? null,
+          };
+        },
+        { readOnly: true },
+      );
 
-    if (!payload) {
-      return apiError(404, "NOT_FOUND", "Lien de réservation introuvable ou invalide.", requestId);
-    }
+      if (!payload) {
+        return apiError(404, "NOT_FOUND", "Lien de réservation introuvable ou invalide.", requestId);
+      }
 
-    return apiSuccess(payload, requestId);
+      return apiSuccess(payload, requestId);
+    });
   } catch (error) {
     if (error instanceof DigitalMenuEngineError) {
       return apiError(error.status, error.code, error.message, requestId);
@@ -158,34 +162,36 @@ export async function PUT(
       return apiValidationError(parsed.error, requestId);
     }
 
-    const resolved = await resolvePrivateReservationContext(request, reference, requestId);
-    if (!resolved.ok) return resolved.response;
+    return await withAppPool(async (pool) => {
+      const resolved = await resolvePrivateReservationContext(pool, request, reference, requestId);
+      if (!resolved.ok) return resolved.response;
 
-    const preorder = await withTenantTransaction(
-      resolved.pool,
-      resolved.restaurantId,
-      async (client) => {
-        const refCheck = await client.query<{ public_reference: string }>(
-          `SELECT public_reference FROM reservations WHERE restaurant_id = $1 AND id = $2 LIMIT 1`,
-          [resolved.restaurantId, resolved.reservationId],
-        );
-        if (refCheck.rows[0]?.public_reference !== resolved.normalizedRef) {
-          throw new DigitalMenuEngineError(
-            404,
-            "NOT_FOUND",
-            "Lien de réservation introuvable ou invalide.",
+      const preorder = await withTenantTransaction(
+        pool,
+        resolved.restaurantId,
+        async (client) => {
+          const refCheck = await client.query<{ public_reference: string }>(
+            `SELECT public_reference FROM reservations WHERE restaurant_id = $1 AND id = $2 LIMIT 1`,
+            [resolved.restaurantId, resolved.reservationId],
           );
-        }
-        return saveGuestReservationPreorderInTx(
-          client,
-          resolved.restaurantId,
-          resolved.reservationId,
-          parsed.data,
-        );
-      },
-    );
+          if (refCheck.rows[0]?.public_reference !== resolved.normalizedRef) {
+            throw new DigitalMenuEngineError(
+              404,
+              "NOT_FOUND",
+              "Lien de réservation introuvable ou invalide.",
+            );
+          }
+          return saveGuestReservationPreorderInTx(
+            client,
+            resolved.restaurantId,
+            resolved.reservationId,
+            parsed.data,
+          );
+        },
+      );
 
-    return apiSuccess({ preorder }, requestId);
+      return apiSuccess({ preorder }, requestId);
+    });
   } catch (error) {
     if (error instanceof DigitalMenuEngineError) {
       return apiError(error.status, error.code, error.message, requestId);

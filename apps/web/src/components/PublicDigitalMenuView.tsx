@@ -196,15 +196,10 @@ export function PublicDigitalMenuView({
           </div>
         </Card>
       ) : (
-        /* Corps style Ardoise Gastronomique (ultra-léger 4G, zéro image externe) */
+        /* Corps style Carte Gastronomique sur le noir Obsidian officiel (#0F0F10) */
         <section
           aria-label={tr("Carte de l'établissement", "Restaurant menu")}
-          className="relative overflow-hidden rounded-[var(--ros-radius-card)] border border-white/12 px-5 py-7 text-[#F5F5F4] shadow-[0_20px_48px_rgba(0,0,0,0.28)] ring-1 ring-white/[0.05] ring-inset sm:px-10 sm:py-10"
-          style={{
-            backgroundColor: "#141518",
-            backgroundImage:
-              "radial-gradient(ellipse at 18% 12%, rgba(255,255,255,0.055) 0%, transparent 52%), radial-gradient(ellipse at 84% 82%, rgba(255,255,255,0.04) 0%, transparent 55%), linear-gradient(180deg, #18191D 0%, #121316 100%)",
-          }}
+          className="relative overflow-hidden rounded-[var(--ros-radius-card)] border border-white/10 bg-[#0F0F10] px-5 py-7 text-white shadow-sm sm:px-10 sm:py-10"
         >
           {/* Barre supérieure compacte de l'ardoise : onglets sections + boutons ronds blancs */}
           <div className="mx-auto flex max-w-3xl flex-col gap-3 border-b border-white/10 pb-5">
@@ -216,7 +211,7 @@ export function PublicDigitalMenuView({
                   onClick={() => setSelectedCategoryId("all")}
                   className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
                     selectedCategoryId === "all"
-                      ? "bg-white text-[#141518] shadow-xs"
+                      ? "bg-white text-[#0F0F10] shadow-xs"
                       : "border border-white/15 bg-white/[0.04] text-white/80 hover:bg-white/10 hover:text-white"
                   }`}
                 >
@@ -229,7 +224,7 @@ export function PublicDigitalMenuView({
                     onClick={() => setSelectedCategoryId(cat.id)}
                     className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
                       selectedCategoryId === cat.id
-                        ? "bg-white text-[#141518] shadow-xs"
+                        ? "bg-white text-[#0F0F10] shadow-xs"
                         : "border border-white/15 bg-white/[0.04] text-white/80 hover:bg-white/10 hover:text-white"
                     }`}
                   >
@@ -248,7 +243,7 @@ export function PublicDigitalMenuView({
                   className={`inline-flex h-9 w-9 items-center justify-center rounded-full transition ${
                     showSearch || search.trim().length > 0
                       ? "bg-[#FF8604] text-[#0F0F10]"
-                      : "bg-white text-[#141518] hover:bg-white/90"
+                      : "bg-white text-[#0F0F10] hover:bg-white/90"
                   }`}
                 >
                   <svg
@@ -274,7 +269,7 @@ export function PublicDigitalMenuView({
                     className={`relative inline-flex h-9 w-9 items-center justify-center rounded-full transition ${
                       showDietaryBar || selectedTag !== "all"
                         ? "bg-[#FF8604] text-[#0F0F10]"
-                        : "bg-white text-[#141518] hover:bg-white/90"
+                        : "bg-white text-[#0F0F10] hover:bg-white/90"
                     }`}
                   >
                     <svg
@@ -293,7 +288,7 @@ export function PublicDigitalMenuView({
                     onClick={resetAllFilters}
                     aria-label={tr("Réinitialiser les filtres", "Reset filters")}
                     title={tr("Tout afficher", "Show all")}
-                    className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-white text-[#141518] transition hover:bg-white/90"
+                    className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-white text-[#0F0F10] transition hover:bg-white/90"
                   >
                     <svg
                       viewBox="0 0 24 24"

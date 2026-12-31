@@ -199,6 +199,10 @@ export function PublicBookingFlow({
   const [loadingSlots, setLoadingSlots] = useState<boolean>(true);
   const [slotsError, setSlotsError] = useState<string | null>(null);
   const [selectedSlot, setSelectedSlot] = useState<PublicSlot | null>(null);
+  const [bookingStep, setBookingStep] = useState<"slot" | "details">("slot");
+  const [showOptionalDetails, setShowOptionalDetails] = useState<boolean>(false);
+  const [onlineBookingPaused, setOnlineBookingPaused] = useState<boolean>(false);
+  const [onlineBookingPausedUntil, setOnlineBookingPausedUntil] = useState<string | null>(null);
 
   // Coordonnées client (e-mail facultatif selon V4.2)
   const [guestName, setGuestName] = useState<string>("");
@@ -244,6 +248,8 @@ export function PublicBookingFlow({
         data?: {
           withinBookingWindow: boolean;
           reasonIfOutsideWindow: string | null;
+          onlineBookingPaused?: boolean;
+          onlineBookingPausedUntil?: string | null;
           slots: PublicSlot[];
         };
         error?: { message?: string };
@@ -255,6 +261,8 @@ export function PublicBookingFlow({
       }
       setWithinWindow(json.data.withinBookingWindow);
       setWindowReason(json.data.reasonIfOutsideWindow);
+      setOnlineBookingPaused(Boolean(json.data.onlineBookingPaused));
+      setOnlineBookingPausedUntil(json.data.onlineBookingPausedUntil ?? null);
       setSlots(json.data.slots);
       const firstAvailable = json.data.slots.find((s) => s.available) ?? null;
       setSelectedSlot(firstAvailable);
@@ -378,6 +386,7 @@ export function PublicBookingFlow({
           setSubmitError(
             "Ce créneau vient d'être réservé, choisissez un autre horaire parmi les disponibilités actualisées.",
           );
+          setBookingStep("slot");
           await loadAvailability();
         } else {
           setSubmitError(
@@ -442,6 +451,7 @@ export function PublicBookingFlow({
     setBookingResult(null);
     setCopyFeedback(null);
     setSubmitError(null);
+    setBookingStep("slot");
     void loadAvailability();
   }
 
@@ -668,10 +678,12 @@ export function PublicBookingFlow({
               aria-hidden="true"
               className="flex h-7 w-7 items-center justify-center rounded-[9px] bg-[#181818] text-xs font-bold text-[#FFA33A]"
             >
-              01
+              {bookingStep === "slot" ? "01" : "02"}
             </span>
             <h2 className="text-base font-bold text-[var(--ros-ink)]">
-              {tr("Votre demande de réservation", "Your booking request")}
+              {bookingStep === "slot"
+                ? tr("Choisissez votre créneau", "Choose your time slot")
+                : tr("Finalisez vos coordonnées", "Complete your details")}
             </h2>
           </div>
           <NeutralBadge>
@@ -684,349 +696,516 @@ export function PublicBookingFlow({
           </NeutralBadge>
         </div>
 
-        <form onSubmit={handleSubmit} className="mt-5 flex flex-col gap-6" noValidate>
-          {/* Étape 1 : Sélection rapide de date + Date, Personnes, Service */}
-          <div className="flex flex-col gap-3.5">
-            <div
-              role="group"
-              aria-label="Accès rapide aux prochains jours"
-              className="ros-scrollbar flex gap-2 overflow-x-auto pb-1"
-            >
-              {quickDates.map((item) => {
-                const isActive = date === item.iso;
-                return (
-                  <button
-                    key={item.iso}
-                    type="button"
-                    aria-pressed={isActive}
-                    onClick={() => setDate(item.iso)}
-                    className={
-                      isActive
-                        ? "flex min-w-[66px] shrink-0 cursor-pointer flex-col items-center rounded-[12px] border border-[#181818] bg-[#181818] px-2.5 py-2 text-center shadow-[0_6px_16px_rgba(17,17,17,0.14)] transition-all duration-150"
-                        : "flex min-w-[66px] shrink-0 cursor-pointer flex-col items-center rounded-[12px] border border-[var(--ros-border)] bg-[var(--ros-surface-subtle)] px-2.5 py-2 text-center transition-all duration-150 hover:border-[var(--ros-brand-primary)] hover:bg-[var(--ros-brand-cream)]"
-                    }
-                  >
-                    <span
-                      className={
-                        isActive
-                          ? "text-[11px] font-semibold text-[#FFA33A] capitalize"
-                          : "text-[11px] font-medium text-[var(--ros-text-muted)] capitalize"
-                      }
-                    >
-                      {item.topLabel}
-                    </span>
-                    <span
-                      className={
-                        isActive
-                          ? "mt-0.5 text-base font-extrabold text-white"
-                          : "mt-0.5 text-base font-bold text-[var(--ros-ink)]"
-                      }
-                    >
-                      {item.dayNum}
-                    </span>
-                    <span
-                      className={
-                        isActive
-                          ? "text-[11px] text-white/70 capitalize"
-                          : "text-[11px] text-[var(--ros-text-muted)] capitalize"
-                      }
-                    >
-                      {item.monthShort}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-              <FieldInput
-                id="pub-date"
-                label={tr("Date", "Date")}
-                type="date"
-                min={minDate}
-                max={maxDate}
-                required
-                value={date}
-                onChange={(e) => setDate(e.target.value)}
-              />
-              <FieldSelect
-                id="pub-party-size"
-                label={tr("Personnes", "Guests")}
-                labelSize="xs"
-                className="min-h-[42px]"
-                value={partySize}
-                onChange={(e) => setPartySize(Number(e.target.value))}
-              >
-                {Array.from({ length: 12 }, (_, idx) => idx + 1).map((n) => (
-                  <option key={n} value={n}>
-                    {isEn ? `${n} guest${n > 1 ? "s" : ""}` : `${n} personne${n > 1 ? "s" : ""}`}
-                  </option>
-                ))}
-              </FieldSelect>
-              <FieldSelect
-                id="pub-service"
-                label={tr("Service", "Service")}
-                labelSize="xs"
-                className="min-h-[42px]"
-                value={selectedServiceName}
-                onChange={(e) => setSelectedServiceName(e.target.value)}
-              >
-                <option value="all">{tr("Tous les services", "All services")}</option>
-                {serviceNames.map((name) => (
-                  <option key={name} value={name}>
-                    {name}
-                  </option>
-                ))}
-              </FieldSelect>
-            </div>
-          </div>
-
-          {/* Étape 2 : Créneaux calculés par le serveur (L03) */}
-          <div className="border-t border-[var(--ros-border)] pt-5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2.5">
-                <span
-                  aria-hidden="true"
-                  className="flex h-6 w-6 items-center justify-center rounded-[8px] bg-[#181818] text-[11px] font-bold text-[#FFA33A]"
-                >
-                  02
-                </span>
-                <h3 className="text-sm font-bold text-[var(--ros-ink)]">
-                  {tr("Créneaux proposés", "Available time slots")}
-                </h3>
-              </div>
-              <span className="text-xs font-medium text-[var(--ros-text-muted)]">
-                {loadingSlots
-                  ? tr("Vérification en cours...", "Checking availability...")
-                  : isEn
-                    ? `${availableSlotsCount} slot${availableSlotsCount > 1 ? "s" : ""} available (${restaurant.timezone})`
-                    : `${availableSlotsCount} créneau${availableSlotsCount > 1 ? "x" : ""} disponible${availableSlotsCount > 1 ? "s" : ""} (${restaurant.timezone})`}
+        {/* Barre de progression 2 étapes ultra-courtes */}
+        <div
+          role="group"
+          aria-label={tr("Étapes de réservation", "Booking steps")}
+          className="mt-4 grid grid-cols-2 gap-2 rounded-[12px] border border-[var(--ros-border)] bg-[var(--ros-bg)] p-1"
+        >
+          <button
+            type="button"
+            aria-current={bookingStep === "slot" ? "step" : undefined}
+            onClick={() => setBookingStep("slot")}
+            className={`flex min-h-[38px] cursor-pointer items-center justify-center gap-2 rounded-[9px] px-3 py-1.5 text-xs font-bold transition ${
+              bookingStep === "slot"
+                ? "bg-[#181818] text-[#FFA33A] shadow-xs"
+                : "text-[var(--ros-ink)] hover:bg-[var(--ros-surface)]"
+            }`}
+          >
+            <span>1. {tr("Couverts & Horaire", "Guests & Time")}</span>
+            {bookingStep === "details" && selectedSlot ? (
+              <span className="rounded-full bg-[#FF8604]/18 px-2 py-0.5 text-[10px] font-extrabold text-[#FF8604]">
+                {formatTimeInTz(selectedSlot.startsAt, restaurant.timezone)}
               </span>
-            </div>
+            ) : null}
+          </button>
+          <button
+            type="button"
+            disabled={!selectedSlot || !selectedSlot.available}
+            aria-current={bookingStep === "details" ? "step" : undefined}
+            onClick={() => {
+              if (selectedSlot && selectedSlot.available) {
+                setBookingStep("details");
+              }
+            }}
+            className={`flex min-h-[38px] items-center justify-center gap-2 rounded-[9px] px-3 py-1.5 text-xs font-bold transition ${
+              bookingStep === "details"
+                ? "bg-[#181818] text-[#FFA33A] shadow-xs"
+                : selectedSlot && selectedSlot.available
+                  ? "cursor-pointer text-[var(--ros-text-muted)] hover:bg-[var(--ros-surface)] hover:text-[var(--ros-ink)]"
+                  : "cursor-not-allowed text-[var(--ros-text-muted)] opacity-50"
+            }`}
+          >
+            <span>2. {tr("Coordonnées", "Your details")}</span>
+          </button>
+        </div>
 
-            {slotsError ? (
-              <div className="mt-3">
-                <AlertBanner variant="danger">{slotsError}</AlertBanner>
-              </div>
-            ) : loadingSlots ? (
-              <div
-                aria-label="Calcul des disponibilités réelles"
-                className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-6"
-              >
-                {Array.from({ length: 6 }, (_, idx) => (
-                  <LoadingSkeleton key={idx} className="h-10 w-full" />
-                ))}
-              </div>
-            ) : !withinWindow ? (
-              <div className="mt-3">
-                <AlertBanner variant="pending">
-                  {windowReason === "BEYOND_HORIZON_90_DAYS"
-                    ? `Les réservations sont ouvertes jusqu'à ${restaurant.bookingHorizonDays} jours à l'avance.`
-                    : "Cette date n'est pas dans la fenêtre de réservation autorisée."}
-                </AlertBanner>
-              </div>
-            ) : filteredSlots.length === 0 ? (
-              <div className="mt-3">
-                <AlertBanner variant="pending">
-                  Aucun service ouvert à cette date. Sélectionnez une autre date.
-                </AlertBanner>
-              </div>
-            ) : (
-              <div
-                role="group"
-                aria-label="Sélection d'un créneau horaire"
-                className="mt-3 flex flex-col gap-4"
-              >
-                {groupedSlots.map(([serviceLabel, serviceSlots]) => (
-                  <div key={serviceLabel} className="flex flex-col gap-2">
-                    {groupedSlots.length > 1 ? (
-                      <div className="flex items-center justify-between gap-2">
-                        <p className="text-xs font-bold tracking-wider text-[var(--ros-text-muted)] uppercase">
-                          {serviceLabel}
-                        </p>
-                        <span className="text-xs text-[var(--ros-text-muted)]">
-                          {serviceSlots.filter((s) => s.available).length} libre
-                          {serviceSlots.filter((s) => s.available).length > 1 ? "s" : ""}
-                        </span>
-                      </div>
-                    ) : null}
-                    <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-6">
-                      {serviceSlots.map((slot) => {
-                        const isSelected = selectedSlot?.startsAt === slot.startsAt;
-                        const timeLabel = formatTimeInTz(slot.startsAt, restaurant.timezone);
-                        return (
-                          <button
-                            key={`${slot.serviceId}-${slot.startsAt}`}
-                            type="button"
-                            disabled={!slot.available}
-                            aria-pressed={isSelected}
-                            onClick={() => setSelectedSlot(slot)}
-                            className={
-                              isSelected
-                                ? "min-h-[40px] rounded-[var(--ros-radius-control)] border border-[var(--ros-brand-primary)] bg-[var(--ros-brand-primary)] px-2 py-2 text-xs font-bold text-[var(--ros-on-primary)] shadow-[0_6px_14px_rgba(217,107,0,0.28)] transition-all duration-150"
-                                : slot.available
-                                  ? "min-h-[40px] cursor-pointer rounded-[var(--ros-radius-control)] border border-[var(--ros-border)] bg-[var(--ros-surface)] px-2 py-2 text-xs font-semibold text-[var(--ros-ink)] transition-all duration-150 hover:border-[var(--ros-brand-primary)] hover:bg-[var(--ros-brand-cream)]"
-                                  : "min-h-[40px] cursor-not-allowed rounded-[var(--ros-radius-control)] border border-[var(--ros-border)] bg-[var(--ros-bg)] px-2 py-2 text-xs text-[var(--ros-text-muted)] line-through opacity-55"
-                            }
-                          >
-                            {timeLabel}
-                          </button>
-                        );
-                      })}
-                    </div>
+        <form onSubmit={handleSubmit} className="mt-5 flex flex-col gap-5" noValidate>
+          {bookingStep === "slot" ? (
+            <>
+              {/* Sélection tactile rapide des couverts + Date 7 jours */}
+              <div className="flex flex-col gap-3.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-[var(--ros-ink)]">
+                    {tr("Nombre de convives", "Party size")}
+                  </span>
+                  <div
+                    role="group"
+                    aria-label={tr("Accès rapide au nombre de couverts", "Quick party size")}
+                    className="flex flex-wrap items-center gap-1.5"
+                  >
+                    {[1, 2, 3, 4, 5, 6].map((n) => {
+                      const active = partySize === n;
+                      return (
+                        <button
+                          key={n}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => setPartySize(n)}
+                          className={
+                            active
+                              ? "min-h-[34px] min-w-[36px] cursor-pointer rounded-[10px] border border-[#181818] bg-[#181818] px-2.5 text-xs font-extrabold text-[#FFA33A] transition"
+                              : "min-h-[34px] min-w-[36px] cursor-pointer rounded-[10px] border border-[var(--ros-border)] bg-[var(--ros-surface-subtle)] px-2.5 text-xs font-bold text-[var(--ros-ink)] transition hover:border-[var(--ros-brand-primary)]"
+                          }
+                        >
+                          {n}
+                        </button>
+                      );
+                    })}
                   </div>
-                ))}
-              </div>
-            )}
-          {withinWindow && !loadingSlots && filteredSlots.length > 0 && availableSlotsCount === 0 ? (
-            <div className="mt-3">
-              <AlertBanner variant="pending">
-                {tr(
-                  "Tous les créneaux en ligne sont complets pour cette sélection. Inscrivez-vous sur la liste d'attente ci-dessous pour être prévenu(e) en priorité.",
-                  "All online slots are currently full for this selection. Join the priority waitlist below to be alerted first if a table opens up.",
-                )}
-              </AlertBanner>
-            </div>
-          ) : null}
-          </div>
+                </div>
 
-          {/* Étape 3 : Coordonnées (e-mail facultatif) */}
-          <div className="border-t border-[var(--ros-border)] pt-5">
-            <div className="flex items-center gap-2.5">
-              <span
-                aria-hidden="true"
-                className="flex h-6 w-6 items-center justify-center rounded-[8px] bg-[#181818] text-[11px] font-bold text-[#FFA33A]"
-              >
-                03
-              </span>
-              <h3 className="text-sm font-bold text-[var(--ros-ink)]">
-                {tr("Vos coordonnées", "Your contact details")}
-              </h3>
-            </div>
-            <div className="mt-3.5 grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <FieldInput
-                id="pub-name"
-                label={tr("Nom et prénom *", "Full name *")}
-                required
-                autoComplete="name"
-                placeholder={tr("Ex. Awa Koné", "e.g. Awa Koné")}
-                value={guestName}
-                onChange={(e) => setGuestName(e.target.value)}
-              />
-              <div className="flex flex-col gap-1">
-                <FieldInput
-                  id="pub-phone"
-                  label={tr(
-                    "Téléphone (format international) *",
-                    "Phone (international format) *",
-                  )}
-                  type="tel"
-                  autoComplete="tel"
-                  placeholder="+225 07 01 02 03 04"
-                  hint={
-                    isEn
-                      ? "International format with country code, e.g. +2250701020304."
-                      : PHONE_FIELD_HINT_FR
-                  }
-                  {...(phoneError ? { error: phoneError } : {})}
-                  value={guestPhone}
-                  onChange={(e) => {
-                    setGuestPhone(e.target.value);
-                    if (phoneError) {
-                      setPhoneError(null);
-                      setPhoneSuggestion(null);
-                    }
-                  }}
-                />
-                {phoneSuggestion ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setGuestPhone(phoneSuggestion);
-                      setPhoneError(null);
-                      setPhoneSuggestion(null);
-                      setSubmitError(null);
-                    }}
-                    className="self-start text-xs font-semibold text-[var(--ros-brand-primary)] underline-offset-2 hover:underline"
+                <div
+                  role="group"
+                  aria-label="Accès rapide aux prochains jours"
+                  className="ros-scrollbar flex gap-2 overflow-x-auto pb-1"
+                >
+                  {quickDates.map((item) => {
+                    const isActive = date === item.iso;
+                    return (
+                      <button
+                        key={item.iso}
+                        type="button"
+                        aria-pressed={isActive}
+                        onClick={() => setDate(item.iso)}
+                        className={
+                          isActive
+                            ? "flex min-w-[66px] shrink-0 cursor-pointer flex-col items-center rounded-[12px] border border-[#181818] bg-[#181818] px-2.5 py-2 text-center shadow-[0_6px_16px_rgba(17,17,17,0.14)] transition-all duration-150"
+                            : "flex min-w-[66px] shrink-0 cursor-pointer flex-col items-center rounded-[12px] border border-[var(--ros-border)] bg-[var(--ros-surface-subtle)] px-2.5 py-2 text-center transition-all duration-150 hover:border-[var(--ros-brand-primary)] hover:bg-[var(--ros-brand-cream)]"
+                        }
+                      >
+                        <span
+                          className={
+                            isActive
+                              ? "text-[11px] font-semibold text-[#FFA33A] capitalize"
+                              : "text-[11px] font-medium text-[var(--ros-text-muted)] capitalize"
+                          }
+                        >
+                          {item.topLabel}
+                        </span>
+                        <span
+                          className={
+                            isActive
+                              ? "mt-0.5 text-base font-extrabold text-white"
+                              : "mt-0.5 text-base font-bold text-[var(--ros-ink)]"
+                          }
+                        >
+                          {item.dayNum}
+                        </span>
+                        <span
+                          className={
+                            isActive
+                              ? "text-[11px] text-white/70 capitalize"
+                              : "text-[11px] text-[var(--ros-text-muted)] capitalize"
+                          }
+                        >
+                          {item.monthShort}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                  <FieldInput
+                    id="pub-date"
+                    label={tr("Autre date", "Date")}
+                    type="date"
+                    min={minDate}
+                    max={maxDate}
+                    required
+                    value={date}
+                    onChange={(e) => setDate(e.target.value)}
+                  />
+                  <FieldSelect
+                    id="pub-party-size"
+                    label={tr("Personnes (1–12)", "Guests (1–12)")}
+                    labelSize="xs"
+                    className="min-h-[42px]"
+                    value={partySize}
+                    onChange={(e) => setPartySize(Number(e.target.value))}
                   >
-                    {tr(`Appliquer ${phoneSuggestion}`, `Use ${phoneSuggestion}`)}
-                  </button>
+                    {Array.from({ length: 12 }, (_, idx) => idx + 1).map((n) => (
+                      <option key={n} value={n}>
+                        {isEn ? `${n} guest${n > 1 ? "s" : ""}` : `${n} personne${n > 1 ? "s" : ""}`}
+                      </option>
+                    ))}
+                  </FieldSelect>
+                  <FieldSelect
+                    id="pub-service"
+                    label={tr("Service", "Service")}
+                    labelSize="xs"
+                    className="min-h-[42px]"
+                    value={selectedServiceName}
+                    onChange={(e) => setSelectedServiceName(e.target.value)}
+                  >
+                    <option value="all">{tr("Tous les services", "All services")}</option>
+                    {serviceNames.map((name) => (
+                      <option key={name} value={name}>
+                        {name}
+                      </option>
+                    ))}
+                  </FieldSelect>
+                </div>
+              </div>
+
+              {/* Créneaux calculés par le serveur — 1 tap passe directement à l'Étape 2 */}
+              <div className="border-t border-[var(--ros-border)] pt-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-sm font-bold text-[var(--ros-ink)]">
+                    {tr(
+                      "Touchez un horaire pour continuer",
+                      "Tap a time slot to continue",
+                    )}
+                  </h3>
+                  <span className="text-xs font-medium text-[var(--ros-text-muted)]">
+                    {loadingSlots
+                      ? tr("Vérification en cours...", "Checking availability...")
+                      : isEn
+                        ? `${availableSlotsCount} slot${availableSlotsCount > 1 ? "s" : ""} available`
+                        : `${availableSlotsCount} créneau${availableSlotsCount > 1 ? "x" : ""} libre${availableSlotsCount > 1 ? "s" : ""}`}
+                  </span>
+                </div>
+
+                {onlineBookingPaused && onlineBookingPausedUntil ? (
+                  <div className="mt-3">
+                    <AlertBanner variant="pending">
+                      {tr(
+                        `Forte affluence en salle : les réservations en ligne immédiates sont temporairement en pause jusqu'à ${formatTimeInTz(onlineBookingPausedUntil, restaurant.timezone)}. Les créneaux ultérieurs ou la liste d'attente restent ouverts.`,
+                        `High dining room demand: immediate online bookings are paused until ${formatTimeInTz(onlineBookingPausedUntil, restaurant.timezone)}. Later slots or the priority waitlist remain open.`,
+                      )}
+                    </AlertBanner>
+                  </div>
+                ) : null}
+
+                {slotsError ? (
+                  <div className="mt-3">
+                    <AlertBanner variant="danger">{slotsError}</AlertBanner>
+                  </div>
+                ) : loadingSlots ? (
+                  <div
+                    aria-label="Calcul des disponibilités réelles"
+                    className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-6"
+                  >
+                    {Array.from({ length: 6 }, (_, idx) => (
+                      <LoadingSkeleton key={idx} className="h-10 w-full" />
+                    ))}
+                  </div>
+                ) : !withinWindow ? (
+                  <div className="mt-3">
+                    <AlertBanner variant="pending">
+                      {windowReason === "BEYOND_HORIZON_90_DAYS"
+                        ? `Les réservations sont ouvertes jusqu'à ${restaurant.bookingHorizonDays} jours à l'avance.`
+                        : "Cette date n'est pas dans la fenêtre de réservation autorisée."}
+                    </AlertBanner>
+                  </div>
+                ) : filteredSlots.length === 0 ? (
+                  <div className="mt-3">
+                    <AlertBanner variant="pending">
+                      Aucun service ouvert à cette date. Sélectionnez une autre date.
+                    </AlertBanner>
+                  </div>
+                ) : (
+                  <div
+                    role="group"
+                    aria-label="Sélection d'un créneau horaire"
+                    className="mt-3 flex flex-col gap-4"
+                  >
+                    {groupedSlots.map(([serviceLabel, serviceSlots]) => (
+                      <div key={serviceLabel} className="flex flex-col gap-2">
+                        {groupedSlots.length > 1 ? (
+                          <div className="flex items-center justify-between gap-2">
+                            <p className="text-xs font-bold tracking-wider text-[var(--ros-text-muted)] uppercase">
+                              {serviceLabel}
+                            </p>
+                            <span className="text-xs text-[var(--ros-text-muted)]">
+                              {serviceSlots.filter((s) => s.available).length} libre
+                              {serviceSlots.filter((s) => s.available).length > 1 ? "s" : ""}
+                            </span>
+                          </div>
+                        ) : null}
+                        <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-6">
+                          {serviceSlots.map((slot) => {
+                            const isSelected = selectedSlot?.startsAt === slot.startsAt;
+                            const timeLabel = formatTimeInTz(slot.startsAt, restaurant.timezone);
+                            return (
+                              <button
+                                key={`${slot.serviceId}-${slot.startsAt}`}
+                                type="button"
+                                disabled={!slot.available}
+                                aria-pressed={isSelected}
+                                onClick={() => {
+                                  setSelectedSlot(slot);
+                                  setBookingStep("details");
+                                }}
+                                className={
+                                  isSelected
+                                    ? "min-h-[42px] cursor-pointer rounded-[var(--ros-radius-control)] border border-[var(--ros-brand-primary)] bg-[var(--ros-brand-primary)] px-2 py-2 text-xs font-bold text-[var(--ros-on-primary)] shadow-[0_6px_14px_rgba(217,107,0,0.28)] transition-all duration-150"
+                                    : slot.available
+                                      ? "min-h-[42px] cursor-pointer rounded-[var(--ros-radius-control)] border border-[var(--ros-border)] bg-[var(--ros-surface)] px-2 py-2 text-xs font-semibold text-[var(--ros-ink)] transition-all duration-150 hover:border-[var(--ros-brand-primary)] hover:bg-[var(--ros-brand-cream)]"
+                                      : "min-h-[42px] cursor-not-allowed rounded-[var(--ros-radius-control)] border border-[var(--ros-border)] bg-[var(--ros-bg)] px-2 py-2 text-xs text-[var(--ros-text-muted)] line-through opacity-55"
+                                }
+                              >
+                                {timeLabel}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {withinWindow &&
+                !loadingSlots &&
+                filteredSlots.length > 0 &&
+                availableSlotsCount === 0 ? (
+                  <div className="mt-3">
+                    <AlertBanner variant="pending">
+                      {tr(
+                        "Tous les créneaux en ligne sont complets pour cette sélection. Inscrivez-vous sur la liste d'attente ci-dessous pour être prévenu(e) en priorité.",
+                        "All online slots are currently full for this selection. Join the priority waitlist below to be alerted first if a table opens up.",
+                      )}
+                    </AlertBanner>
+                  </div>
                 ) : null}
               </div>
-              <FieldInput
-                id="pub-email"
-                label={tr("E-mail (facultatif)", "Email (optional)")}
-                type="email"
-                autoComplete="email"
-                placeholder="name@example.com"
-                value={guestEmail}
-                onChange={(e) => setGuestEmail(e.target.value)}
-              />
-              <FieldInput
-                id="pub-notes"
-                label={tr("Précision (facultatif)", "Special request (optional)")}
-                placeholder={tr(
-                  "Chaise haute, anniversaire...",
-                  "High chair, birthday, allergies...",
-                )}
-                maxLength={500}
-                value={guestNotes}
-                onChange={(e) => setGuestNotes(e.target.value)}
-              />
-            </div>
 
-            {restaurant.depositPolicy?.enabled &&
-            partySize >= restaurant.depositPolicy.minPartySize ? (
-              <div className="mt-3 rounded-[var(--ros-radius-control)] border border-[var(--ros-brand-accent)]/45 bg-[var(--ros-brand-cream)] px-3.5 py-2.5 text-xs leading-relaxed text-[var(--ros-ink)]">
-                <strong>
-                  {tr("Garantie anti no-show :", "Anti no-show deposit:")}{" "}
-                  {formatDepositXof(
-                    restaurant.depositPolicy.mode === "per_guest"
-                      ? restaurant.depositPolicy.amountXof * partySize
-                      : restaurant.depositPolicy.amountXof,
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--ros-border)] pt-4">
+                {selectedSlot && selectedSlot.available ? (
+                  <ActionButton
+                    type="button"
+                    variant="primary"
+                    onClick={() => setBookingStep("details")}
+                  >
+                    {tr(
+                      `Continuer avec ${formatTimeInTz(selectedSlot.startsAt, restaurant.timezone)} (${partySize} pers.) →`,
+                      `Continue with ${formatTimeInTz(selectedSlot.startsAt, restaurant.timezone)} (${partySize} guests) →`,
+                    )}
+                  </ActionButton>
+                ) : (
+                  <span className="text-xs text-[var(--ros-text-muted)]">
+                    {tr(
+                      "Sélectionnez un créneau disponible pour poursuivre.",
+                      "Select an available time slot to continue.",
+                    )}
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowRecovery((prev) => !prev);
+                    setRecoveryFeedback(null);
+                  }}
+                  className="min-h-[36px] cursor-pointer text-xs font-medium text-[var(--ros-brand-primary)] underline-offset-2 hover:underline"
+                >
+                  {tr(
+                    "Lien privé perdu ? Demander une récupération",
+                    "Lost private link? Request recovery",
                   )}
-                </strong>{" "}
-                {tr(
-                  `à régler par Mobile Money (Wave, Orange Money, MTN, Moov, Djamo) juste après l'envoi pour confirmer votre table. Remboursable en cas d'annulation jusqu'à ${restaurant.depositPolicy.refundCutoffHours}h avant le service.`,
-                  `payable via Mobile Money (Wave, Orange Money, MTN, Moov, Djamo) right after submitting to confirm your table. Refundable if canceled up to ${restaurant.depositPolicy.refundCutoffHours}h before service.`,
-                )}
+                </button>
               </div>
-            ) : (
-              <p className="mt-3 rounded-[var(--ros-radius-control)] border border-[var(--ros-border)] bg-[var(--ros-bg)] px-3.5 py-2.5 text-xs leading-relaxed text-[var(--ros-text-muted)]">
-                {tr(
-                  "Vos données servent uniquement à la gestion de cette réservation. Aucun compte client n'est requis et aucun acompte n'est prélevé en ligne.",
-                  "Your details are used solely to manage this booking. No customer account is required and no online deposit is charged.",
-                )}
-              </p>
-            )}
-          </div>
+            </>
+          ) : (
+            <>
+              {/* Étape 2 : Récapitulatif compact + Coordonnées essentielles sur un seul écran */}
+              {selectedSlot ? (
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-[12px] bg-[#161617] px-4 py-3 text-white">
+                  <div className="flex flex-wrap items-center gap-2 text-xs sm:text-sm">
+                    <span className="rounded-full bg-[#FF8604]/22 px-2.5 py-0.5 font-extrabold text-[#FFA33A]">
+                      {isEn
+                        ? `${partySize} guest${partySize > 1 ? "s" : ""}`
+                        : `${partySize} couvert${partySize > 1 ? "s" : ""}`}
+                    </span>
+                    <span className="font-semibold text-white">
+                      {formatDateOnlyFr(date, locale)}
+                    </span>
+                    <span className="text-white/50">·</span>
+                    <span className="font-extrabold text-[#FFA33A]">
+                      {selectedSlot.serviceName} {tr("à", "at")}{" "}
+                      {formatTimeInTz(selectedSlot.startsAt, restaurant.timezone)}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setBookingStep("slot")}
+                    className="cursor-pointer rounded-[8px] border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-bold text-white transition hover:bg-white/18"
+                  >
+                    {tr("Modifier l'horaire", "Change slot")}
+                  </button>
+                </div>
+              ) : null}
 
-          {submitError ? <AlertBanner variant="danger">{submitError}</AlertBanner> : null}
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <FieldInput
+                  id="pub-name"
+                  label={tr("Nom et prénom *", "Full name *")}
+                  required
+                  autoComplete="name"
+                  placeholder={tr("Ex. Awa Koné", "e.g. Awa Koné")}
+                  value={guestName}
+                  onChange={(e) => setGuestName(e.target.value)}
+                />
+                <div className="flex flex-col gap-1">
+                  <FieldInput
+                    id="pub-phone"
+                    label={tr(
+                      "Téléphone (format international) *",
+                      "Phone (international format) *",
+                    )}
+                    type="tel"
+                    autoComplete="tel"
+                    placeholder="+225 07 01 02 03 04"
+                    hint={
+                      isEn
+                        ? "International format with country code, e.g. +2250701020304."
+                        : PHONE_FIELD_HINT_FR
+                    }
+                    {...(phoneError ? { error: phoneError } : {})}
+                    value={guestPhone}
+                    onChange={(e) => {
+                      setGuestPhone(e.target.value);
+                      if (phoneError) {
+                        setPhoneError(null);
+                        setPhoneSuggestion(null);
+                      }
+                    }}
+                  />
+                  {phoneSuggestion ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setGuestPhone(phoneSuggestion);
+                        setPhoneError(null);
+                        setPhoneSuggestion(null);
+                        setSubmitError(null);
+                      }}
+                      className="self-start text-xs font-semibold text-[var(--ros-brand-primary)] underline-offset-2 hover:underline"
+                    >
+                      {tr(`Appliquer ${phoneSuggestion}`, `Use ${phoneSuggestion}`)}
+                    </button>
+                  ) : null}
+                </div>
+              </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <ActionButton
-              type="submit"
-              variant="primary"
-              disabled={submitting || !selectedSlot || !selectedSlot.available}
-            >
-              {submitting
-                ? tr("Envoi en cours...", "Submitting...")
-                : tr("Envoyer la demande →", "Send booking request →")}
-            </ActionButton>
-            <button
-              type="button"
-              onClick={() => {
-                setShowRecovery((prev) => !prev);
-                setRecoveryFeedback(null);
-              }}
-              className="min-h-[36px] cursor-pointer text-xs font-medium text-[var(--ros-brand-primary)] underline-offset-2 hover:underline"
-            >
-              {tr(
-                "Lien privé perdu ? Demander une récupération",
-                "Lost private link? Request recovery",
+              {showOptionalDetails || guestEmail.trim() || guestNotes.trim() ? (
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <FieldInput
+                    id="pub-email"
+                    label={tr("E-mail (facultatif)", "Email (optional)")}
+                    type="email"
+                    autoComplete="email"
+                    placeholder="name@example.com"
+                    value={guestEmail}
+                    onChange={(e) => setGuestEmail(e.target.value)}
+                  />
+                  <FieldInput
+                    id="pub-notes"
+                    label={tr("Précision (facultatif)", "Special request (optional)")}
+                    placeholder={tr(
+                      "Chaise haute, anniversaire...",
+                      "High chair, birthday, allergies...",
+                    )}
+                    maxLength={500}
+                    value={guestNotes}
+                    onChange={(e) => setGuestNotes(e.target.value)}
+                  />
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setShowOptionalDetails(true)}
+                  className="self-start cursor-pointer text-xs font-semibold text-[var(--ros-brand-primary)] underline-offset-2 hover:underline"
+                >
+                  {tr(
+                    "+ Ajouter un e-mail ou une demande particulière (allergie, anniversaire…)",
+                    "+ Add email or special request (allergy, birthday…)",
+                  )}
+                </button>
               )}
-            </button>
-          </div>
+
+              {restaurant.depositPolicy?.enabled &&
+              partySize >= restaurant.depositPolicy.minPartySize ? (
+                <div className="rounded-[var(--ros-radius-control)] border border-[var(--ros-brand-accent)]/45 bg-[var(--ros-brand-cream)] px-3.5 py-2.5 text-xs leading-relaxed text-[var(--ros-ink)]">
+                  <strong>
+                    {tr("Garantie anti no-show :", "Anti no-show deposit:")}{" "}
+                    {formatDepositXof(
+                      restaurant.depositPolicy.mode === "per_guest"
+                        ? restaurant.depositPolicy.amountXof * partySize
+                        : restaurant.depositPolicy.amountXof,
+                    )}
+                  </strong>{" "}
+                  {tr(
+                    `à régler par Mobile Money (Wave, Orange Money, MTN, Moov, Djamo) juste après l'envoi pour confirmer votre table. Remboursable en cas d'annulation jusqu'à ${restaurant.depositPolicy.refundCutoffHours}h avant le service.`,
+                    `payable via Mobile Money (Wave, Orange Money, MTN, Moov, Djamo) right after submitting to confirm your table. Refundable if canceled up to ${restaurant.depositPolicy.refundCutoffHours}h before service.`,
+                  )}
+                </div>
+              ) : (
+                <p className="rounded-[var(--ros-radius-control)] border border-[var(--ros-border)] bg-[var(--ros-bg)] px-3.5 py-2.5 text-xs leading-relaxed text-[var(--ros-text-muted)]">
+                  {tr(
+                    "Vos données servent uniquement à la gestion de cette réservation. Aucun compte client n'est requis et aucun acompte n'est prélevé en ligne.",
+                    "Your details are used solely to manage this booking. No customer account is required and no online deposit is charged.",
+                  )}
+                </p>
+              )}
+
+              {submitError ? <AlertBanner variant="danger">{submitError}</AlertBanner> : null}
+
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <ActionButton
+                    type="button"
+                    variant="secondary"
+                    onClick={() => setBookingStep("slot")}
+                  >
+                    {tr("← Horaire", "← Slot")}
+                  </ActionButton>
+                  <ActionButton
+                    type="submit"
+                    variant="primary"
+                    disabled={submitting || !selectedSlot || !selectedSlot.available}
+                  >
+                    {submitting
+                      ? tr("Envoi en cours...", "Submitting...")
+                      : tr("Envoyer la demande →", "Send booking request →")}
+                  </ActionButton>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowRecovery((prev) => !prev);
+                    setRecoveryFeedback(null);
+                  }}
+                  className="min-h-[36px] cursor-pointer text-xs font-medium text-[var(--ros-brand-primary)] underline-offset-2 hover:underline"
+                >
+                  {tr(
+                    "Lien privé perdu ? Demander une récupération",
+                    "Lost private link? Request recovery",
+                  )}
+                </button>
+              </div>
+            </>
+          )}
         </form>
 
         {/* Panneau discret de demande de récupération anti-énumération */}
@@ -1088,9 +1267,12 @@ export function PublicBookingFlow({
         ) : null}
       </Card>
 
-      {/* Colonne récapitulatif (Maquette 02) */}
+      {/* Colonne récapitulatif desktop (masquée sur mobile pour éviter le scroll superflu) */}
       {!compact ? (
-        <aside aria-label="Récapitulatif de votre demande" className="lg:sticky lg:top-6">
+        <aside
+          aria-label="Récapitulatif de votre demande"
+          className="hidden lg:sticky lg:top-6 lg:block"
+        >
           <Card>
             <div className="rounded-[12px] bg-[#161617] p-4 text-white">
               <div className="flex items-center gap-3">

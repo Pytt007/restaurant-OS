@@ -16,12 +16,27 @@ export interface RestaurantAvailabilitySnapshot {
     slug: string;
     timezone: string;
     planCode: "starter" | "pro" | "premium";
+    onlineBookingPausedUntil: string | null;
+    onlineBookingPauseReason: string | null;
   };
   schedules: ServiceScheduleRule[];
   exceptions: ScheduleExceptionRule[];
   tables: DiningTableSpec[];
   combinations: TableCombinationSpec[];
   activeBlocks: ActiveOccupancyInterval[];
+}
+
+export async function hasOnlinePauseColumnsInTx(client: PoolClient): Promise<boolean> {
+  const res = await client.query<{ ok: boolean }>(
+    `SELECT EXISTS (
+       SELECT 1
+       FROM pg_attribute
+       WHERE attrelid = to_regclass('public.restaurants')
+         AND attname = 'online_booking_paused_until'
+         AND NOT attisdropped
+     ) AS ok`,
+  );
+  return Boolean(res.rows[0]?.ok);
 }
 
 function formatPgTime(raw: string): string {
@@ -47,17 +62,26 @@ export async function loadRestaurantAvailabilitySnapshot(
   localDate: string,
   options?: { excludeReservationId?: string | undefined },
 ): Promise<RestaurantAvailabilitySnapshot | null> {
+  const hasOnlinePause = await hasOnlinePauseColumnsInTx(client);
   const restRes = await client.query<{
     id: string;
     name: string;
     slug: string;
     timezone: string;
     current_plan_code: "starter" | "pro" | "premium";
+    online_booking_paused_until?: Date | string | null;
+    online_booking_pause_reason?: string | null;
   }>(
-    `SELECT id, name, slug, timezone, current_plan_code
-     FROM restaurants
-     WHERE id = $1
-     LIMIT 1`,
+    hasOnlinePause
+      ? `SELECT id, name, slug, timezone, current_plan_code,
+                online_booking_paused_until, online_booking_pause_reason
+         FROM restaurants
+         WHERE id = $1
+         LIMIT 1`
+      : `SELECT id, name, slug, timezone, current_plan_code
+         FROM restaurants
+         WHERE id = $1
+         LIMIT 1`,
     [restaurantId],
   );
   const rest = restRes.rows[0];
@@ -182,6 +206,10 @@ export async function loadRestaurantAvailabilitySnapshot(
       slug: rest.slug,
       timezone: rest.timezone,
       planCode: rest.current_plan_code,
+      onlineBookingPausedUntil: rest.online_booking_paused_until
+        ? new Date(rest.online_booking_paused_until).toISOString()
+        : null,
+      onlineBookingPauseReason: rest.online_booking_pause_reason ?? null,
     },
     schedules: schedRes.rows.map((r) => ({
       id: r.id,

@@ -711,6 +711,24 @@ export async function createReservationInTransaction(
     throw new ReservationEngineError(404, "NOT_FOUND", "Établissement introuvable.");
   }
 
+  // 4b. Pause « Coup de feu » des réservations en ligne (Stop-Booking 1-tap) :
+  // Bloque uniquement les réservations clientes (public/widget, actorKind === 'guest') dont le créneau
+  // tombe avant `onlineBookingPausedUntil`, sans jamais bloquer l'accueil staff ni les passages Walk-in.
+  if (params.actorKind === "guest" && snapshot.restaurant.onlineBookingPausedUntil) {
+    const pausedUntilMs = new Date(snapshot.restaurant.onlineBookingPausedUntil).getTime();
+    if (
+      Number.isFinite(pausedUntilMs) &&
+      pausedUntilMs > nowUtc.getTime() &&
+      params.startsAtUtc.getTime() < pausedUntilMs
+    ) {
+      throw new ReservationEngineError(
+        409,
+        "OCCUPANCY_CONFLICT",
+        "Les réservations en ligne sont temporairement en pause sur ce créneau en raison d'une forte affluence en salle.",
+      );
+    }
+  }
+
   const matchedWindows = resolveMatchingServiceWindows({
     startsAtUtc: params.startsAtUtc,
     timeZone: restaurant.timezone,

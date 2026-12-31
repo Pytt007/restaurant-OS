@@ -344,6 +344,19 @@ export const liveServiceReservationCardSchema = z.object({
 });
 export type LiveServiceReservationCardDto = z.infer<typeof liveServiceReservationCardSchema>;
 
+export const setOnlineBookingPauseBodySchema = z.object({
+  mode: z.enum(["pause_30m", "pause_60m", "pause_end_of_day", "resume"]),
+  reason: z.string().trim().max(160).optional(),
+});
+export type SetOnlineBookingPauseBody = z.infer<typeof setOnlineBookingPauseBodySchema>;
+
+export const onlineBookingPauseStatusSchema = z.object({
+  active: z.boolean(),
+  pausedUntil: z.string().datetime().nullable(),
+  reason: z.string().nullable(),
+});
+export type OnlineBookingPauseStatusDto = z.infer<typeof onlineBookingPauseStatusSchema>;
+
 export const liveServiceSnapshotSchema = z.object({
   restaurant: z.object({
     id: z.string().uuid(),
@@ -353,6 +366,7 @@ export const liveServiceSnapshotSchema = z.object({
   }),
   localDate: z.string(),
   nowIso: z.string().datetime(),
+  onlineBookingPause: onlineBookingPauseStatusSchema.optional(),
   kpis: z.object({
     seatedGuests: z.number().int().nonnegative(),
     seatedTables: z.number().int().nonnegative(),
@@ -374,6 +388,7 @@ export const liveServiceSnapshotSchema = z.object({
   permissions: z.object({
     canSeatAndCheckIn: z.boolean(),
     canCreateWalkIn: z.boolean(),
+    canManageOnlinePause: z.boolean().optional(),
   }),
 });
 export type LiveServiceSnapshotData = z.infer<typeof liveServiceSnapshotSchema>;

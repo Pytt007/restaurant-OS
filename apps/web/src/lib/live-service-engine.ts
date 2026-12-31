@@ -17,16 +17,20 @@ import {
   ReservationEngineError,
   transitionReservationInTransaction,
 } from "@/lib/reservation-engine";
+import { hasOnlinePauseColumnsInTx } from "@/lib/availability-db";
 import type {
   CreateWalkInBody,
   EventTicketStateDto,
   LiveFloorTableItemDto,
   LiveServiceReservationCardDto,
   LiveServiceSnapshotData,
+  OnlineBookingPauseStatusDto,
   QuickCheckInCodeBody,
+  SetOnlineBookingPauseBody,
 } from "@ros/contracts";
 import type { PoolClient } from "@ros/db";
 import {
+  addDaysToLocalDate,
   localDateTimeToUtc,
   normalizeCustomerPhone,
   utcToLocalDateString,
@@ -114,6 +118,15 @@ export function canCreateWalkInLiveService(actor: TenantActor): boolean {
   );
 }
 
+export function canManageOnlinePauseLiveService(actor: TenantActor): boolean {
+  return (
+    actor.isPrimaryOwner ||
+    actorHasPermission(actor, "schedule:write") ||
+    actorHasPermission(actor, "table:write") ||
+    actorHasPermission(actor, "reservation:seat")
+  );
+}
+
 async function hasCrmVague1ColumnsInTx(client: PoolClient): Promise<boolean> {
   const res = await client.query<{ ok: boolean }>(
     `SELECT EXISTS (
@@ -163,13 +176,19 @@ export async function getLiveServiceSnapshotInTx(
     throw new LiveServiceEngineError(403, "FORBIDDEN", "Droits insuffisants.");
   }
 
+  const hasOnlinePause = await hasOnlinePauseColumnsInTx(client);
   const restRes = await client.query<{
     id: string;
     name: string;
     slug: string;
     timezone: string;
+    online_booking_paused_until?: Date | string | null;
+    online_booking_pause_reason?: string | null;
   }>(
-    `SELECT id, name, slug, timezone FROM restaurants WHERE id = $1 LIMIT 1`,
+    hasOnlinePause
+      ? `SELECT id, name, slug, timezone, online_booking_paused_until, online_booking_pause_reason
+         FROM restaurants WHERE id = $1 LIMIT 1`
+      : `SELECT id, name, slug, timezone FROM restaurants WHERE id = $1 LIMIT 1`,
     [restaurantId],
   );
   const rest = restRes.rows[0];
@@ -597,6 +616,15 @@ export async function getLiveServiceSnapshotInTx(
         Boolean(r.dietaryNotes)),
   ).length;
 
+  const rawPausedUntil = rest.online_booking_paused_until
+    ? new Date(rest.online_booking_paused_until)
+    : null;
+  const pauseActive = Boolean(
+    rawPausedUntil &&
+      Number.isFinite(rawPausedUntil.getTime()) &&
+      rawPausedUntil.getTime() > nowUtc.getTime(),
+  );
+
   return {
     restaurant: {
       id: rest.id,
@@ -606,6 +634,11 @@ export async function getLiveServiceSnapshotInTx(
     },
     localDate,
     nowIso: nowUtc.toISOString(),
+    onlineBookingPause: {
+      active: pauseActive,
+      pausedUntil: pauseActive && rawPausedUntil ? rawPausedUntil.toISOString() : null,
+      reason: pauseActive ? (rest.online_booking_pause_reason ?? null) : null,
+    },
     kpis: {
       seatedGuests,
       seatedTables,
@@ -620,6 +653,7 @@ export async function getLiveServiceSnapshotInTx(
     permissions: {
       canSeatAndCheckIn: canSeatAndCheckInLiveService(actor),
       canCreateWalkIn: canCreateWalkInLiveService(actor),
+      canManageOnlinePause: canManageOnlinePauseLiveService(actor),
     },
   };
 }
@@ -977,5 +1011,90 @@ export async function quickCheckInByCodeInTx(
       resultingState === "seated"
         ? `Client installé ✓ — ${row.guest_name} (${row.party_size} pers.).`
         : `Arrivée enregistrée ✓ — ${row.guest_name} (${row.party_size} pers.).`,
+  };
+}
+
+export async function setOnlineBookingPauseInTx(
+  client: PoolClient,
+  restaurantId: string,
+  actor: TenantActor,
+  body: SetOnlineBookingPauseBody,
+  options?: { nowUtc?: Date | undefined },
+): Promise<OnlineBookingPauseStatusDto> {
+  if (!canManageOnlinePauseLiveService(actor)) {
+    throw new LiveServiceEngineError(
+      403,
+      "FORBIDDEN",
+      "Droits insuffisants pour gérer la pause des réservations en ligne.",
+    );
+  }
+
+  const hasOnlinePause = await hasOnlinePauseColumnsInTx(client);
+  if (!hasOnlinePause) {
+    throw new LiveServiceEngineError(
+      503,
+      "PROVIDER_UNAVAILABLE",
+      "La migration 0025 (pause réservations en ligne) n'est pas encore appliquée.",
+    );
+  }
+
+  const restRes = await client.query<{ id: string; timezone: string }>(
+    `SELECT id, timezone FROM restaurants WHERE id = $1 FOR UPDATE`,
+    [restaurantId],
+  );
+  const rest = restRes.rows[0];
+  if (!rest) {
+    throw new LiveServiceEngineError(404, "NOT_FOUND", "Établissement introuvable.");
+  }
+
+  const nowUtc = options?.nowUtc ?? new Date();
+  let pausedUntilUtc: Date | null = null;
+  let reason: string | null = body.reason?.trim() || null;
+
+  if (body.mode === "pause_30m") {
+    pausedUntilUtc = new Date(nowUtc.getTime() + 30 * 60_000);
+    if (!reason) reason = "Coup de feu (30 min)";
+  } else if (body.mode === "pause_60m") {
+    pausedUntilUtc = new Date(nowUtc.getTime() + 60 * 60_000);
+    if (!reason) reason = "Coup de feu (1 h)";
+  } else if (body.mode === "pause_end_of_day") {
+    const localDate = utcToLocalDateString(nowUtc, rest.timezone);
+    const nextLocalDate = addDaysToLocalDate(localDate, 1);
+    // Couvre toute la fin de journée y compris les services passant minuit (jusqu'à 04:00 J+1)
+    pausedUntilUtc = localDateTimeToUtc(nextLocalDate, "04:00", rest.timezone);
+    if (!reason) reason = "Fermeture fin de service en ligne";
+  } else {
+    pausedUntilUtc = null;
+    reason = null;
+  }
+
+  await client.query(
+    `UPDATE restaurants
+     SET online_booking_paused_until = $2,
+         online_booking_pause_reason = $3,
+         updated_at = now()
+     WHERE id = $1`,
+    [restaurantId, pausedUntilUtc ? pausedUntilUtc.toISOString() : null, reason],
+  );
+
+  await recordAuditEventNonBlockingInTx(client, {
+    restaurantId,
+    actorUserId: actor.userId,
+    actorKind: actor.isPrimaryOwner ? "owner" : "staff",
+    eventFamily: "reservation",
+    action: "online_booking_pause_updated",
+    objectKind: "restaurant",
+    objectId: restaurantId,
+    diff: {
+      mode: body.mode,
+      pausedUntil: pausedUntilUtc ? pausedUntilUtc.toISOString() : null,
+      reason,
+    },
+  });
+
+  return {
+    active: pausedUntilUtc !== null,
+    pausedUntil: pausedUntilUtc ? pausedUntilUtc.toISOString() : null,
+    reason,
   };
 }

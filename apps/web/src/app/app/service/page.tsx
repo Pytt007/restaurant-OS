@@ -3,6 +3,7 @@
 import { AppShellL02, TOGGLE_SIDEBAR_EVENT } from "@/components/AppShellL02";
 import { CameraQrScannerModal } from "@/components/CameraQrScannerModal";
 import { FloatingFeedbackToast } from "@/components/FloatingFeedbackToast";
+import { LiveServiceSpatial2DFloor } from "@/components/LiveServiceSpatial2DFloor";
 import { useMeSession } from "@/hooks/useMeSession";
 import { reassignReservation, transitionReservation } from "@/lib/api-client";
 import { getIntlLocale, useI18n } from "@/lib/i18n";
@@ -47,6 +48,11 @@ export default function LiveServiceTabletPage() {
   const [autoRefresh, setAutoRefresh] = useState(true);
   const [selectedZoneId, setSelectedZoneId] = useState<string>("all");
   const [selectedTableId, setSelectedTableId] = useState<string | null>(null);
+  const [floorViewMode, setFloorViewMode] = useState<"spatial2d" | "grid">("spatial2d");
+  const [draggingReservationId, setDraggingReservationId] = useState<string | null>(null);
+  const [placingReservationId, setPlacingReservationId] = useState<string | null>(null);
+  const [gridDragOverTableId, setGridDragOverTableId] = useState<string | null>(null);
+  const [seatOnDrop, setSeatOnDrop] = useState<boolean>(false);
 
   // Walk-in Express (2 s)
   const [walkInPartySize, setWalkInPartySize] = useState<number>(2);
@@ -93,6 +99,23 @@ export default function LiveServiceTabletPage() {
   useEffect(() => {
     void loadSnapshot();
   }, [loadSnapshot]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const saved = window.localStorage.getItem("ros-live-floor-view");
+    if (saved === "spatial2d" || saved === "grid") {
+      setFloorViewMode(saved);
+    } else if (window.matchMedia?.("(max-width: 639px)").matches) {
+      setFloorViewMode("grid");
+    }
+  }, []);
+
+  function handleChangeFloorViewMode(next: "spatial2d" | "grid") {
+    setFloorViewMode(next);
+    if (typeof window !== "undefined") {
+      window.localStorage.setItem("ros-live-floor-view", next);
+    }
+  }
 
   useEffect(() => {
     if (!autoRefresh || !restaurantId) return;
@@ -306,6 +329,141 @@ export default function LiveServiceTabletPage() {
     }
   }
 
+  const activePlacementReservation = useMemo(() => {
+    const targetId = draggingReservationId ?? placingReservationId;
+    if (!targetId) return null;
+    return reservationById.get(targetId) ?? null;
+  }, [draggingReservationId, placingReservationId, reservationById]);
+
+  async function handleSetOnlinePause(
+    mode: "pause_30m" | "pause_60m" | "pause_end_of_day" | "resume",
+  ) {
+    if (!restaurantId) return;
+    setBusy(true);
+    setFeedback(null);
+    try {
+      const res = await fetch(
+        `/api/v1/restaurants/${restaurantId}/live-service/online-pause`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ mode }),
+        },
+      );
+      const json = (await res.json().catch(() => ({}))) as {
+        data?: { active: boolean; pausedUntil: string | null };
+        error?: { message?: string };
+      };
+      if (!res.ok || !json.data) {
+        throw new Error(
+          json.error?.message ?? "Impossible de modifier l'état des réservations en ligne.",
+        );
+      }
+      await loadSnapshot();
+      const tz = snapshot?.restaurant.timezone ?? "Africa/Abidjan";
+      setFeedback({
+        type: "success",
+        message:
+          json.data.active && json.data.pausedUntil
+            ? tr(
+                `⏸ Réservations en ligne suspendues jusqu'à ${formatShortTime(json.data.pausedUntil, tz, locale)} ✓ (les passages Walk-in restent actifs).`,
+                `⏸ Online bookings paused until ${formatShortTime(json.data.pausedUntil, tz, locale)} ✓ (Walk-ins remain active).`,
+              )
+            : tr(
+                "▶ Réservations en ligne rouvertes immédiatement ✓",
+                "▶ Online bookings resumed immediately ✓",
+              ),
+      });
+    } catch (err) {
+      setFeedback({
+        type: "danger",
+        message: err instanceof Error ? err.message : "Erreur réseau.",
+      });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handlePlaceReservationOnTable(
+    reservationId: string,
+    targetTable: LiveFloorTableItemDto,
+  ) {
+    if (!restaurantId) return;
+    const res = reservationById.get(reservationId);
+    if (!res) return;
+
+    setDraggingReservationId(null);
+    setPlacingReservationId(null);
+    setGridDragOverTableId(null);
+    setBusy(true);
+    setFeedback(null);
+
+    try {
+      let currentVersion = res.version;
+      let currentState = res.state;
+      const alreadyOnTarget =
+        res.tableIds.length === 1 && res.tableIds[0] === targetTable.id;
+
+      if (currentState === "pending") {
+        const confirmed = await transitionReservation(
+          restaurantId,
+          res.id,
+          "confirm",
+          { expectedVersion: currentVersion },
+        );
+        currentVersion = confirmed.version;
+        currentState = confirmed.state;
+      }
+
+      if (!alreadyOnTarget) {
+        const reassigned = await reassignReservation(restaurantId, res.id, {
+          expectedVersion: currentVersion,
+          tableId: targetTable.id,
+        });
+        currentVersion = reassigned.version;
+      }
+
+      if (seatOnDrop && (currentState === "confirmed" || currentState === "checked_in")) {
+        await transitionReservation(restaurantId, res.id, "seat", {
+          expectedVersion: currentVersion,
+        });
+      }
+
+      setSelectedTableId(targetTable.id);
+      await loadSnapshot();
+      setFeedback({
+        type: "success",
+        message: seatOnDrop
+          ? tr(
+              `${res.guestName} (${res.partySize}p) affecté(e) et installé(e) sur ${targetTable.label} ✓`,
+              `${res.guestName} (${res.partySize}g) assigned & seated at ${targetTable.label} ✓`,
+            )
+          : tr(
+              `${res.guestName} (${res.partySize}p) placé(e) sur ${targetTable.label} ✓`,
+              `${res.guestName} (${res.partySize}g) placed on ${targetTable.label} ✓`,
+            ),
+      });
+    } catch (err) {
+      setFeedback({
+        type: "danger",
+        message:
+          err instanceof Error
+            ? err.message
+            : tr("Placement impossible sur cette table.", "Unable to place on this table."),
+      });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function handleTableTapOrSelect(table: LiveFloorTableItemDto) {
+    if (placingReservationId) {
+      void handlePlaceReservationOnTable(placingReservationId, table);
+      return;
+    }
+    setSelectedTableId(table.id);
+  }
+
   async function handleAssignAndSeatOnSelectedTable(
     reservationId: string,
     expectedVersion: number,
@@ -405,6 +563,112 @@ export default function LiveServiceTabletPage() {
           </AlertBanner>
         ) : (
           <>
+            {/* Barre « Coup de feu » : Stop-Booking 1-tap des réservations en ligne */}
+            {snapshot.permissions.canManageOnlinePause !== false ? (
+              <Card
+                className={
+                  snapshot.onlineBookingPause?.active
+                    ? "border-[var(--ros-brand-primary)] bg-[var(--ros-brand-cream)] p-3.5"
+                    : "p-3.5"
+                }
+              >
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5">
+                    <span
+                      className={`h-2.5 w-2.5 shrink-0 rounded-full ${
+                        snapshot.onlineBookingPause?.active
+                          ? "bg-[#FF8604]"
+                          : "bg-[var(--ros-success)]"
+                      }`}
+                    />
+                    <div>
+                      <p className="text-xs font-extrabold text-[var(--ros-ink)] sm:text-sm">
+                        {snapshot.onlineBookingPause?.active &&
+                        snapshot.onlineBookingPause.pausedUntil
+                          ? tr(
+                              `⏸ Réservations en ligne en pause jusqu'à ${formatShortTime(
+                                snapshot.onlineBookingPause.pausedUntil,
+                                snapshot.restaurant.timezone,
+                                locale,
+                              )}`,
+                              `⏸ Online bookings paused until ${formatShortTime(
+                                snapshot.onlineBookingPause.pausedUntil,
+                                snapshot.restaurant.timezone,
+                                locale,
+                              )}`,
+                            )
+                          : tr(
+                              "Réservations en ligne ouvertes",
+                              "Online bookings open",
+                            )}
+                      </p>
+                      <p className="text-[11px] text-[var(--ros-text-muted)]">
+                        {snapshot.onlineBookingPause?.active
+                          ? tr(
+                              "Cuisine ou salle débordée : aucun nouveau créneau Internet immédiat n'est pris. Les passages Walk-in restent actifs.",
+                              "Rush mode active: immediate web bookings are held while Walk-ins remain active.",
+                            )
+                          : tr(
+                              "Urgence coup de feu : suspendez les réservations Internet en 1 clic sans toucher à vos horaires habituels.",
+                              "Rush emergency: pause incoming online bookings in 1 tap without altering your regular schedules.",
+                            )}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {snapshot.onlineBookingPause?.active ? (
+                      <>
+                        <ActionButton
+                          variant="primary"
+                          className="min-h-[34px] px-3 py-1 text-xs"
+                          disabled={busy}
+                          onClick={() => void handleSetOnlinePause("resume")}
+                        >
+                          {tr("▶ Rouvrir en ligne maintenant", "▶ Resume online now")}
+                        </ActionButton>
+                        <ActionButton
+                          variant="secondary"
+                          className="min-h-[34px] px-2.5 py-1 text-xs"
+                          disabled={busy}
+                          onClick={() => void handleSetOnlinePause("pause_end_of_day")}
+                        >
+                          {tr("⛔ Jusqu'à fin de soirée", "⛔ Until end of night")}
+                        </ActionButton>
+                      </>
+                    ) : (
+                      <>
+                        <ActionButton
+                          variant="secondary"
+                          className="min-h-[34px] px-2.5 py-1 text-xs"
+                          disabled={busy}
+                          onClick={() => void handleSetOnlinePause("pause_30m")}
+                        >
+                          {tr("⏸ Pause 30 min", "⏸ Pause 30m")}
+                        </ActionButton>
+                        <ActionButton
+                          variant="secondary"
+                          className="min-h-[34px] px-2.5 py-1 text-xs"
+                          disabled={busy}
+                          onClick={() => void handleSetOnlinePause("pause_60m")}
+                        >
+                          {tr("⏸ Pause 1 h", "⏸ Pause 1h")}
+                        </ActionButton>
+                        <ActionButton
+                          variant="secondary"
+                          className="min-h-[34px] px-2.5 py-1 text-xs"
+                          disabled={busy}
+                          onClick={() => void handleSetOnlinePause("pause_end_of_day")}
+                        >
+                          {tr("⛔ Fermer la soirée en ligne", "⛔ Close night online")}
+                        </ActionButton>
+                      </>
+                    )}
+                  </div>
+                </div>
+              </Card>
+            ) : null}
+
             {/* Bandeau KPI Temps Réel */}
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
               <Card className="bg-[#0F0F10] p-3.5 text-white">
@@ -621,26 +885,80 @@ export default function LiveServiceTabletPage() {
                     ))}
                   </div>
 
-                  {/* Légende visuelle */}
-                  <div className="flex flex-wrap items-center gap-3 text-[11px] font-semibold text-[var(--ros-text-muted)]">
-                    <span className="inline-flex items-center gap-1">
-                      <span className="h-2.5 w-2.5 rounded-full bg-[var(--ros-success)]" />
-                      {tr("Libre", "Free")}
-                    </span>
-                    <span className="inline-flex items-center gap-1">
-                      <span className="h-2.5 w-2.5 rounded-full bg-[var(--ros-brand-accent)]" />
-                      {tr("Installée", "Seated")}
-                    </span>
-                    <span className="inline-flex items-center gap-1">
-                      <span className="h-2.5 w-2.5 rounded-full bg-[#2563EB]" />
-                      {tr("Arrivée / Réservée", "Upcoming")}
-                    </span>
-                    <span className="inline-flex items-center gap-1">
-                      <span className="h-2.5 w-2.5 rounded-full bg-[var(--ros-danger)]" />
-                      {tr("Bloquée", "Blocked")}
-                    </span>
+                    {/* Légende visuelle + Bascule Plan 2D Spatial / Grille */}
+                  <div className="flex flex-wrap items-center gap-3">
+                    <div className="flex flex-wrap items-center gap-2.5 text-[11px] font-semibold text-[var(--ros-text-muted)]">
+                      <span className="inline-flex items-center gap-1">
+                        <span className="h-2.5 w-2.5 rounded-full bg-[var(--ros-success)]" />
+                        {tr("Libre", "Free")}
+                      </span>
+                      <span className="inline-flex items-center gap-1">
+                        <span className="h-2.5 w-2.5 rounded-full bg-[var(--ros-brand-accent)]" />
+                        {tr("Installée", "Seated")}
+                      </span>
+                      <span className="inline-flex items-center gap-1">
+                        <span className="h-2.5 w-2.5 rounded-full bg-[#2563EB]" />
+                        {tr("Arrivée / Réservée", "Upcoming")}
+                      </span>
+                      <span className="inline-flex items-center gap-1">
+                        <span className="h-2.5 w-2.5 rounded-full bg-[var(--ros-danger)]" />
+                        {tr("Bloquée", "Blocked")}
+                      </span>
+                    </div>
+
+                    <div
+                      role="group"
+                      aria-label={tr("Mode d'affichage de la salle", "Floor view mode")}
+                      className="inline-flex rounded-[10px] border border-[var(--ros-border)] bg-[var(--ros-bg)] p-0.5"
+                    >
+                      <button
+                        type="button"
+                        aria-pressed={floorViewMode === "spatial2d"}
+                        onClick={() => handleChangeFloorViewMode("spatial2d")}
+                        className={`rounded-[8px] px-2.5 py-1 text-xs font-bold transition ${
+                          floorViewMode === "spatial2d"
+                            ? "bg-[#0F0F10] text-[#FFA33A] shadow-xs"
+                            : "text-[var(--ros-text-muted)] hover:text-[var(--ros-ink)]"
+                        }`}
+                      >
+                        {tr("⊞ Plan 2D", "⊞ 2D Map")}
+                      </button>
+                      <button
+                        type="button"
+                        aria-pressed={floorViewMode === "grid"}
+                        onClick={() => handleChangeFloorViewMode("grid")}
+                        className={`rounded-[8px] px-2.5 py-1 text-xs font-bold transition ${
+                          floorViewMode === "grid"
+                            ? "bg-[#0F0F10] text-[#FFA33A] shadow-xs"
+                            : "text-[var(--ros-text-muted)] hover:text-[var(--ros-ink)]"
+                        }`}
+                      >
+                        {tr("☷ Grille", "☷ Grid")}
+                      </button>
+                    </div>
                   </div>
                 </div>
+
+                {/* Bannière interactive quand une réservation est en cours de placement (tactile ou glisser-déposer) */}
+                {activePlacementReservation ? (
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-[12px] border border-[#FF8604] bg-[#FF8604]/12 px-3.5 py-2 text-xs font-semibold text-[var(--ros-ink)]">
+                    <span>
+                      {tr(
+                        `⇥ Touchez ou déposez sur une table pour placer ${activePlacementReservation.guestName} (${activePlacementReservation.partySize} pers.)`,
+                        `⇥ Tap or drop onto a table to place ${activePlacementReservation.guestName} (${activePlacementReservation.partySize} guests)`,
+                      )}
+                    </span>
+                    {placingReservationId ? (
+                      <button
+                        type="button"
+                        onClick={() => setPlacingReservationId(null)}
+                        className="rounded bg-[var(--ros-surface)] px-2 py-0.5 text-xs font-bold text-[var(--ros-ink)] hover:opacity-80"
+                      >
+                        {tr("Annuler", "Cancel")}
+                      </button>
+                    ) : null}
+                  </div>
+                ) : null}
 
                 {visibleTables.length === 0 ? (
                   <div className="rounded-[var(--ros-radius-control)] border border-dashed border-[var(--ros-border)] p-8 text-center text-sm text-[var(--ros-text-muted)]">
@@ -649,6 +967,20 @@ export default function LiveServiceTabletPage() {
                       "No active tables in this zone. Configure your tables in 'Floor & tables'.",
                     )}
                   </div>
+                ) : floorViewMode === "spatial2d" ? (
+                  <LiveServiceSpatial2DFloor
+                    zones={snapshot.zones}
+                    tables={visibleTables}
+                    selectedZoneId={selectedZoneId}
+                    selectedTableId={selectedTableId}
+                    reservationById={reservationById}
+                    timezone={snapshot.restaurant.timezone}
+                    activePlacementReservation={activePlacementReservation}
+                    onSelectTable={handleTableTapOrSelect}
+                    onDropReservationOnTable={(resId, tbl) =>
+                      void handlePlaceReservationOnTable(resId, tbl)
+                    }
+                  />
                 ) : (
                   <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
                     {visibleTables.map((table) => {
@@ -656,6 +988,7 @@ export default function LiveServiceTabletPage() {
                         ? reservationById.get(table.activeReservationId)
                         : null;
                       const isSelected = selectedTableId === table.id;
+                      const isDragTarget = gridDragOverTableId === table.id;
                       const hasAlert =
                         activeRes &&
                         (activeRes.crmTags.includes("vip") ||
@@ -683,9 +1016,35 @@ export default function LiveServiceTabletPage() {
                         <button
                           key={table.id}
                           type="button"
-                          onClick={() => setSelectedTableId(table.id)}
+                          onClick={() => handleTableTapOrSelect(table)}
+                          onDragOver={(ev) => {
+                            ev.preventDefault();
+                            ev.dataTransfer.dropEffect = "move";
+                            if (gridDragOverTableId !== table.id) {
+                              setGridDragOverTableId(table.id);
+                            }
+                          }}
+                          onDragLeave={() => {
+                            if (gridDragOverTableId === table.id) {
+                              setGridDragOverTableId(null);
+                            }
+                          }}
+                          onDrop={(ev) => {
+                            ev.preventDefault();
+                            setGridDragOverTableId(null);
+                            const droppedId =
+                              ev.dataTransfer.getData("application/x-ros-reservation-id") ||
+                              ev.dataTransfer.getData("text/plain");
+                            if (droppedId) {
+                              void handlePlaceReservationOnTable(droppedId, table);
+                            }
+                          }}
                           className={`flex min-h-[118px] flex-col justify-between rounded-[16px] border-2 p-3.5 text-left transition ${toneClasses} ${
-                            isSelected ? "ring-2 ring-[var(--ros-ink)]" : ""
+                            isDragTarget
+                              ? "ring-2 ring-[#FF8604]"
+                              : isSelected
+                                ? "ring-2 ring-[var(--ros-ink)]"
+                                : ""
                           } ${table.shape === "round" ? "rounded-[28px]" : ""}`}
                         >
                           <div className="flex w-full items-start justify-between gap-1">
@@ -934,11 +1293,34 @@ export default function LiveServiceTabletPage() {
                   </Card>
                 ) : null}
 
-                {/* File des prochaines arrivées */}
+                {/* File des prochaines arrivées (Glisser-Déposer ou Placement tactile 1-Tap sur le plan 2D) */}
                 <Card className="p-4">
-                  <h3 className="text-sm font-bold text-[var(--ros-ink)]">
-                    {tr("Prochaines arrivées", "Upcoming arrivals")} ({upcomingList.length})
-                  </h3>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="text-sm font-bold text-[var(--ros-ink)]">
+                      {tr("Prochaines arrivées", "Upcoming arrivals")} ({upcomingList.length})
+                    </h3>
+                    {snapshot.permissions.canSeatAndCheckIn && upcomingList.length > 0 ? (
+                      <label className="inline-flex cursor-pointer items-center gap-1.5 text-[11px] font-semibold text-[var(--ros-text-muted)]">
+                        <input
+                          type="checkbox"
+                          checked={seatOnDrop}
+                          onChange={(e) => setSeatOnDrop(e.target.checked)}
+                          className="h-3.5 w-3.5 accent-[#FF8604]"
+                        />
+                        <span>
+                          {tr("Installer au dépôt", "Seat on drop")}
+                        </span>
+                      </label>
+                    ) : null}
+                  </div>
+                  {snapshot.permissions.canSeatAndCheckIn && upcomingList.length > 0 ? (
+                    <p className="mt-1 text-[11px] text-[var(--ros-text-muted)]">
+                      {tr(
+                        "Glissez une carte vers une table du Plan 2D (ou touchez « ⇥ Placer » sur tablette).",
+                        "Drag a card onto any table on the 2D Map (or tap '⇥ Place' on tablet).",
+                      )}
+                    </p>
+                  ) : null}
                   {upcomingList.length === 0 ? (
                     <p className="mt-2 text-xs text-[var(--ros-text-muted)]">
                       {tr(
@@ -948,11 +1330,32 @@ export default function LiveServiceTabletPage() {
                     </p>
                   ) : (
                     <div className="mt-3 flex max-h-[420px] flex-col gap-2.5 overflow-y-auto pr-1">
-                      {upcomingList.map((res) => (
-                        <div
-                          key={res.id}
-                          className="rounded-[var(--ros-radius-control)] border border-[var(--ros-border)] bg-[var(--ros-bg)] p-3"
-                        >
+                      {upcomingList.map((res) => {
+                        const isPlacingThis = placingReservationId === res.id;
+                        const canDrag = snapshot.permissions.canSeatAndCheckIn && !busy;
+                        return (
+                          <div
+                            key={res.id}
+                            draggable={canDrag}
+                            onDragStart={(ev) => {
+                              ev.dataTransfer.effectAllowed = "move";
+                              ev.dataTransfer.setData(
+                                "application/x-ros-reservation-id",
+                                res.id,
+                              );
+                              ev.dataTransfer.setData("text/plain", res.id);
+                              setDraggingReservationId(res.id);
+                            }}
+                            onDragEnd={() => {
+                              setDraggingReservationId(null);
+                              setGridDragOverTableId(null);
+                            }}
+                            className={`rounded-[var(--ros-radius-control)] border bg-[var(--ros-bg)] p-3 transition ${
+                              isPlacingThis
+                                ? "border-[#FF8604] ring-2 ring-[#FF8604]/40"
+                                : "border-[var(--ros-border)]"
+                            } ${canDrag ? "cursor-grab active:cursor-grabbing" : ""}`}
+                          >
                           <div className="flex items-start justify-between gap-2">
                             <div>
                               <p className="text-sm font-bold text-[var(--ros-ink)]">
@@ -1052,6 +1455,20 @@ export default function LiveServiceTabletPage() {
                                   {tr("Installer", "Seat")}
                                 </ActionButton>
                               ) : null}
+                              <ActionButton
+                                variant="secondary"
+                                className="min-h-[30px] px-2.5 py-1 text-xs"
+                                disabled={busy}
+                                onClick={() =>
+                                  setPlacingReservationId((prev) =>
+                                    prev === res.id ? null : res.id,
+                                  )
+                                }
+                              >
+                                {isPlacingThis
+                                  ? tr("✕ Annuler placement", "✕ Cancel place")
+                                  : tr("⇥ Placer sur plan", "⇥ Place on map")}
+                              </ActionButton>
                               {selectedTable &&
                               selectedTable.liveStatus === "free" &&
                               (res.state === "confirmed" || res.state === "checked_in") ? (
@@ -1072,7 +1489,8 @@ export default function LiveServiceTabletPage() {
                             </div>
                           ) : null}
                         </div>
-                      ))}
+                      );
+                      })}
                     </div>
                   )}
                 </Card>

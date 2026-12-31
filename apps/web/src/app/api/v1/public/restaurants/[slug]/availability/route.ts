@@ -50,7 +50,8 @@ export async function GET(
     }
 
     return await withAppPool(async (pool) => {
-      const computed = await withTenantTransaction(
+      const nowUtc = new Date();
+      const outcome = await withTenantTransaction(
         pool,
         resolved.id,
         async (client) => {
@@ -61,25 +62,43 @@ export async function GET(
           );
           if (!snapshot) return null;
 
-          return computeAvailabilitySlots({
+          const pausedUntilDate = snapshot.restaurant.onlineBookingPausedUntil
+            ? new Date(snapshot.restaurant.onlineBookingPausedUntil)
+            : null;
+          const onlineBookingPaused = Boolean(
+            pausedUntilDate && pausedUntilDate.getTime() > nowUtc.getTime(),
+          );
+
+          const computed = computeAvailabilitySlots({
             localDate: parsedQuery.data.date,
             timeZone: snapshot.restaurant.timezone,
             partySize: parsedQuery.data.partySize,
-            nowUtc: new Date(),
+            nowUtc,
             schedules: snapshot.schedules,
             exceptions: snapshot.exceptions,
             tables: snapshot.tables,
             combinations: snapshot.combinations,
             activeBlocks: snapshot.activeBlocks,
             serviceId: parsedQuery.data.serviceId,
+            onlineBookingPausedUntilUtc: pausedUntilDate,
           });
+
+          return {
+            computed,
+            onlineBookingPaused,
+            onlineBookingPausedUntil: onlineBookingPaused
+              ? snapshot.restaurant.onlineBookingPausedUntil
+              : null,
+          };
         },
         { readOnly: true },
       );
 
-      if (!computed) {
+      if (!outcome) {
         return apiError(404, "NOT_FOUND", "Établissement introuvable.", requestId);
       }
+
+      const { computed, onlineBookingPaused, onlineBookingPausedUntil } = outcome;
 
       // Réponse publique minimisée : jamais d'IDs de tables ou de combinaisons exposés au client
       const response = apiSuccess(
@@ -89,6 +108,8 @@ export async function GET(
           timezone: resolved.timezone,
           date: parsedQuery.data.date,
           partySize: parsedQuery.data.partySize,
+          onlineBookingPaused,
+          onlineBookingPausedUntil,
           policy: {
             slotStepMinutes: AVAILABILITY_POLICY_V42.slotStepMinutes,
             bookingHorizonDays: AVAILABILITY_POLICY_V42.bookingHorizonDays,

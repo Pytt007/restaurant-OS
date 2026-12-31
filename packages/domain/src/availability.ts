@@ -462,6 +462,7 @@ export function computeAvailabilitySlots(params: {
   activeBlocks: readonly ActiveOccupancyInterval[];
   serviceId?: string | null | undefined;
   zoneId?: string | null | undefined;
+  onlineBookingPausedUntilUtc?: Date | null | undefined;
 }): {
   withinBookingWindow: boolean;
   reasonIfOutsideWindow: "PAST_OR_NOTICE" | "HORIZON_EXCEEDED" | null;
@@ -479,7 +480,15 @@ export function computeAvailabilitySlots(params: {
     activeBlocks,
     serviceId,
     zoneId,
+    onlineBookingPausedUntilUtc,
   } = params;
+
+  const activePauseUntilMs =
+    onlineBookingPausedUntilUtc &&
+    Number.isFinite(onlineBookingPausedUntilUtc.getTime()) &&
+    onlineBookingPausedUntilUtc.getTime() > nowUtc.getTime()
+      ? onlineBookingPausedUntilUtc.getTime()
+      : null;
 
   const minAllowedStartMs =
     nowUtc.getTime() + AVAILABILITY_POLICY_V42.minNoticeMinutes * 60 * 1000;
@@ -519,15 +528,18 @@ export function computeAvailabilitySlots(params: {
 
       const slotStartUtc = new Date(cursorMs);
       const slotEndUtc = new Date(cursorMs + durationMs);
-      const evaluation = evaluateTableAllocations({
-        partySize,
-        slotStartUtc,
-        slotEndUtc,
-        tables,
-        combinations,
-        activeBlocks,
-        preferredZoneId: zoneId,
-      });
+      const isPausedOnline = activePauseUntilMs !== null && cursorMs < activePauseUntilMs;
+      const evaluation = isPausedOnline
+        ? { candidates: [], best: null }
+        : evaluateTableAllocations({
+            partySize,
+            slotStartUtc,
+            slotEndUtc,
+            tables,
+            combinations,
+            activeBlocks,
+            preferredZoneId: zoneId,
+          });
 
       slots.push({
         serviceId: win.serviceId,

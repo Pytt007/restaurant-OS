@@ -446,6 +446,7 @@ async function main() {
       }
     });
 
+    await page.getByRole("button", { name: "19:00" }).click();
     await page.locator("#pub-name").fill("Koffi Yao");
     await page.locator("#pub-phone").fill("+2250705050505");
     await page.getByRole("button", { name: /Envoyer la demande/i }).click();
@@ -542,6 +543,7 @@ async function main() {
 
     await page.goto(`${BASE_URL}/widget/${proSlug}`, { waitUntil: "networkidle" });
     await page.getByRole("button", { name: "19:00" }).waitFor({ state: "visible", timeout: 10000 });
+    await page.getByRole("button", { name: "19:00" }).click();
     await page.locator("#pub-name").fill("Mariam Coulibaly");
     await page.locator("#pub-phone").fill("+2250706060606");
     await page.getByRole("button", { name: /Envoyer la demande/i }).click();

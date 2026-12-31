@@ -1,6 +1,7 @@
 "use client";
 
-import { AppShellL02 } from "@/components/AppShellL02";
+import { AppShellL02, TOGGLE_SIDEBAR_EVENT } from "@/components/AppShellL02";
+import { CameraQrScannerModal } from "@/components/CameraQrScannerModal";
 import { FloatingFeedbackToast } from "@/components/FloatingFeedbackToast";
 import { useMeSession } from "@/hooks/useMeSession";
 import { reassignReservation, transitionReservation } from "@/lib/api-client";
@@ -54,6 +55,7 @@ export default function LiveServiceTabletPage() {
 
   // Barre de scan / saisie code ROS-, EVT- ou PASS-
   const [quickCode, setQuickCode] = useState("");
+  const [qrModalOpen, setQrModalOpen] = useState(false);
 
   // Clôture d'addition rapide POS (A5 — alimente le ticket moyen CRM)
   const [closeBillXof, setCloseBillXof] = useState("");
@@ -185,9 +187,9 @@ export default function LiveServiceTabletPage() {
     }
   }
 
-  async function handleQuickCodeScan(e: FormEvent) {
-    e.preventDefault();
-    if (!restaurantId || !quickCode.trim()) return;
+  async function submitCheckInCode(rawCode: string) {
+    const clean = rawCode.trim().toUpperCase();
+    if (!restaurantId || !clean) return;
     setBusy(true);
     setFeedback(null);
     try {
@@ -197,7 +199,7 @@ export default function LiveServiceTabletPage() {
           method: "POST",
           headers: { "content-type": "application/json" },
           body: JSON.stringify({
-            code: quickCode.trim().toUpperCase(),
+            code: clean,
             seatImmediately: false,
           }),
         },
@@ -220,6 +222,11 @@ export default function LiveServiceTabletPage() {
     } finally {
       setBusy(false);
     }
+  }
+
+  async function handleQuickCodeScan(e: FormEvent) {
+    e.preventDefault();
+    await submitCheckInCode(quickCode);
   }
 
   async function handleReservationAction(
@@ -352,6 +359,12 @@ export default function LiveServiceTabletPage() {
           )}
           actions={
             <div className="flex flex-wrap items-center gap-2">
+              <ActionButton
+                variant="secondary"
+                onClick={() => window.dispatchEvent(new CustomEvent(TOGGLE_SIDEBAR_EVENT))}
+              >
+                {tr("⛶ Plein écran salle", "⛶ Full-screen floor")}
+              </ActionButton>
               <ActionButton
                 variant="secondary"
                 onClick={() => setAutoRefresh((v) => !v)}
@@ -523,9 +536,19 @@ export default function LiveServiceTabletPage() {
               </Card>
 
               <Card className="p-4">
-                <h2 className="text-sm font-bold text-[var(--ros-ink)]">
-                  {tr("Check-in QR / Référence", "QR / Code Check-in")}
-                </h2>
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="text-sm font-bold text-[var(--ros-ink)]">
+                    {tr("Check-in QR / Référence", "QR / Code Check-in")}
+                  </h2>
+                  <ActionButton
+                    variant="accent"
+                    className="min-h-[34px] px-3 py-1 text-xs"
+                    disabled={!snapshot.permissions.canSeatAndCheckIn || busy}
+                    onClick={() => setQrModalOpen(true)}
+                  >
+                    {tr("📷 Scanner QR", "📷 Scan QR")}
+                  </ActionButton>
+                </div>
                 <form
                   onSubmit={(e) => void handleQuickCodeScan(e)}
                   className="mt-2.5 flex items-end gap-2"
@@ -553,6 +576,16 @@ export default function LiveServiceTabletPage() {
                   </ActionButton>
                 </form>
               </Card>
+
+              <CameraQrScannerModal
+                open={qrModalOpen}
+                onClose={() => setQrModalOpen(false)}
+                onCodeDetected={(code) => {
+                  setQrModalOpen(false);
+                  setQuickCode(code);
+                  void submitCheckInCode(code);
+                }}
+              />
             </div>
 
             {/* Cockpit principal : Plan de salle tactile 2D + Détail table & File des arrivées */}

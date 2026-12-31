@@ -16,6 +16,7 @@
     "@expo/vector-icons": "^15.0.2",
     "@ros/contracts": "workspace:*",
     "expo": "~58.1.3",
+    "expo-camera": "~58.0.15",
     "expo-constants": "~58.0.16",
     "expo-linking": "~58.0.17",
     "expo-router": "~58.1.0",

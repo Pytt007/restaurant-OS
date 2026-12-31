@@ -8,6 +8,7 @@ export interface AppShellNavItem {
   readonly section?: string | undefined;
   readonly icon?: ReactNode | undefined;
   readonly badge?: ReactNode | undefined;
+  readonly defaultSectionCollapsed?: boolean | undefined;
 }
 
 export interface AppShellProps {
@@ -23,23 +24,43 @@ export interface AppShellProps {
   sidebarPromo?: ReactNode;
   sidebarFooter?: ReactNode;
   workspaceFooter?: ReactNode;
+  sidebarCollapsed?: boolean | undefined;
+  onToggleSidebarCollapsed?: (() => void) | undefined;
+  sidebarToggleLabels?:
+    | {
+        readonly collapse: string;
+        readonly expand: string;
+      }
+    | undefined;
   children: ReactNode;
 }
 
 interface NavSectionGroup {
   readonly title: string | null;
+  readonly defaultCollapsed: boolean;
   readonly items: readonly AppShellNavItem[];
 }
 
 function groupNavItems(items: readonly AppShellNavItem[]): readonly NavSectionGroup[] {
-  const groups: Array<{ title: string | null; items: AppShellNavItem[] }> = [];
+  const groups: Array<{
+    title: string | null;
+    defaultCollapsed: boolean;
+    items: AppShellNavItem[];
+  }> = [];
   for (const item of items) {
     const title = item.section ?? null;
     const last = groups[groups.length - 1];
     if (last && last.title === title) {
       last.items.push(item);
+      if (item.defaultSectionCollapsed) {
+        last.defaultCollapsed = true;
+      }
     } else {
-      groups.push({ title, items: [item] });
+      groups.push({
+        title,
+        defaultCollapsed: Boolean(item.defaultSectionCollapsed),
+        items: [item],
+      });
     }
   }
   return groups;
@@ -58,10 +79,8 @@ function renderFallbackWordmark(brandName: string) {
 
 /**
  * AppShell Obsidian & Ambre découplé du routeur Next.js :
- * - Cadre sombre encapsulé (#161617) sur fond radial sombre (#30302D -> #101011).
- * - Desktop (>= 1024px) : barre latérale sombre fixe structurée par sections métier + topbar sombre + surface blanche arrondie.
- * - Tablette & smartphone (< 1024px) : topbar compacte + bouton Menu ouvrant un tiroir accessible
- *   (clavier, Escape, piège de focus Tab/Shift+Tab, blocage scroll, fermeture automatique après navigation).
+ * - Desktop (>= 1024px) : barre latérale sombre structurée en pôles métier repliables + mode Plein Écran Salle (sidebar rétractable en 1 clic).
+ * - Tablette & smartphone (< 1024px) : topbar compacte + bouton Menu ouvrant un tiroir accessible.
  */
 export function AppShell({
   brandLogo,
@@ -76,11 +95,15 @@ export function AppShell({
   sidebarPromo,
   sidebarFooter,
   workspaceFooter,
+  sidebarCollapsed = false,
+  onToggleSidebarCollapsed,
+  sidebarToggleLabels,
   children,
 }: AppShellProps) {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [drawerRendered, setDrawerRendered] = useState(false);
   const [drawerVisible, setDrawerVisible] = useState(false);
+  const [sectionOverrides, setSectionOverrides] = useState<Record<string, boolean>>({});
   const drawerId = useId();
   const menuButtonRef = useRef<HTMLButtonElement | null>(null);
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
@@ -109,8 +132,6 @@ export function AppShell({
         setDrawerVisible(true);
         return undefined;
       }
-      // Double rAF : garantit qu'une frame initiale (-translate-x-full / opacity-0)
-      // est peinte avant d'enclencher la transition CSS 220ms / 180ms.
       let innerFrame = 0;
       const outerFrame = window.requestAnimationFrame(() => {
         innerFrame = window.requestAnimationFrame(() => {
@@ -137,14 +158,12 @@ export function AppShell({
     return () => window.clearTimeout(timer);
   }, [drawerOpen]);
 
-  // Place le focus clavier dans le tiroir dès qu'il est monté et visible
   useEffect(() => {
     if (drawerRendered && drawerVisible) {
       closeButtonRef.current?.focus();
     }
   }, [drawerRendered, drawerVisible]);
 
-  // Gestion clavier (Escape + piège de focus Tab/Shift+Tab), verrouillage scroll et restitution du focus
   useEffect(() => {
     if (drawerOpen) {
       wasOpenRef.current = true;
@@ -195,31 +214,89 @@ export function AppShell({
     return undefined;
   }, [drawerOpen]);
 
+  function isSectionOpen(group: NavSectionGroup, groupIdx: number): boolean {
+    if (groupIdx === 0 || !group.title) return true;
+    const containsActiveRoute = group.items.some((i) => i.href === activeHref);
+    if (containsActiveRoute) return true;
+    const explicit = sectionOverrides[group.title];
+    if (typeof explicit === "boolean") return explicit;
+    return !group.defaultCollapsed;
+  }
+
+  function toggleSection(group: NavSectionGroup, groupIdx: number) {
+    if (groupIdx === 0 || !group.title) return;
+    const current = isSectionOpen(group, groupIdx);
+    setSectionOverrides((prev) => ({
+      ...prev,
+      [group.title!]: !current,
+    }));
+  }
+
   function renderGroupedNav(ariaLabel: string, onItemNavigate?: () => void): ReactNode {
     return (
-      <nav aria-label={ariaLabel} className="flex flex-col gap-4">
-        {groupedSections.map((group, groupIdx) => (
-          <div key={group.title ?? `group-${groupIdx}`} className="flex flex-col gap-1">
-            {group.title ? (
-              <p className="px-3 pb-1 text-[10px] font-bold tracking-[0.12em] text-[#787882] uppercase">
-                {group.title}
-              </p>
-            ) : null}
-            {group.items.map((item) => {
-              const isActive = activeHref === item.href;
-              const linkClass = `group flex min-h-[40px] items-center gap-2.5 rounded-[10px] px-3 py-2 text-[13px] font-medium transition-[background-color,color,box-shadow,transform] duration-150 ${
-                isActive
-                  ? "bg-[var(--ros-shell-active)] text-[var(--ros-brand-gold)] shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]"
-                  : "text-[var(--ros-shell-muted)] hover:bg-white/[0.05] hover:text-white"
-              }`;
-              return (
-                <div key={item.href} onClick={onItemNavigate}>
-                  {renderNavLink(item, isActive, linkClass)}
-                </div>
-              );
-            })}
-          </div>
-        ))}
+      <nav aria-label={ariaLabel} className="flex flex-col gap-3.5">
+        {groupedSections.map((group, groupIdx) => {
+          const open = isSectionOpen(group, groupIdx);
+          const collapsible = groupIdx > 0 && Boolean(group.title);
+
+          return (
+            <div key={group.title ?? `group-${groupIdx}`} className="flex flex-col gap-1">
+              {group.title ? (
+                collapsible ? (
+                  <button
+                    type="button"
+                    aria-expanded={open}
+                    onClick={() => toggleSection(group, groupIdx)}
+                    className="flex items-center justify-between rounded-lg px-3 py-1 text-left text-[10px] font-bold tracking-[0.12em] text-[#8A8A94] uppercase transition hover:bg-white/[0.04] hover:text-[#D4D4D8]"
+                  >
+                    <span className="truncate">{group.title}</span>
+                    <span className="flex items-center gap-1.5">
+                      {!open ? (
+                        <span className="rounded-full bg-white/[0.08] px-1.5 py-0.5 text-[9px] font-semibold text-[#B4B4BE]">
+                          {group.items.length}
+                        </span>
+                      ) : null}
+                      <svg
+                        aria-hidden="true"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2.2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        className={`h-3 w-3 transition-transform duration-150 ${
+                          open ? "rotate-180" : ""
+                        }`}
+                      >
+                        <path d="m6 9 6 6 6-6" />
+                      </svg>
+                    </span>
+                  </button>
+                ) : (
+                  <p className="px-3 pb-1 text-[10px] font-bold tracking-[0.12em] text-[#787882] uppercase">
+                    {group.title}
+                  </p>
+                )
+              ) : null}
+
+              {open
+                ? group.items.map((item) => {
+                    const isActive = activeHref === item.href;
+                    const linkClass = `group flex min-h-[38px] items-center gap-2.5 rounded-[10px] px-3 py-2 text-[13px] font-medium transition-[background-color,color,box-shadow,transform] duration-150 ${
+                      isActive
+                        ? "bg-[var(--ros-shell-active)] text-[var(--ros-brand-gold)] shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]"
+                        : "text-[var(--ros-shell-muted)] hover:bg-white/[0.05] hover:text-white"
+                    }`;
+                    return (
+                      <div key={item.href} onClick={onItemNavigate}>
+                        {renderNavLink(item, isActive, linkClass)}
+                      </div>
+                    );
+                  })
+                : null}
+            </div>
+          );
+        })}
       </nav>
     );
   }
@@ -233,8 +310,14 @@ export function AppShell({
         Aller au contenu principal
       </a>
 
-      <div className="relative flex min-h-screen w-full max-w-none flex-col bg-[var(--ros-shell-bg)] lg:grid lg:grid-cols-[232px_minmax(0,1fr)]">
-        {/* Tiroir mobile/tablette accessible (< 1024px) avec ouverture/fermeture latérale 220ms + fondu backdrop 180ms */}
+      <div
+        className={`relative flex min-h-screen w-full max-w-none flex-col bg-[var(--ros-shell-bg)] lg:grid ${
+          sidebarCollapsed
+            ? "lg:grid-cols-[minmax(0,1fr)]"
+            : "lg:grid-cols-[232px_minmax(0,1fr)]"
+        }`}
+      >
+        {/* Tiroir mobile/tablette accessible (< 1024px) */}
         {drawerRendered ? (
           <div className="fixed inset-0 z-50 lg:hidden">
             <div
@@ -300,40 +383,72 @@ export function AppShell({
           </div>
         ) : null}
 
-        {/* Barre latérale noire positionnée contre le bord gauche de l'écran (>= 1024px) */}
-        <aside
-          aria-label="Menu principal"
-          className="hidden flex-col border-r border-white/[0.06] bg-gradient-to-b from-[#141415] to-[#0B0B0C] px-3.5 pt-5 pb-4 text-[var(--ros-shell-muted)] lg:flex"
-        >
-          <div className="flex flex-col gap-3 px-2">
-            <div className="flex items-center gap-2.5">
-              {brandLogo ?? (
-                <span className="truncate text-[18px] font-extrabold tracking-tight text-white">
-                  {renderFallbackWordmark(brandName)}
-                  {brandSubtitle ? (
-                    <small className="ml-0.5 align-top text-[11px] font-bold text-[var(--ros-brand-accent)]">
-                      {brandSubtitle}
-                    </small>
-                  ) : null}
-                </span>
-              )}
+        {/* Barre latérale noire (>= 1024px), masquable en mode Plein Écran Salle */}
+        {!sidebarCollapsed ? (
+          <aside
+            aria-label="Menu principal"
+            className="hidden flex-col border-r border-white/[0.06] bg-gradient-to-b from-[#141415] to-[#0B0B0C] px-3.5 pt-5 pb-4 text-[var(--ros-shell-muted)] lg:flex"
+          >
+            <div className="flex flex-col gap-3 px-2">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex min-w-0 items-center gap-2.5">
+                  {brandLogo ?? (
+                    <span className="truncate text-[18px] font-extrabold tracking-tight text-white">
+                      {renderFallbackWordmark(brandName)}
+                      {brandSubtitle ? (
+                        <small className="ml-0.5 align-top text-[11px] font-bold text-[var(--ros-brand-accent)]">
+                          {brandSubtitle}
+                        </small>
+                      ) : null}
+                    </span>
+                  )}
+                </div>
+
+                {onToggleSidebarCollapsed ? (
+                  <button
+                    type="button"
+                    onClick={onToggleSidebarCollapsed}
+                    title={sidebarToggleLabels?.collapse ?? "Mode plein écran"}
+                    aria-label={sidebarToggleLabels?.collapse ?? "Mode plein écran"}
+                    className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-white/[0.04] text-[#B4B4BE] transition hover:bg-white/10 hover:text-white"
+                  >
+                    <svg
+                      aria-hidden="true"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      className="h-3.5 w-3.5"
+                    >
+                      <rect x="3" y="4" width="18" height="16" rx="2" />
+                      <path d="M9 4v16m6-10-3 2 3 2" />
+                    </svg>
+                  </button>
+                ) : null}
+              </div>
+              {brandBadge ? <div>{brandBadge}</div> : null}
             </div>
-            {brandBadge ? <div>{brandBadge}</div> : null}
-          </div>
 
-          <div className="mt-6 flex-1 overflow-y-auto pr-0.5">
-            {renderGroupedNav("Navigation principale")}
-          </div>
+            <div className="mt-5 flex-1 overflow-y-auto pr-0.5">
+              {renderGroupedNav("Navigation principale")}
+            </div>
 
-          {sidebarPromo ? <div className="mt-4">{sidebarPromo}</div> : null}
+            {sidebarPromo ? <div className="mt-4">{sidebarPromo}</div> : null}
 
-          {sidebarFooter ? (
-            <div className="mt-4 border-t border-white/[0.07] pt-3.5">{sidebarFooter}</div>
-          ) : null}
-        </aside>
+            {sidebarFooter ? (
+              <div className="mt-4 border-t border-white/[0.07] pt-3.5">{sidebarFooter}</div>
+            ) : null}
+          </aside>
+        ) : null}
 
-        {/* Colonne de travail : Topbar noire pleine largeur + zone blanche arrondie avec légère marge intérieure à droite/bas */}
-        <div className="flex w-full max-w-none min-w-0 flex-1 flex-col px-2 pb-2 sm:px-2.5 sm:pb-2.5 lg:pt-0 lg:pr-3 lg:pb-3 lg:pl-0">
+        {/* Colonne de travail */}
+        <div
+          className={`flex w-full max-w-none min-w-0 flex-1 flex-col px-2 pb-2 sm:px-2.5 sm:pb-2.5 lg:pt-0 lg:pr-3 lg:pb-3 ${
+            sidebarCollapsed ? "lg:pl-3" : "lg:pl-0"
+          }`}
+        >
           <header className="flex min-h-[60px] w-full max-w-none items-center justify-between gap-2 px-1.5 py-2 text-[var(--ros-shell-text)] sm:px-3 lg:min-h-[64px] lg:px-4">
             <div className="flex min-w-0 flex-1 items-center gap-2.5">
               <button
@@ -362,6 +477,30 @@ export function AppShell({
                 </svg>
                 <span className="hidden sm:inline">Menu</span>
               </button>
+
+              {/* Bouton de réouverture rapide de la barre latérale lorsque le Mode Plein Écran est actif (>= 1024px) */}
+              {sidebarCollapsed && onToggleSidebarCollapsed ? (
+                <button
+                  type="button"
+                  onClick={onToggleSidebarCollapsed}
+                  className="hidden min-h-[38px] shrink-0 items-center gap-2 rounded-[10px] border border-[#FF8604]/40 bg-[#FF8604]/15 px-3 py-1.5 text-xs font-bold text-[#FFA33A] transition hover:bg-[#FF8604]/25 lg:inline-flex"
+                >
+                  <svg
+                    aria-hidden="true"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    className="h-3.5 w-3.5"
+                  >
+                    <rect x="3" y="4" width="18" height="16" rx="2" />
+                    <path d="M9 4v16m4-10 3 2-3 2" />
+                  </svg>
+                  <span>{sidebarToggleLabels?.expand ?? "Afficher le menu"}</span>
+                </button>
+              ) : null}
 
               {topbarLeft ? (
                 <div className="min-w-0 flex-1">{topbarLeft}</div>

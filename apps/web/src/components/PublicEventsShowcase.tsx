@@ -53,10 +53,14 @@ export function PublicEventsShowcase({
   slug,
   timezone,
   hasDigitalMenu,
+  displaySection = "all",
+  onCountsChange,
 }: {
   slug: string;
   timezone: string;
   hasDigitalMenu?: boolean;
+  displaySection?: "all" | "none" | "events" | "daypass";
+  onCountsChange?: (counts: { eventsCount: number; dayPassCount: number }) => void;
 }) {
   const { locale, tr, isEn } = useI18n();
   const router = useRouter();
@@ -123,6 +127,13 @@ export function PublicEventsShowcase({
   const activeEvent = events.find((e) => e.id === selectedEventId) ?? null;
   const activeDayPassOffer =
     dayPassOffers.find((o) => o.id === selectedOfferId) ?? null;
+
+  useEffect(() => {
+    onCountsChange?.({
+      eventsCount: events.length,
+      dayPassCount: dayPassOffers.length,
+    });
+  }, [events.length, dayPassOffers.length, onCountsChange]);
 
   async function handleBookDayPass(e: FormEvent) {
     e.preventDefault();
@@ -220,14 +231,24 @@ export function PublicEventsShowcase({
     }
   }
 
-  if (!hasDigitalMenu && events.length === 0 && dayPassOffers.length === 0) {
+  if (displaySection === "none") {
+    return null;
+  }
+
+  const showMenuBanner = displaySection === "all" && Boolean(hasDigitalMenu);
+  const showEventsSection =
+    (displaySection === "all" || displaySection === "events") && events.length > 0;
+  const showDayPassSection =
+    (displaySection === "all" || displaySection === "daypass") && dayPassOffers.length > 0;
+
+  if (!showMenuBanner && !showEventsSection && !showDayPassSection) {
     return null;
   }
 
   return (
     <section className="flex flex-col gap-4">
       {/* Bandeau d'accès rapide à la Carte Digitale QR */}
-      {hasDigitalMenu ? (
+      {showMenuBanner ? (
         <Card className="flex flex-col items-start justify-between gap-3 border-[var(--ros-brand-primary)]/30 p-4 sm:flex-row sm:items-center sm:px-6">
           <div>
             <p className="text-xs font-semibold tracking-wider text-[var(--ros-brand-primary)] uppercase">
@@ -250,7 +271,7 @@ export function PublicEventsShowcase({
       ) : null}
 
       {/* Événements & Brunchs à venir */}
-      {events.length > 0 ? (
+      {showEventsSection ? (
         <Card className="p-5 sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
@@ -438,7 +459,7 @@ export function PublicEventsShowcase({
         </Card>
       ) : null}
       {/* Day-Pass, Piscine, Beach Club & Cabanas VIP (A3) */}
-      {dayPassOffers.length > 0 ? (
+      {showDayPassSection ? (
         <Card className="p-5 sm:p-6">
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div>

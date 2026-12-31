@@ -1,6 +1,5 @@
 import { BrandLogo } from "@/components/BrandLogo";
-import { PublicBookingFlow } from "@/components/PublicBookingFlow";
-import { PublicEventsShowcase } from "@/components/PublicEventsShowcase";
+import { PublicRestaurantExperienceTabs } from "@/components/PublicRestaurantExperienceTabs";
 import {
   PublicBookingFooter,
   PublicRestaurantHero,
@@ -99,14 +98,8 @@ export default async function PublicRestaurantBookingPage({
         bookingHorizonDays={AVAILABILITY_POLICY_V42.bookingHorizonDays}
       />
 
-      <PublicEventsShowcase
-        slug={ctx.slug}
-        timezone={ctx.timezone}
+      <PublicRestaurantExperienceTabs
         hasDigitalMenu={hasDigitalMenu}
-      />
-
-      <PublicBookingFlow
-        source="public"
         restaurant={{
           slug: ctx.slug,
           name: ctx.name,

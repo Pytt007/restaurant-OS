@@ -1,6 +1,7 @@
 "use client";
 
 import { AppShellL02 } from "@/components/AppShellL02";
+import { CameraQrScannerModal } from "@/components/CameraQrScannerModal";
 import { FloatingFeedbackToast } from "@/components/FloatingFeedbackToast";
 import { formatXofPrice } from "@/components/PublicDigitalMenuView";
 import { useMeSession } from "@/hooks/useMeSession";
@@ -90,6 +91,7 @@ export default function StaffEventsPage() {
 
   // Contrôle rapide de billet QR (EVT-...)
   const [scanCode, setScanCode] = useState("");
+  const [qrModalOpen, setQrModalOpen] = useState(false);
 
   // Formulaire de création d'événement
   const [titleFr, setTitleFr] = useState("");
@@ -407,9 +409,19 @@ export default function StaffEventsPage() {
             <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
               <Card className="flex flex-col justify-between gap-4 p-5">
                 <div>
-                  <h2 className="text-base font-bold text-[var(--ros-ink)]">
-                    {tr("Contrôle d'entrée Billet QR", "QR Ticket Entry Check-in")}
-                  </h2>
+                  <div className="flex items-center justify-between gap-2">
+                    <h2 className="text-base font-bold text-[var(--ros-ink)]">
+                      {tr("Contrôle d'entrée Billet QR", "QR Ticket Entry Check-in")}
+                    </h2>
+                    <ActionButton
+                      variant="accent"
+                      className="min-h-[34px] px-3 py-1 text-xs"
+                      disabled={!data.permissions.canCheckIn || busy || !data.migrationReady}
+                      onClick={() => setQrModalOpen(true)}
+                    >
+                      {tr("📷 Scanner QR", "📷 Scan QR")}
+                    </ActionButton>
+                  </div>
                   <p className="mt-1 text-xs text-[var(--ros-text-muted)]">
                     {tr(
                       "Saisissez ou scannez le code billet du client (ex. EVT-9K3P7W2Q) pour vérifier son règlement Mobile Money et valider son entrée.",
@@ -452,6 +464,16 @@ export default function StaffEventsPage() {
                     "Tip: your hosts can also check in EVT-… and ROS-… codes directly from the 'Live Floor' tablet screen.",
                   )}
                 </div>
+
+                <CameraQrScannerModal
+                  open={qrModalOpen}
+                  onClose={() => setQrModalOpen(false)}
+                  onCodeDetected={(code) => {
+                    setQrModalOpen(false);
+                    setScanCode(code);
+                    void handleCheckInTicket(code);
+                  }}
+                />
               </Card>
 
               {data.permissions.canWrite && data.migrationReady ? (

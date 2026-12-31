@@ -1,6 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
+import { CameraView, useCameraPermissions, type BarcodeScanningResult } from "expo-camera";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Pressable,
@@ -31,6 +32,11 @@ export default function QrAndTicketCheckInScreen() {
   const isEn = locale === "en";
   const styles = useMemo(() => createStyles(tokens), [tokens]);
 
+  const [permission, requestPermission] = useCameraPermissions();
+  const [cameraActive, setCameraActive] = useState(false);
+  const [torchOn, setTorchOn] = useState(false);
+  const scanLockRef = useRef(false);
+
   const [rawInput, setRawInput] = useState("");
   const [seatImmediately, setSeatImmediately] = useState(true);
   const [submitting, setSubmitting] = useState(false);
@@ -45,6 +51,28 @@ export default function QrAndTicketCheckInScreen() {
       }
     }
   }, [params.code]);
+
+  async function handleToggleCamera() {
+    setErrorText(null);
+    if (cameraActive) {
+      setCameraActive(false);
+      setTorchOn(false);
+      return;
+    }
+    if (!permission?.granted) {
+      const res = await requestPermission();
+      if (!res.granted) {
+        setErrorText(
+          isEn
+            ? "Camera permission is required to scan guest QR codes."
+            : "Autorisez l'accès à la caméra dans les réglages pour scanner les QR Codes clients.",
+        );
+        return;
+      }
+    }
+    scanLockRef.current = false;
+    setCameraActive(true);
+  }
 
   async function handleValidateCode(overrideInput?: string) {
     if (!activeRestaurant) return;
@@ -80,6 +108,22 @@ export default function QrAndTicketCheckInScreen() {
     }
   }
 
+  function handleBarcodeScanned(result: BarcodeScanningResult) {
+    if (scanLockRef.current || submitting) return;
+    const extracted = extractCheckInCodeFromQrPayload(result.data ?? "");
+    if (!extracted) return;
+
+    scanLockRef.current = true;
+    setCameraActive(false);
+    setTorchOn(false);
+    setRawInput(extracted);
+    void handleValidateCode(extracted).finally(() => {
+      setTimeout(() => {
+        scanLockRef.current = false;
+      }, 1200);
+    });
+  }
+
   return (
     <SafeAreaView style={styles.safeArea} edges={["top"]}>
       <ScreenHeader
@@ -112,11 +156,73 @@ export default function QrAndTicketCheckInScreen() {
               </Text>
               <Text style={styles.cardDesc}>
                 {isEn
-                  ? "Scan with a 2D/QR reader, paste a booking URL, or tap a prefix below."
-                  : "Scannez via lecteur QR / caméra système, collez un lien client ou tapez le code ci-dessous."}
+                  ? "Open the live camera scanner or enter a guest reference below."
+                  : "Ouvrez la caméra QR directe ou saisissez le code du client ci-dessous."}
               </Text>
             </View>
           </View>
+
+          {/* Bouton Caméra QR Directe + Lampe torche pour salle tamisée */}
+          <View style={styles.cameraActionsRow}>
+            <Pressable
+              onPress={() => void handleToggleCamera()}
+              style={[
+                styles.cameraToggleBtn,
+                cameraActive ? styles.cameraToggleBtnActive : null,
+              ]}
+            >
+              <Ionicons
+                name={cameraActive ? "videocam-off-outline" : "camera-outline"}
+                size={19}
+                color={cameraActive ? "#FFFFFF" : "#111111"}
+              />
+              <Text
+                style={[
+                  styles.cameraToggleText,
+                  cameraActive ? styles.cameraToggleTextActive : null,
+                ]}
+              >
+                {cameraActive
+                  ? isEn
+                    ? "Close Camera"
+                    : "Fermer la caméra"
+                  : isEn
+                    ? "Scan QR with Camera"
+                    : "Scanner un QR par Caméra"}
+              </Text>
+            </Pressable>
+
+            {cameraActive ? (
+              <Pressable
+                onPress={() => setTorchOn((prev) => !prev)}
+                style={[styles.torchBtn, torchOn ? styles.torchBtnActive : null]}
+              >
+                <Ionicons
+                  name={torchOn ? "flashlight" : "flashlight-outline"}
+                  size={18}
+                  color={torchOn ? "#111111" : tokens.ink}
+                />
+              </Pressable>
+            ) : null}
+          </View>
+
+          {cameraActive ? (
+            <View style={styles.cameraFrameWrap}>
+              <CameraView
+                style={styles.cameraView}
+                facing="back"
+                enableTorch={torchOn}
+                barcodeScannerSettings={{ barcodeTypes: ["qr"] }}
+                onBarcodeScanned={handleBarcodeScanned}
+              />
+              <View pointerEvents="none" style={styles.cameraTargetBox} />
+              <Text style={styles.cameraHintText}>
+                {isEn
+                  ? "Align ROS-… / EVT-… / PASS-… QR inside the frame"
+                  : "Visez le QR Code ROS-… / EVT-… / PASS-…"}
+              </Text>
+            </View>
+          ) : null}
 
           <View style={styles.prefixRow}>
             {(["ROS-", "EVT-", "PASS-"] as const).map((prefix) => (
@@ -241,6 +347,84 @@ function createStyles(tokens: RosMobilePalette) {
     flexOne: { flex: 1 },
     cardTitle: { fontSize: 16, fontWeight: "800", color: tokens.ink },
     cardDesc: { fontSize: 12, color: tokens.textMuted, marginTop: 2, lineHeight: 17 },
+    cameraActionsRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: ROS_SPACING.sm,
+    },
+    cameraToggleBtn: {
+      flex: 1,
+      minHeight: 46,
+      borderRadius: ROS_RADIUS.md,
+      backgroundColor: tokens.brandAccent,
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 8,
+    },
+    cameraToggleBtnActive: {
+      backgroundColor: "#0F0F10",
+      borderWidth: 1,
+      borderColor: tokens.border,
+    },
+    cameraToggleText: {
+      fontSize: 14,
+      fontWeight: "800",
+      color: "#111111",
+    },
+    cameraToggleTextActive: {
+      color: "#FFFFFF",
+    },
+    torchBtn: {
+      width: 46,
+      height: 46,
+      borderRadius: ROS_RADIUS.md,
+      borderWidth: 1,
+      borderColor: tokens.border,
+      backgroundColor: tokens.surfaceSubtle,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    torchBtnActive: {
+      backgroundColor: tokens.brandGold,
+      borderColor: tokens.brandAccent,
+    },
+    cameraFrameWrap: {
+      height: 240,
+      borderRadius: ROS_RADIUS.lg,
+      overflow: "hidden",
+      backgroundColor: "#0F0F10",
+      borderWidth: 1,
+      borderColor: tokens.border,
+      position: "relative",
+      justifyContent: "flex-end",
+    },
+    cameraView: {
+      position: "absolute",
+      top: 0,
+      right: 0,
+      bottom: 0,
+      left: 0,
+    },
+    cameraTargetBox: {
+      position: "absolute",
+      top: 32,
+      bottom: 42,
+      left: 48,
+      right: 48,
+      borderWidth: 2,
+      borderColor: "#FF8604",
+      borderRadius: ROS_RADIUS.md,
+    },
+    cameraHintText: {
+      textAlign: "center",
+      color: "#FFFFFF",
+      fontSize: 11,
+      fontWeight: "700",
+      backgroundColor: "rgba(15,15,16,0.72)",
+      paddingVertical: 6,
+      paddingHorizontal: 10,
+    },
     prefixRow: { flexDirection: "row", gap: ROS_SPACING.sm },
     prefixChip: {
       flex: 1,

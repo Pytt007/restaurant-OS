@@ -45,6 +45,7 @@ interface AppNavDefinition extends AppShellNavItem {
   readonly sectionEn?: string;
   readonly iconName: string;
   readonly requiresRestaurant?: boolean;
+  readonly requiresMultipleRestaurants?: boolean;
   readonly requiresProOrPremium?: boolean;
   readonly requiresPremiumOrAdmin?: boolean;
   readonly requiresPrimaryOwner?: boolean;
@@ -54,26 +55,6 @@ interface AppNavDefinition extends AppShellNavItem {
 }
 
 const NAV_DEFINITIONS: readonly AppNavDefinition[] = [
-  {
-    href: "/app/vue-ensemble",
-    label: "Tableau de bord",
-    labelEn: "Dashboard",
-    section: "Au quotidien",
-    sectionEn: "Daily operations",
-    iconName: "grid",
-    requiresRestaurant: true,
-    requiredAnyPermissions: ["dashboard:read"],
-  },
-  {
-    href: "/app/groupe",
-    label: "Vue Groupe (Multi-lieux)",
-    labelEn: "Group Overview",
-    section: "Au quotidien",
-    sectionEn: "Daily operations",
-    iconName: "building",
-    requiresRestaurant: true,
-    requiredAnyPermissions: ["dashboard:read", "report:read"],
-  },
   {
     href: "/app/service",
     label: "Service en direct",
@@ -85,22 +66,22 @@ const NAV_DEFINITIONS: readonly AppNavDefinition[] = [
     requiredAnyPermissions: ["reservation:read", "table:read", "dashboard:read"],
   },
   {
-    href: "/app/calendrier",
-    label: "Calendrier",
-    labelEn: "Calendar",
-    section: "Au quotidien",
-    sectionEn: "Daily operations",
-    iconName: "calendar",
-    requiresRestaurant: true,
-    requiredAnyPermissions: ["reservation:read"],
-  },
-  {
     href: "/app/reservations",
     label: "Réservations",
     labelEn: "Bookings",
     section: "Au quotidien",
     sectionEn: "Daily operations",
     iconName: "list",
+    requiresRestaurant: true,
+    requiredAnyPermissions: ["reservation:read"],
+  },
+  {
+    href: "/app/calendrier",
+    label: "Calendrier",
+    labelEn: "Calendar",
+    section: "Au quotidien",
+    sectionEn: "Daily operations",
+    iconName: "calendar",
     requiresRestaurant: true,
     requiredAnyPermissions: ["reservation:read"],
   },
@@ -125,14 +106,25 @@ const NAV_DEFINITIONS: readonly AppNavDefinition[] = [
     requiredAnyPermissions: ["reservation:read", "dashboard:read"],
   },
   {
-    href: "/app/notifications",
-    label: "Rappels & emails",
-    labelEn: "Reminders & emails",
+    href: "/app/vue-ensemble",
+    label: "Tableau de bord",
+    labelEn: "Dashboard",
     section: "Au quotidien",
     sectionEn: "Daily operations",
-    iconName: "bell",
+    iconName: "grid",
     requiresRestaurant: true,
     requiredAnyPermissions: ["dashboard:read"],
+  },
+  {
+    href: "/app/groupe",
+    label: "Vue Groupe (Multi-lieux)",
+    labelEn: "Group Overview",
+    section: "Au quotidien",
+    sectionEn: "Daily operations",
+    iconName: "building",
+    requiresRestaurant: true,
+    requiresMultipleRestaurants: true,
+    requiredAnyPermissions: ["dashboard:read", "report:read"],
   },
   {
     href: "/app/salle",
@@ -155,46 +147,6 @@ const NAV_DEFINITIONS: readonly AppNavDefinition[] = [
     requiredAnyPermissions: ["table:read", "table:write", "schedule:write", "dashboard:read"],
   },
   {
-    href: "/app/evenements",
-    label: "Événements & Billetterie",
-    labelEn: "Events & Tickets",
-    section: "Mon restaurant",
-    sectionEn: "My restaurant",
-    iconName: "ticket",
-    requiresRestaurant: true,
-    requiredAnyPermissions: ["reservation:read", "schedule:write", "dashboard:read"],
-  },
-  {
-    href: "/app/day-pass",
-    label: "Day-Pass & Carte CB",
-    labelEn: "Day-Pass & Card Hold",
-    section: "Mon restaurant",
-    sectionEn: "My restaurant",
-    iconName: "sun",
-    requiresRestaurant: true,
-    requiredAnyPermissions: ["reservation:read", "schedule:write", "dashboard:read"],
-  },
-  {
-    href: "/app/campagnes",
-    label: "Campagnes & SMS",
-    labelEn: "Campaigns & SMS",
-    section: "Mon restaurant",
-    sectionEn: "My restaurant",
-    iconName: "megaphone",
-    requiresRestaurant: true,
-    requiredAnyPermissions: ["customer:read", "customer:write", "dashboard:read"],
-  },
-  {
-    href: "/app/avis",
-    label: "Avis & Filtre IA",
-    labelEn: "Reviews & AI Filter",
-    section: "Mon restaurant",
-    sectionEn: "My restaurant",
-    iconName: "star",
-    requiresRestaurant: true,
-    requiredAnyPermissions: ["customer:read", "reservation:read", "dashboard:read"],
-  },
-  {
     href: "/app/horaires",
     label: "Horaires",
     labelEn: "Schedules",
@@ -215,11 +167,67 @@ const NAV_DEFINITIONS: readonly AppNavDefinition[] = [
     requiredAnyPermissions: ["customer:read"],
   },
   {
+    href: "/app/evenements",
+    label: "Événements & Billetterie",
+    labelEn: "Events & Tickets",
+    section: "Croissance & Avis",
+    sectionEn: "Growth & Reviews",
+    defaultSectionCollapsed: true,
+    iconName: "ticket",
+    requiresRestaurant: true,
+    requiredAnyPermissions: ["reservation:read", "schedule:write", "dashboard:read"],
+  },
+  {
+    href: "/app/day-pass",
+    label: "Day-Pass & Carte CB",
+    labelEn: "Day-Pass & Card Hold",
+    section: "Croissance & Avis",
+    sectionEn: "Growth & Reviews",
+    defaultSectionCollapsed: true,
+    iconName: "sun",
+    requiresRestaurant: true,
+    requiredAnyPermissions: ["reservation:read", "schedule:write", "dashboard:read"],
+  },
+  {
+    href: "/app/campagnes",
+    label: "Campagnes & SMS",
+    labelEn: "Campaigns & SMS",
+    section: "Croissance & Avis",
+    sectionEn: "Growth & Reviews",
+    defaultSectionCollapsed: true,
+    iconName: "megaphone",
+    requiresRestaurant: true,
+    requiredAnyPermissions: ["customer:read", "customer:write", "dashboard:read"],
+  },
+  {
+    href: "/app/avis",
+    label: "Avis & Filtre IA",
+    labelEn: "Reviews & AI Filter",
+    section: "Croissance & Avis",
+    sectionEn: "Growth & Reviews",
+    defaultSectionCollapsed: true,
+    iconName: "star",
+    requiresRestaurant: true,
+    requiredAnyPermissions: ["customer:read", "reservation:read", "dashboard:read"],
+  },
+  {
+    href: "/app/notifications",
+    label: "Rappels & emails",
+    labelEn: "Reminders & emails",
+    section: "Croissance & Avis",
+    sectionEn: "Growth & Reviews",
+    defaultSectionCollapsed: true,
+    iconName: "bell",
+    requiresRestaurant: true,
+    requiredAnyPermissions: ["dashboard:read"],
+  },
+  {
     href: "/app/rapports",
     label: "Rapports",
     labelEn: "Reports",
     section: "Analyses",
     sectionEn: "Analytics",
+    defaultSectionCollapsed: true,
     iconName: "chart",
     requiresRestaurant: true,
     requiresProOrPremium: true,
@@ -231,6 +239,7 @@ const NAV_DEFINITIONS: readonly AppNavDefinition[] = [
     labelEn: "Activity log",
     section: "Analyses",
     sectionEn: "Analytics",
+    defaultSectionCollapsed: true,
     iconName: "shield",
     requiresPremiumOrAdmin: true,
     requiredAnyPermissions: ["audit:read"],
@@ -241,6 +250,7 @@ const NAV_DEFINITIONS: readonly AppNavDefinition[] = [
     labelEn: "My team",
     section: "Paramètres",
     sectionEn: "Settings",
+    defaultSectionCollapsed: true,
     iconName: "team",
     requiresRestaurant: true,
     requiredAnyPermissions: ["member:read"],
@@ -251,6 +261,7 @@ const NAV_DEFINITIONS: readonly AppNavDefinition[] = [
     labelEn: "Roles & access",
     section: "Paramètres",
     sectionEn: "Settings",
+    defaultSectionCollapsed: true,
     iconName: "key",
     requiresRestaurant: true,
     requiredAnyPermissions: ["role:read"],
@@ -261,6 +272,7 @@ const NAV_DEFINITIONS: readonly AppNavDefinition[] = [
     labelEn: "Subscription",
     section: "Paramètres",
     sectionEn: "Settings",
+    defaultSectionCollapsed: true,
     iconName: "crown",
     requiresRestaurant: true,
     requiredAnyPermissions: ["billing:change", "member:read"],
@@ -271,6 +283,7 @@ const NAV_DEFINITIONS: readonly AppNavDefinition[] = [
     labelEn: "Import",
     section: "Paramètres",
     sectionEn: "Settings",
+    defaultSectionCollapsed: true,
     iconName: "upload",
     requiresRestaurant: true,
     requiresPrimaryOwner: true,
@@ -282,6 +295,7 @@ const NAV_DEFINITIONS: readonly AppNavDefinition[] = [
     labelEn: "Export",
     section: "Paramètres",
     sectionEn: "Settings",
+    defaultSectionCollapsed: true,
     iconName: "download",
     requiresRestaurant: true,
     requiresPrimaryOwner: true,
@@ -293,6 +307,7 @@ const NAV_DEFINITIONS: readonly AppNavDefinition[] = [
     labelEn: "Transfer ownership",
     section: "Paramètres",
     sectionEn: "Settings",
+    defaultSectionCollapsed: true,
     iconName: "transfer",
     requiresRestaurant: true,
     requiresOwnerOrTransferRecipient: true,
@@ -303,6 +318,7 @@ const NAV_DEFINITIONS: readonly AppNavDefinition[] = [
     labelEn: "Profile & security",
     section: "Mon compte",
     sectionEn: "My account",
+    defaultSectionCollapsed: true,
     iconName: "settings",
   },
   {
@@ -311,6 +327,7 @@ const NAV_DEFINITIONS: readonly AppNavDefinition[] = [
     labelEn: "Add a restaurant",
     section: "Mon compte",
     sectionEn: "My account",
+    defaultSectionCollapsed: true,
     iconName: "plus",
   },
   {
@@ -326,6 +343,8 @@ const NAV_DEFINITIONS: readonly AppNavDefinition[] = [
 
 const COMPACT_STORAGE_KEY = "ros_ui_compact";
 const PRIVACY_STORAGE_KEY = "ros_ui_hide_values";
+const SIDEBAR_COLLAPSED_STORAGE_KEY = "ros_ui_sidebar_collapsed";
+export const TOGGLE_SIDEBAR_EVENT = "ros:toggle-sidebar";
 
 function formatRoleLabel(
   roleCode: string | undefined,
@@ -429,6 +448,7 @@ function AppShellL02Inner({ me, children }: AppShellL02Props) {
   const [openPopover, setOpenPopover] = useState<"notifications" | "profile" | null>(null);
   const [compactMode, setCompactMode] = useState(false);
   const [hideSensitive, setHideSensitive] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
 
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const popoverRootRef = useRef<HTMLDivElement | null>(null);
@@ -464,14 +484,39 @@ function AppShellL02Inner({ me, children }: AppShellL02Props) {
     try {
       const savedCompact = window.localStorage.getItem(COMPACT_STORAGE_KEY) === "1";
       const savedHide = window.localStorage.getItem(PRIVACY_STORAGE_KEY) === "1";
+      const savedSidebar = window.localStorage.getItem(SIDEBAR_COLLAPSED_STORAGE_KEY) === "1";
       setCompactMode(savedCompact);
       setHideSensitive(savedHide);
+      setSidebarCollapsed(savedSidebar);
       document.body.classList.toggle("ros-compact", savedCompact);
       document.body.classList.toggle("ros-hide-values", savedHide);
     } catch {
       // Ignore si stockage bloqué
     }
   }, []);
+
+  const toggleSidebarCollapsed = useMemo(
+    () => () => {
+      setSidebarCollapsed((prev) => {
+        const next = !prev;
+        try {
+          window.localStorage.setItem(SIDEBAR_COLLAPSED_STORAGE_KEY, next ? "1" : "0");
+        } catch {
+          // Ignore
+        }
+        return next;
+      });
+    },
+    [],
+  );
+
+  useEffect(() => {
+    function onToggleSidebar() {
+      toggleSidebarCollapsed();
+    }
+    window.addEventListener(TOGGLE_SIDEBAR_EVENT, onToggleSidebar);
+    return () => window.removeEventListener(TOGGLE_SIDEBAR_EVENT, onToggleSidebar);
+  }, [toggleSidebarCollapsed]);
 
   function toggleCompactMode() {
     setCompactMode((prev) => {
@@ -547,6 +592,14 @@ function AppShellL02Inner({ me, children }: AppShellL02Props) {
   const visibleNavItems: readonly AppShellNavItem[] = NAV_DEFINITIONS.filter((item) => {
     if (item.requiresSaasAdmin && !me.isSaasAdmin) return false;
     if (item.requiresRestaurant && !activeRestaurant) return false;
+    if (
+      item.requiresMultipleRestaurants &&
+      me.restaurants.length < 2 &&
+      !me.isSaasAdmin &&
+      pathname !== item.href
+    ) {
+      return false;
+    }
     if (item.requiresProOrPremium) {
       if (!activeRestaurant || activeRestaurant.currentPlanCode === "starter") return false;
     }
@@ -582,11 +635,12 @@ function AppShellL02Inner({ me, children }: AppShellL02Props) {
       return false;
     }
     return true;
-  }).map(({ href, label, labelEn, section, sectionEn, iconName }) => ({
+  }).map(({ href, label, labelEn, section, sectionEn, iconName, defaultSectionCollapsed }) => ({
     href,
     label: locale === "en" ? labelEn : label,
     section: locale === "en" ? (sectionEn ?? section) : section,
     icon: <NavIcon name={iconName} className="h-4 w-4" />,
+    defaultSectionCollapsed,
   }));
 
   function handleGlobalSearchSubmit(event: FormEvent<HTMLFormElement>) {
@@ -664,6 +718,15 @@ function AppShellL02Inner({ me, children }: AppShellL02Props) {
       }
       navItems={visibleNavItems}
       activeHref={pathname}
+      sidebarCollapsed={sidebarCollapsed}
+      onToggleSidebarCollapsed={toggleSidebarCollapsed}
+      sidebarToggleLabels={{
+        collapse:
+          locale === "en"
+            ? "Full-screen mode (hide sidebar)"
+            : "Mode plein écran (masquer le menu)",
+        expand: locale === "en" ? "Show menu" : "Afficher le menu",
+      }}
       renderNavLink={(item, isActive, className) => (
         <Link
           key={item.href}

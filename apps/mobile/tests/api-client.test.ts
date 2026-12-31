@@ -165,17 +165,23 @@ describe("@ros/mobile api-client", () => {
 
     await client.createWalkIn("r1", { partySize: 4, durationMinutes: 90 });
     await client.toggleMenuItemAvailability("r1", "item-1", false);
-    await client.recordPosBill("r1", {
+    const posOut = await client.recordPosBill("r1", {
       reservationId: "11111111-1111-4111-8111-111111111111",
       amountXof: 48000,
       paymentChannel: "mobile_money",
       completeReservation: true,
     });
+    expect(posOut).toBeDefined();
     await client.actOnReview("r1", "rev-1", {
       action: "generate_ai_reply",
       locale: "fr",
     });
     await client.getGroupOverview("30d");
+    await client.reassignReservation("r1", "res-1", {
+      expectedVersion: 2,
+      tableId: "tbl-4",
+    });
+    await client.setOnlineBookingPause("r1", { mode: "pause_60m" });
 
     expect(calledPaths).toEqual([
       { method: "POST", path: "/api/v1/restaurants/r1/live-service/check-in-code" },
@@ -184,6 +190,85 @@ describe("@ros/mobile api-client", () => {
       { method: "POST", path: "/api/v1/restaurants/r1/pos-bills" },
       { method: "POST", path: "/api/v1/restaurants/r1/reviews/rev-1" },
       { method: "GET", path: "/api/v1/group/overview?period=30d" },
+      { method: "POST", path: "/api/v1/restaurants/r1/reservations/res-1/reassign" },
+      { method: "POST", path: "/api/v1/restaurants/r1/live-service/online-pause" },
     ]);
+  });
+
+  it("déclenche onUnauthorized sur 401 authentifié et retourne billId pour recordPosBill", async () => {
+    let unauthorizedCount = 0;
+    const fakeFetch: typeof fetch = async (input) => {
+      const url = String(input);
+      if (url.endsWith("/api/v1/me")) {
+        return new Response(
+          JSON.stringify({ error: { code: "AUTH_REQUIRED", message: "Expiré" } }),
+          { status: 401 },
+        );
+      }
+      if (url.endsWith("/api/v1/restaurants/r1/pos-bills")) {
+        return new Response(
+          JSON.stringify({
+            data: {
+              billId: "bill-42",
+              amountXof: 35000,
+              customerId: "cust-1",
+              reservationCompleted: true,
+            },
+          }),
+          { status: 201 },
+        );
+      }
+      return new Response("{}", { status: 404 });
+    };
+
+    const client = createRestaurantOsApiClient({
+      getBaseUrl: () => "https://api.dji.example",
+      getToken: () => "expired_tok",
+      getLocale: () => "en",
+      onUnauthorized: () => {
+        unauthorizedCount += 1;
+      },
+      fetchImpl: fakeFetch,
+    });
+
+    await expect(client.getMe()).rejects.toMatchObject({ status: 401 });
+    expect(unauthorizedCount).toBe(1);
+
+    const bill = await client.recordPosBill("r1", {
+      reservationId: "11111111-1111-4111-8111-111111111111",
+      amountXof: 35000,
+      paymentChannel: "cash",
+      completeReservation: true,
+    });
+    expect(bill).toEqual({
+      billId: "bill-42",
+      amountXof: 35000,
+      customerId: "cust-1",
+      reservationCompleted: true,
+    });
+  });
+
+  it("abandonne proprement une requête bloquée (timeout AbortController)", async () => {
+    const fakeFetch: typeof fetch = async (_input, init) => {
+      return new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener("abort", () => {
+          const abortErr = new Error("Aborted");
+          abortErr.name = "AbortError";
+          reject(abortErr);
+        });
+      });
+    };
+
+    const client = createRestaurantOsApiClient({
+      getBaseUrl: () => "https://api.dji.example",
+      getToken: () => "tok",
+      timeoutMs: 25,
+      fetchImpl: fakeFetch,
+    });
+
+    await expect(client.checkHealth()).rejects.toMatchObject({
+      code: "NETWORK_TIMEOUT",
+      status: 0,
+    });
   });
 });

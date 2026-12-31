@@ -7,6 +7,7 @@ import React, {
   useState,
   type ReactNode,
 } from "react";
+import { useColorScheme } from "react-native";
 import { mobileSecureStorage } from "../lib/token-storage";
 import { ROS_DARK_TOKENS, ROS_LIGHT_TOKENS, type RosMobilePalette } from "./tokens";
 
@@ -37,7 +38,8 @@ const MobilePreferencesContext = createContext<MobilePreferencesContextValue>({
 });
 
 export function MobilePreferencesProvider({ children }: { children: ReactNode }) {
-  const [theme, setThemeState] = useState<MobileTheme>("light");
+  const systemColorScheme = useColorScheme();
+  const [explicitTheme, setExplicitTheme] = useState<MobileTheme | null>(null);
   const [locale, setLocaleState] = useState<MobileLocale>("fr");
 
   useEffect(() => {
@@ -49,8 +51,12 @@ export function MobilePreferencesProvider({ children }: { children: ReactNode })
           mobileSecureStorage.getItem(LOCALE_KEY),
         ]);
         if (!active) return;
-        if (savedTheme === "dark" || savedTheme === "light") setThemeState(savedTheme);
-        if (savedLocale === "en" || savedLocale === "fr") setLocaleState(savedLocale);
+        if (savedTheme === "dark" || savedTheme === "light") {
+          setExplicitTheme(savedTheme);
+        }
+        if (savedLocale === "en" || savedLocale === "fr") {
+          setLocaleState(savedLocale);
+        }
       } catch {
         // Ignore storage read error
       }
@@ -60,18 +66,23 @@ export function MobilePreferencesProvider({ children }: { children: ReactNode })
     };
   }, []);
 
+  const theme: MobileTheme =
+    explicitTheme ?? (systemColorScheme === "dark" ? "dark" : "light");
+
   const setTheme = useCallback((next: MobileTheme) => {
-    setThemeState(next);
+    setExplicitTheme(next);
     void mobileSecureStorage.setItem(THEME_KEY, next).catch(() => undefined);
   }, []);
 
   const toggleTheme = useCallback(() => {
-    setThemeState((prev) => {
-      const next: MobileTheme = prev === "dark" ? "light" : "dark";
+    setExplicitTheme((prev) => {
+      const current: MobileTheme =
+        prev ?? (systemColorScheme === "dark" ? "dark" : "light");
+      const next: MobileTheme = current === "dark" ? "light" : "dark";
       void mobileSecureStorage.setItem(THEME_KEY, next).catch(() => undefined);
       return next;
     });
-  }, []);
+  }, [systemColorScheme]);
 
   const setLocale = useCallback((next: MobileLocale) => {
     setLocaleState(next);

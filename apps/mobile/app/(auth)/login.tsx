@@ -1,5 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -15,33 +15,46 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { BrandLogo } from "../../src/components/BrandLogo";
 import { ApiClientError } from "../../src/lib/api-client";
 import { useAuth } from "../../src/lib/auth-context";
-import { isLocalDevelopmentApiUrl } from "../../src/lib/config";
+import { CLOUD_API_PRESETS, isLocalDevelopmentApiUrl } from "../../src/lib/config";
 import { useMobilePreferences } from "../../src/theme/preferences-context";
-import { ROS_RADIUS, ROS_SPACING, type RosMobilePalette } from "../../src/theme/tokens";
+import {
+  ROS_FONTS,
+  ROS_RADIUS,
+  ROS_SPACING,
+  type RosMobilePalette,
+} from "../../src/theme/tokens";
 
-const DEMO_ACCOUNTS = [
-  {
-    label: "Propriétaire Premium",
-    email: "demo.premium@restaurant-os.local",
-    password: "DemoRestaurant#2026!",
-  },
-  {
-    label: "Manager Premium",
-    email: "demo.manager@restaurant-os.local",
-    password: "DemoRestaurant#2026!",
-  },
-  {
-    label: "Propriétaire Starter",
-    email: "demo.starter@restaurant-os.local",
-    password: "DemoRestaurant#2026!",
-  },
-] as const;
+const IS_DEV_BUILD = typeof __DEV__ !== "undefined" ? __DEV__ : false;
+
+const LOCAL_DEMO_ACCOUNTS = IS_DEV_BUILD
+  ? ([
+      {
+        labelFr: "Propriétaire Premium",
+        labelEn: "Premium Owner",
+        email: "demo.premium@restaurant-os.local",
+        password: "DemoRestaurant#2026!",
+      },
+      {
+        labelFr: "Manager Premium",
+        labelEn: "Premium Manager",
+        email: "demo.manager@restaurant-os.local",
+        password: "DemoRestaurant#2026!",
+      },
+      {
+        labelFr: "Propriétaire Starter",
+        labelEn: "Starter Owner",
+        email: "demo.starter@restaurant-os.local",
+        password: "DemoRestaurant#2026!",
+      },
+    ] as const)
+  : ([] as const);
 
 export default function LoginScreen() {
   const {
     status,
     api,
     apiBaseUrl,
+    errorMessage,
     setApiBaseUrl,
     signIn,
     verifyTotp,
@@ -52,9 +65,11 @@ export default function LoginScreen() {
   const { theme, toggleTheme, locale, toggleLocale, tokens } = useMobilePreferences();
   const isEn = locale === "en";
   const styles = useMemo(() => createStyles(tokens), [tokens]);
+  const passwordInputRef = useRef<React.ComponentRef<typeof TextInput>>(null);
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [totpCode, setTotpCode] = useState("");
   const [useBackupCode, setUseBackupCode] = useState(false);
 
@@ -66,11 +81,20 @@ export default function LoginScreen() {
   const [healthFeedback, setHealthFeedback] = useState<string | null>(null);
   const [testingHealth, setTestingHealth] = useState(false);
 
+  useEffect(() => {
+    setServerDraft(apiBaseUrl);
+  }, [apiBaseUrl]);
+
   const isLocalServer = isLocalDevelopmentApiUrl(apiBaseUrl);
+  const visibleError = errorText ?? errorMessage;
 
   async function handleSignIn() {
     if (!email.trim() || !password) {
-      setErrorText("Veuillez saisir votre e-mail et votre mot de passe.");
+      setErrorText(
+        isEn
+          ? "Please enter your work email and password."
+          : "Veuillez saisir votre e-mail et votre mot de passe.",
+      );
       return;
     }
     setSubmitting(true);
@@ -81,7 +105,9 @@ export default function LoginScreen() {
       setErrorText(
         err instanceof ApiClientError || err instanceof Error
           ? err.message
-          : "Impossible de se connecter.",
+          : isEn
+            ? "Unable to sign in."
+            : "Impossible de se connecter.",
       );
     } finally {
       setSubmitting(false);
@@ -90,7 +116,11 @@ export default function LoginScreen() {
 
   async function handleVerifyTwoFactor() {
     if (!totpCode.trim()) {
-      setErrorText("Veuillez saisir le code de vérification.");
+      setErrorText(
+        isEn
+          ? "Please enter the verification code."
+          : "Veuillez saisir le code de vérification.",
+      );
       return;
     }
     setSubmitting(true);
@@ -105,7 +135,9 @@ export default function LoginScreen() {
       setErrorText(
         err instanceof ApiClientError || err instanceof Error
           ? err.message
-          : "Vérification 2FA échouée.",
+          : isEn
+            ? "2FA verification failed."
+            : "Vérification 2FA échouée.",
       );
     } finally {
       setSubmitting(false);
@@ -120,11 +152,17 @@ export default function LoginScreen() {
       setServerDraft(normalized);
       const health = await api.checkHealth();
       setHealthFeedback(
-        `Serveur joignable (${health.status}${health.appEnv ? ` · ${health.appEnv}` : ""})`,
+        isEn
+          ? `Server reachable (${health.status}${health.appEnv ? ` · ${health.appEnv}` : ""})`
+          : `Serveur joignable (${health.status}${health.appEnv ? ` · ${health.appEnv}` : ""})`,
       );
     } catch (err) {
       setHealthFeedback(
-        err instanceof Error ? err.message : "Échec de connexion au serveur API.",
+        err instanceof Error
+          ? err.message
+          : isEn
+            ? "Unable to reach API server."
+            : "Échec de connexion au serveur API.",
       );
     } finally {
       setTestingHealth(false);
@@ -132,7 +170,7 @@ export default function LoginScreen() {
   }
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={styles.safeArea} edges={["top", "bottom"]}>
       <KeyboardAvoidingView
         style={styles.flex}
         behavior={Platform.OS === "ios" ? "padding" : undefined}
@@ -142,14 +180,30 @@ export default function LoginScreen() {
           keyboardShouldPersistTaps="handled"
         >
           <View style={styles.prefBar}>
-            <Pressable onPress={toggleLocale} style={styles.prefPill}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={
+                isEn ? "Switch language to French" : "Passer la langue en anglais"
+              }
+              onPress={toggleLocale}
+              style={styles.prefPill}
+            >
               <Text style={styles.prefPillText}>
                 {locale === "fr" ? "FR / EN" : "EN / FR"}
               </Text>
             </Pressable>
             <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={
+                theme === "dark"
+                  ? isEn
+                    ? "Switch to light mode"
+                    : "Passer en mode clair"
+                  : isEn
+                    ? "Switch to dark mode"
+                    : "Passer en mode sombre"
+              }
               onPress={toggleTheme}
-              accessibilityLabel={theme === "dark" ? "Light mode" : "Dark mode"}
               style={styles.prefPill}
             >
               <Ionicons
@@ -179,7 +233,7 @@ export default function LoginScreen() {
           <View style={styles.card}>
             {status === "two_factor_required" ? (
               <>
-                <Text style={styles.cardTitle}>
+                <Text accessibilityRole="header" style={styles.cardTitle}>
                   {isEn ? "Two-factor authentication (2FA)" : "Double authentification (2FA)"}
                 </Text>
                 <Text style={styles.cardDesc}>
@@ -209,19 +263,29 @@ export default function LoginScreen() {
                   placeholderTextColor={tokens.textMuted}
                   autoCapitalize="none"
                   autoCorrect={false}
+                  autoComplete="one-time-code"
+                  textContentType="oneTimeCode"
                   keyboardType={useBackupCode ? "default" : "number-pad"}
+                  returnKeyType="done"
+                  onSubmitEditing={() => void handleVerifyTwoFactor()}
                   maxLength={16}
                 />
 
-                {errorText ? <Text style={styles.errorBox}>{errorText}</Text> : null}
+                {visibleError ? (
+                  <Text accessibilityLiveRegion="polite" style={styles.errorBox}>
+                    {visibleError}
+                  </Text>
+                ) : null}
 
                 <Pressable
-                  onPress={handleVerifyTwoFactor}
+                  accessibilityRole="button"
+                  accessibilityState={{ disabled: submitting, busy: submitting }}
+                  onPress={() => void handleVerifyTwoFactor()}
                   disabled={submitting}
                   style={[styles.primaryBtn, submitting ? styles.disabledBtn : null]}
                 >
                   {submitting ? (
-                    <ActivityIndicator color="#111111" />
+                    <ActivityIndicator color={tokens.onBrandAccent} />
                   ) : (
                     <Text style={styles.primaryBtnText}>
                       {isEn ? "Verify & sign in" : "Valider la connexion"}
@@ -231,6 +295,7 @@ export default function LoginScreen() {
 
                 <View style={styles.rowLinks}>
                   <Pressable
+                    accessibilityRole="button"
                     onPress={() => {
                       setUseBackupCode((prev) => !prev);
                       setTotpCode("");
@@ -250,6 +315,7 @@ export default function LoginScreen() {
                   </Pressable>
 
                   <Pressable
+                    accessibilityRole="button"
                     onPress={() => {
                       cancelTwoFactor();
                       setTotpCode("");
@@ -263,7 +329,7 @@ export default function LoginScreen() {
               </>
             ) : (
               <>
-                <Text style={styles.cardTitle}>
+                <Text accessibilityRole="header" style={styles.cardTitle}>
                   {isEn ? "Staff sign-in" : "Connexion collaborateur"}
                 </Text>
                 <Text style={styles.cardDesc}>
@@ -283,29 +349,66 @@ export default function LoginScreen() {
                   placeholderTextColor={tokens.textMuted}
                   autoCapitalize="none"
                   autoCorrect={false}
+                  autoComplete="email"
+                  textContentType="emailAddress"
                   keyboardType="email-address"
+                  returnKeyType="next"
+                  onSubmitEditing={() => passwordInputRef.current?.focus()}
                 />
 
                 <Text style={styles.inputLabel}>{isEn ? "Password" : "Mot de passe"}</Text>
-                <TextInput
-                  style={styles.input}
-                  value={password}
-                  onChangeText={setPassword}
-                  placeholder="••••••••••"
-                  placeholderTextColor={tokens.textMuted}
-                  secureTextEntry
-                  autoCapitalize="none"
-                />
+                <View style={styles.passwordWrap}>
+                  <TextInput
+                    ref={passwordInputRef}
+                    style={[styles.input, styles.passwordInput]}
+                    value={password}
+                    onChangeText={setPassword}
+                    placeholder="••••••••••"
+                    placeholderTextColor={tokens.textMuted}
+                    secureTextEntry={!showPassword}
+                    autoCapitalize="none"
+                    autoComplete="password"
+                    textContentType="password"
+                    returnKeyType="done"
+                    onSubmitEditing={() => void handleSignIn()}
+                  />
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={
+                      showPassword
+                        ? isEn
+                          ? "Hide password"
+                          : "Masquer le mot de passe"
+                        : isEn
+                          ? "Show password"
+                          : "Afficher le mot de passe"
+                    }
+                    onPress={() => setShowPassword((prev) => !prev)}
+                    style={styles.eyeBtn}
+                  >
+                    <Ionicons
+                      name={showPassword ? "eye-off-outline" : "eye-outline"}
+                      size={20}
+                      color={tokens.textMuted}
+                    />
+                  </Pressable>
+                </View>
 
-                {errorText ? <Text style={styles.errorBox}>{errorText}</Text> : null}
+                {visibleError ? (
+                  <Text accessibilityLiveRegion="polite" style={styles.errorBox}>
+                    {visibleError}
+                  </Text>
+                ) : null}
 
                 <Pressable
-                  onPress={handleSignIn}
+                  accessibilityRole="button"
+                  accessibilityState={{ disabled: submitting, busy: submitting }}
+                  onPress={() => void handleSignIn()}
                   disabled={submitting}
                   style={[styles.primaryBtn, submitting ? styles.disabledBtn : null]}
                 >
                   {submitting ? (
-                    <ActivityIndicator color="#111111" />
+                    <ActivityIndicator color={tokens.onBrandAccent} />
                   ) : (
                     <Text style={styles.primaryBtnText}>
                       {isEn ? "Sign in" : "Se connecter"}
@@ -313,13 +416,18 @@ export default function LoginScreen() {
                   )}
                 </Pressable>
 
-                {isLocalServer ? (
+                {isLocalServer && LOCAL_DEMO_ACCOUNTS.length > 0 ? (
                   <View style={styles.demoBox}>
-                    <Text style={styles.demoTitle}>Comptes démo locaux (db:seed:demo)</Text>
+                    <Text style={styles.demoTitle}>
+                      {isEn
+                        ? "Local demo accounts (dev only)"
+                        : "Comptes démo locaux (développement uniquement)"}
+                    </Text>
                     <View style={styles.demoList}>
-                      {DEMO_ACCOUNTS.map((acc) => (
+                      {LOCAL_DEMO_ACCOUNTS.map((acc) => (
                         <Pressable
                           key={acc.email}
+                          accessibilityRole="button"
                           onPress={() => {
                             setEmail(acc.email);
                             setPassword(acc.password);
@@ -327,7 +435,9 @@ export default function LoginScreen() {
                           }}
                           style={styles.demoChip}
                         >
-                          <Text style={styles.demoChipText}>{acc.label}</Text>
+                          <Text style={styles.demoChipText}>
+                            {isEn ? acc.labelEn : acc.labelFr}
+                          </Text>
                         </Pressable>
                       ))}
                     </View>
@@ -338,11 +448,13 @@ export default function LoginScreen() {
           </View>
 
           <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ expanded: showServerConfig }}
             onPress={() => setShowServerConfig((prev) => !prev)}
             style={styles.serverToggle}
           >
             <Ionicons name="server-outline" size={16} color={tokens.shellMuted} />
-            <Text style={styles.serverToggleText}>
+            <Text style={styles.serverToggleText} numberOfLines={1}>
               {isEn ? "API Server" : "Serveur API"} : {apiBaseUrl}
             </Text>
             <Ionicons
@@ -361,37 +473,40 @@ export default function LoginScreen() {
               </Text>
               <View style={styles.demoList}>
                 <Pressable
-                  onPress={() =>
-                    setServerDraft(
-                      "https://restaurant-os-web-staging.cyborgaagence.workers.dev",
-                    )
-                  }
+                  accessibilityRole="button"
+                  onPress={() => setServerDraft(CLOUD_API_PRESETS.staging)}
                   style={styles.demoChip}
                 >
-                  <Text style={styles.demoChipText}>Staging Cloud (Test 0 FCFA)</Text>
+                  <Text style={styles.demoChipText}>
+                    {isEn ? "Staging Cloud (Test)" : "Staging Cloud (Test)"}
+                  </Text>
                 </Pressable>
                 <Pressable
-                  onPress={() =>
-                    setServerDraft(
-                      "https://restaurant-os-web-prod.cyborgaagence.workers.dev",
-                    )
-                  }
+                  accessibilityRole="button"
+                  onPress={() => setServerDraft(CLOUD_API_PRESETS.production)}
                   style={styles.demoChip}
                 >
-                  <Text style={styles.demoChipText}>Production Cloud</Text>
+                  <Text style={styles.demoChipText}>
+                    {isEn ? "Production Cloud" : "Production Cloud"}
+                  </Text>
                 </Pressable>
               </View>
               <TextInput
                 style={styles.input}
                 value={serverDraft}
                 onChangeText={setServerDraft}
-                placeholder="http://10.0.2.2:3000"
+                placeholder="https://..."
                 placeholderTextColor={tokens.textMuted}
                 autoCapitalize="none"
                 autoCorrect={false}
+                keyboardType="url"
+                returnKeyType="done"
+                onSubmitEditing={() => void handleSaveAndTestServer()}
               />
               <Pressable
-                onPress={handleSaveAndTestServer}
+                accessibilityRole="button"
+                accessibilityState={{ disabled: testingHealth, busy: testingHealth }}
+                onPress={() => void handleSaveAndTestServer()}
                 disabled={testingHealth}
                 style={styles.secondaryBtn}
               >
@@ -403,7 +518,11 @@ export default function LoginScreen() {
                   </Text>
                 )}
               </Pressable>
-              {healthFeedback ? <Text style={styles.healthFeedback}>{healthFeedback}</Text> : null}
+              {healthFeedback ? (
+                <Text accessibilityLiveRegion="polite" style={styles.healthFeedback}>
+                  {healthFeedback}
+                </Text>
+              ) : null}
             </View>
           ) : null}
         </ScrollView>
@@ -432,19 +551,20 @@ function createStyles(tokens: RosMobilePalette) {
       gap: ROS_SPACING.sm,
     },
     prefPill: {
+      minHeight: 40,
       flexDirection: "row",
       alignItems: "center",
       gap: 6,
-      paddingHorizontal: 11,
-      paddingVertical: 6,
+      paddingHorizontal: 12,
+      paddingVertical: 8,
       borderRadius: ROS_RADIUS.pill,
       backgroundColor: tokens.shellSurface,
       borderWidth: 1,
       borderColor: tokens.shellBorder,
     },
     prefPillText: {
+      fontFamily: ROS_FONTS.bold,
       fontSize: 12,
-      fontWeight: "700",
       color: tokens.shellText,
     },
     brandBlock: {
@@ -454,9 +574,9 @@ function createStyles(tokens: RosMobilePalette) {
       marginBottom: ROS_SPACING.xs,
     },
     brandSubtitle: {
+      fontFamily: ROS_FONTS.semibold,
       fontSize: 13,
       color: tokens.brandGold,
-      fontWeight: "600",
     },
     card: {
       backgroundColor: tokens.surface,
@@ -467,18 +587,19 @@ function createStyles(tokens: RosMobilePalette) {
       gap: ROS_SPACING.md,
     },
     cardTitle: {
+      fontFamily: ROS_FONTS.extrabold,
       fontSize: 19,
-      fontWeight: "800",
       color: tokens.ink,
     },
     cardDesc: {
+      fontFamily: ROS_FONTS.regular,
       fontSize: 13,
       color: tokens.textMuted,
       lineHeight: 19,
     },
     inputLabel: {
+      fontFamily: ROS_FONTS.bold,
       fontSize: 13,
-      fontWeight: "700",
       color: tokens.ink,
       marginTop: 2,
     },
@@ -489,8 +610,24 @@ function createStyles(tokens: RosMobilePalette) {
       backgroundColor: tokens.surfaceSubtle,
       borderRadius: ROS_RADIUS.md,
       paddingHorizontal: ROS_SPACING.md,
+      fontFamily: ROS_FONTS.regular,
       fontSize: 15,
       color: tokens.ink,
+    },
+    passwordWrap: {
+      position: "relative",
+      justifyContent: "center",
+    },
+    passwordInput: {
+      paddingRight: 48,
+    },
+    eyeBtn: {
+      position: "absolute",
+      right: 2,
+      width: 44,
+      height: 44,
+      alignItems: "center",
+      justifyContent: "center",
     },
     errorBox: {
       backgroundColor: tokens.dangerBg,
@@ -499,8 +636,8 @@ function createStyles(tokens: RosMobilePalette) {
       color: tokens.danger,
       padding: ROS_SPACING.md,
       borderRadius: ROS_RADIUS.md,
+      fontFamily: ROS_FONTS.semibold,
       fontSize: 13,
-      fontWeight: "600",
     },
     primaryBtn: {
       minHeight: 48,
@@ -514,9 +651,9 @@ function createStyles(tokens: RosMobilePalette) {
       opacity: 0.65,
     },
     primaryBtnText: {
-      color: "#111111",
+      fontFamily: ROS_FONTS.extrabold,
+      color: tokens.onBrandAccent,
       fontSize: 15,
-      fontWeight: "800",
     },
     rowLinks: {
       flexDirection: "row",
@@ -525,17 +662,18 @@ function createStyles(tokens: RosMobilePalette) {
       paddingTop: ROS_SPACING.xs,
     },
     linkBtn: {
-      minHeight: 36,
+      minHeight: 44,
       justifyContent: "center",
+      paddingHorizontal: 4,
     },
     linkText: {
+      fontFamily: ROS_FONTS.bold,
       fontSize: 13,
-      fontWeight: "700",
       color: tokens.brandPrimary,
     },
     linkMuted: {
+      fontFamily: ROS_FONTS.semibold,
       fontSize: 13,
-      fontWeight: "600",
       color: tokens.textMuted,
     },
     demoBox: {
@@ -546,8 +684,8 @@ function createStyles(tokens: RosMobilePalette) {
       gap: ROS_SPACING.sm,
     },
     demoTitle: {
+      fontFamily: ROS_FONTS.bold,
       fontSize: 12,
-      fontWeight: "700",
       color: tokens.textMuted,
     },
     demoList: {
@@ -556,19 +694,22 @@ function createStyles(tokens: RosMobilePalette) {
       gap: ROS_SPACING.sm,
     },
     demoChip: {
+      minHeight: 40,
+      justifyContent: "center",
       backgroundColor: tokens.brandCream,
       borderColor: tokens.pendingBorder,
       borderWidth: 1,
       borderRadius: ROS_RADIUS.pill,
       paddingHorizontal: ROS_SPACING.md,
-      paddingVertical: 7,
+      paddingVertical: 8,
     },
     demoChipText: {
+      fontFamily: ROS_FONTS.bold,
       fontSize: 12,
-      fontWeight: "700",
       color: tokens.brandPrimary,
     },
     serverToggle: {
+      minHeight: 44,
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "center",
@@ -576,9 +717,10 @@ function createStyles(tokens: RosMobilePalette) {
       paddingVertical: ROS_SPACING.sm,
     },
     serverToggleText: {
+      flexShrink: 1,
+      fontFamily: ROS_FONTS.semibold,
       fontSize: 12,
       color: tokens.shellMuted,
-      fontWeight: "600",
     },
     serverCard: {
       backgroundColor: tokens.surface,
@@ -589,6 +731,7 @@ function createStyles(tokens: RosMobilePalette) {
       gap: ROS_SPACING.sm,
     },
     serverHint: {
+      fontFamily: ROS_FONTS.regular,
       fontSize: 12,
       color: tokens.textMuted,
       lineHeight: 17,
@@ -603,13 +746,13 @@ function createStyles(tokens: RosMobilePalette) {
       backgroundColor: tokens.surfaceSubtle,
     },
     secondaryBtnText: {
+      fontFamily: ROS_FONTS.bold,
       fontSize: 13,
-      fontWeight: "700",
       color: tokens.ink,
     },
     healthFeedback: {
+      fontFamily: ROS_FONTS.semibold,
       fontSize: 12,
-      fontWeight: "600",
       color: tokens.info,
     },
   });

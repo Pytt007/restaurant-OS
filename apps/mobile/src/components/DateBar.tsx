@@ -3,7 +3,7 @@ import React from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { addDaysToIsoDate, formatReadableDateFr } from "../lib/reservation-helpers";
 import { useMobilePreferences } from "../theme/preferences-context";
-import { ROS_RADIUS, ROS_SPACING } from "../theme/tokens";
+import { ROS_FONTS, ROS_RADIUS, ROS_SPACING } from "../theme/tokens";
 
 export function DateBar({
   date,
@@ -36,6 +36,11 @@ export function DateBar({
 
       <Pressable
         accessibilityRole="button"
+        accessibilityLabel={
+          isEn
+            ? `Selected date ${formatReadableDateFr(date, locale)}. Tap for today.`
+            : `Date sélectionnée ${formatReadableDateFr(date, locale)}. Toucher pour revenir à aujourd'hui.`
+        }
         onPress={() => onChangeDate(todayDate)}
         style={styles.centerBtn}
       >
@@ -77,15 +82,15 @@ const styles = StyleSheet.create({
     padding: 4,
   },
   navBtn: {
-    width: 40,
-    height: 40,
+    width: 44,
+    height: 44,
     borderRadius: ROS_RADIUS.sm,
     alignItems: "center",
     justifyContent: "center",
   },
   centerBtn: {
     flex: 1,
-    minHeight: 40,
+    minHeight: 44,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
@@ -93,13 +98,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: ROS_SPACING.sm,
   },
   dateText: {
+    fontFamily: ROS_FONTS.bold,
     fontSize: 14,
-    fontWeight: "700",
     textTransform: "capitalize",
   },
   todayChip: {
+    fontFamily: ROS_FONTS.bold,
     fontSize: 11,
-    fontWeight: "700",
     paddingHorizontal: 8,
     paddingVertical: 2,
     borderRadius: ROS_RADIUS.pill,

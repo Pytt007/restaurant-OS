@@ -1,7 +1,7 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import { Image, StyleSheet, Text, View } from "react-native";
 import { useMobilePreferences } from "../theme/preferences-context";
-import { ROS_RADIUS, ROS_SPACING } from "../theme/tokens";
+import { ROS_FONTS, ROS_RADIUS, ROS_SPACING } from "../theme/tokens";
 
 export function ScreenHeader({
   title,
@@ -15,18 +15,37 @@ export function ScreenHeader({
   rightSlot?: React.ReactNode;
 }) {
   const { tokens } = useMobilePreferences();
+  const [logoFailed, setLogoFailed] = useState(false);
+
+  useEffect(() => {
+    setLogoFailed(false);
+  }, [logoUri]);
+
+  const showLogo = Boolean(logoUri && !logoFailed);
 
   return (
     <View style={[styles.container, { backgroundColor: tokens.shellBg }]}>
-      {logoUri ? (
+      {showLogo ? (
         <Image
-          source={{ uri: logoUri }}
-          style={[styles.logo, { borderColor: tokens.shellBorder }]}
+          source={{ uri: logoUri! }}
+          onError={() => setLogoFailed(true)}
+          accessibilityLabel={title}
+          style={[
+            styles.logo,
+            {
+              borderColor: tokens.shellBorder,
+              backgroundColor: tokens.logoBackdrop,
+            },
+          ]}
           resizeMode="cover"
         />
       ) : null}
       <View style={styles.left}>
-        <Text style={[styles.title, { color: tokens.onPrimary }]} numberOfLines={1}>
+        <Text
+          accessibilityRole="header"
+          style={[styles.title, { color: tokens.shellText }]}
+          numberOfLines={1}
+        >
           {title}
         </Text>
         {subtitle ? (
@@ -51,20 +70,20 @@ const styles = StyleSheet.create({
     gap: ROS_SPACING.md,
   },
   logo: {
-    width: 36,
-    height: 36,
+    width: 38,
+    height: 38,
     borderRadius: ROS_RADIUS.sm,
     borderWidth: 1,
-    backgroundColor: "#FFFFFF",
   },
   left: {
     flex: 1,
   },
   title: {
+    fontFamily: ROS_FONTS.extrabold,
     fontSize: 20,
-    fontWeight: "800",
   },
   subtitle: {
+    fontFamily: ROS_FONTS.medium,
     fontSize: 13,
     marginTop: 2,
   },

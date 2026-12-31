@@ -1,11 +1,15 @@
 import { Ionicons } from "@expo/vector-icons";
 import { Tabs } from "expo-router";
 import React from "react";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useMobilePreferences } from "../../src/theme/preferences-context";
+import { ROS_FONTS } from "../../src/theme/tokens";
 
 export default function TabsLayout() {
   const { tokens, locale } = useMobilePreferences();
+  const insets = useSafeAreaInsets();
   const isEn = locale === "en";
+  const bottomInset = Math.max(insets.bottom, 10);
 
   return (
     <Tabs
@@ -16,21 +20,21 @@ export default function TabsLayout() {
         tabBarStyle: {
           backgroundColor: tokens.shellBg,
           borderTopColor: tokens.shellBorder,
-          height: 68,
-          paddingBottom: 10,
+          height: 56 + bottomInset,
+          paddingBottom: bottomInset,
           paddingTop: 6,
         },
         tabBarLabelStyle: {
+          fontFamily: ROS_FONTS.bold,
           fontSize: 11,
           lineHeight: 14,
-          fontWeight: "700",
         },
       }}
     >
       <Tabs.Screen
         name="index"
         options={{
-          title: isEn ? "Service" : "Service",
+          title: "Service",
           tabBarIcon: ({ color, size }) => (
             <Ionicons
               name="pulse-outline"

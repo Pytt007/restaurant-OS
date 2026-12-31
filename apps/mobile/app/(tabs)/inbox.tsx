@@ -5,9 +5,11 @@ import type {
   WhatsAppMessageItemDto,
 } from "@ros/contracts";
 import { useFocusEffect } from "expo-router";
-import React, { useCallback, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  KeyboardAvoidingView,
+  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -18,32 +20,37 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { EmptyState } from "../../src/components/EmptyState";
+import { OfflineBanner } from "../../src/components/OfflineBanner";
 import { ScreenHeader } from "../../src/components/ScreenHeader";
 import { StatusBadge } from "../../src/components/StatusBadge";
-import {
-  ApiClientError,
-  type StaffReviewsOverviewResponseData,
-} from "../../src/lib/api-client";
+import { type StaffReviewsOverviewResponseData } from "../../src/lib/api-client";
 import { useAuth } from "../../src/lib/auth-context";
+import { resolveRestaurantLogoUri } from "../../src/lib/config";
+import {
+  canActOnWhatsApp,
+  canManageReviewsFallback,
+} from "../../src/lib/reservation-helpers";
 import { useMobilePreferences } from "../../src/theme/preferences-context";
-import { ROS_RADIUS, ROS_SPACING, type RosMobilePalette } from "../../src/theme/tokens";
+import {
+  ROS_FONTS,
+  ROS_RADIUS,
+  ROS_SPACING,
+  type RosMobilePalette,
+} from "../../src/theme/tokens";
 
 export default function InboxAndReviewsScreen() {
   const { api, activeRestaurant, apiBaseUrl } = useAuth();
   const { tokens, locale } = useMobilePreferences();
   const isEn = locale === "en";
   const styles = useMemo(() => createStyles(tokens), [tokens]);
-
-  const activeLogoUri = activeRestaurant?.logoUrl
-    ? activeRestaurant.logoUrl.startsWith("http")
-      ? activeRestaurant.logoUrl
-      : `${apiBaseUrl.replace(/\/+$/, "")}${activeRestaurant.logoUrl}`
-    : null;
+  const activeLogoUri = resolveRestaurantLogoUri(activeRestaurant?.logoUrl, apiBaseUrl);
 
   const [section, setSection] = useState<"whatsapp" | "reviews">("reviews");
   const [refreshing, setRefreshing] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [errorText, setErrorText] = useState<string | null>(null);
+  const [reviewsError, setReviewsError] = useState<string | null>(null);
+  const [waError, setWaError] = useState<string | null>(null);
+  const [waMigrationReady, setWaMigrationReady] = useState(true);
   const [feedbackText, setFeedbackText] = useState<string | null>(null);
 
   // --- État Avis 1–5 ★ & IA ---
@@ -65,44 +72,94 @@ export default function InboxAndReviewsScreen() {
   const [staffReplyText, setStaffReplyText] = useState("");
   const [busyWa, setBusyWa] = useState(false);
 
+  const loadSeqRef = useRef(0);
+  const threadSeqRef = useRef(0);
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
+
+  // Reset complet lors d'un changement d'établissement (évite toute fuite cross-tenant)
+  useEffect(() => {
+    setReviewsData(null);
+    setReplyDrafts({});
+    setConversations([]);
+    setSelectedConvId(null);
+    setActiveConv(null);
+    setMessages([]);
+    setStaffReplyText("");
+    setReviewsError(null);
+    setWaError(null);
+    setFeedbackText(null);
+    setWaMigrationReady(true);
+  }, [activeRestaurant?.id]);
+
+  function showSuccess(msg: string) {
+    setFeedbackText(msg);
+    scrollRef.current?.scrollTo({ y: 0, animated: true });
+  }
+
   const loadAll = useCallback(
     async (isRefresh = false) => {
       if (!activeRestaurant) {
         setLoading(false);
         return;
       }
+      const seq = ++loadSeqRef.current;
       if (isRefresh) setRefreshing(true);
       else setLoading(true);
-      setErrorText(null);
+      setReviewsError(null);
+      setWaError(null);
       try {
-        const [revRes, waRes] = await Promise.all([
-          api.getReviewsOverview(activeRestaurant.id).catch(() => null),
-          api.listWhatsAppConversations(activeRestaurant.id).catch(() => null),
+        const [revSettled, waSettled] = await Promise.allSettled([
+          api.getReviewsOverview(activeRestaurant.id),
+          api.listWhatsAppConversations(activeRestaurant.id),
         ]);
+        if (seq !== loadSeqRef.current) return;
 
-        if (revRes) {
+        if (revSettled.status === "fulfilled") {
+          const revRes = revSettled.value;
           setReviewsData(revRes);
-          const nextDrafts: Record<string, string> = {};
-          for (const r of revRes.reviews) {
-            nextDrafts[r.id] = r.staffReply ?? r.aiDraftReply ?? "";
-          }
-          setReplyDrafts(nextDrafts);
+          // Préserve les brouillons en cours d'édition par l'équipe
+          setReplyDrafts((prev) => {
+            const next = { ...prev };
+            for (const r of revRes.reviews) {
+              if (next[r.id] === undefined) {
+                next[r.id] = r.staffReply ?? r.aiDraftReply ?? "";
+              }
+            }
+            return next;
+          });
+        } else {
+          const err = revSettled.reason;
+          setReviewsError(
+            err instanceof Error
+              ? err.message
+              : isEn
+                ? "Unable to load guest reviews."
+                : "Impossible de charger les avis clients.",
+          );
         }
-        if (waRes) {
+
+        if (waSettled.status === "fulfilled") {
+          const waRes = waSettled.value;
+          setWaMigrationReady(waRes.migrationReady);
           setConversations(waRes.conversations);
+        } else {
+          const err = waSettled.reason;
+          setWaError(
+            err instanceof Error
+              ? err.message
+              : isEn
+                ? "Unable to load WhatsApp conversations."
+                : "Impossible de charger les conversations WhatsApp.",
+          );
         }
-      } catch (err) {
-        setErrorText(
-          err instanceof ApiClientError || err instanceof Error
-            ? err.message
-            : "Impossible de charger les messages et avis.",
-        );
       } finally {
-        setLoading(false);
-        setRefreshing(false);
+        if (seq === loadSeqRef.current) {
+          setLoading(false);
+          setRefreshing(false);
+        }
       }
     },
-    [api, activeRestaurant],
+    [api, activeRestaurant, isEn],
   );
 
   useFocusEffect(
@@ -113,26 +170,35 @@ export default function InboxAndReviewsScreen() {
 
   async function openWhatsAppThread(convId: string) {
     if (!activeRestaurant) return;
+    const seq = ++threadSeqRef.current;
     setSelectedConvId(convId);
     setLoadingThread(true);
-    setErrorText(null);
+    setWaError(null);
     try {
       const thread = await api.getWhatsAppThread(activeRestaurant.id, convId);
+      if (seq !== threadSeqRef.current) return;
       setActiveConv(thread.conversation);
       setMessages(thread.messages);
     } catch (err) {
-      setErrorText(
-        err instanceof Error ? err.message : "Impossible d'ouvrir la conversation.",
+      if (seq !== threadSeqRef.current) return;
+      setWaError(
+        err instanceof Error
+          ? err.message
+          : isEn
+            ? "Unable to open conversation."
+            : "Impossible d'ouvrir la conversation.",
       );
     } finally {
-      setLoadingThread(false);
+      if (seq === threadSeqRef.current) {
+        setLoadingThread(false);
+      }
     }
   }
 
   async function handleToggleWaPause(paused: boolean) {
     if (!activeRestaurant || !selectedConvId) return;
     setBusyWa(true);
-    setErrorText(null);
+    setWaError(null);
     try {
       const updated = await api.actOnWhatsAppConversation(
         activeRestaurant.id,
@@ -141,7 +207,7 @@ export default function InboxAndReviewsScreen() {
       );
       setActiveConv(updated.conversation);
       setMessages(updated.messages);
-      setFeedbackText(
+      showSuccess(
         paused
           ? isEn
             ? "AI paused — manual handover active."
@@ -152,7 +218,13 @@ export default function InboxAndReviewsScreen() {
       );
       void loadAll(true);
     } catch (err) {
-      setErrorText(err instanceof Error ? err.message : "Action impossible.");
+      setWaError(
+        err instanceof Error
+          ? err.message
+          : isEn
+            ? "Unable to update AI status."
+            : "Action impossible.",
+      );
     } finally {
       setBusyWa(false);
     }
@@ -161,7 +233,7 @@ export default function InboxAndReviewsScreen() {
   async function handleSendWaStaffReply() {
     if (!activeRestaurant || !selectedConvId || !staffReplyText.trim()) return;
     setBusyWa(true);
-    setErrorText(null);
+    setWaError(null);
     try {
       const updated = await api.actOnWhatsAppConversation(
         activeRestaurant.id,
@@ -171,10 +243,16 @@ export default function InboxAndReviewsScreen() {
       setStaffReplyText("");
       setActiveConv(updated.conversation);
       setMessages(updated.messages);
-      setFeedbackText(isEn ? "Reply sent ✓" : "Réponse envoyée ✓");
+      showSuccess(isEn ? "Reply sent ✓" : "Réponse envoyée ✓");
       void loadAll(true);
     } catch (err) {
-      setErrorText(err instanceof Error ? err.message : "Envoi impossible.");
+      setWaError(
+        err instanceof Error
+          ? err.message
+          : isEn
+            ? "Unable to send reply."
+            : "Envoi impossible.",
+      );
     } finally {
       setBusyWa(false);
     }
@@ -183,7 +261,7 @@ export default function InboxAndReviewsScreen() {
   async function handleRegenerateAiReply(reviewId: string) {
     if (!activeRestaurant) return;
     setBusyReviewId(reviewId);
-    setErrorText(null);
+    setReviewsError(null);
     try {
       const out = await api.actOnReview(activeRestaurant.id, reviewId, {
         action: "generate_ai_reply",
@@ -193,11 +271,15 @@ export default function InboxAndReviewsScreen() {
         ...prev,
         [reviewId]: out.review.aiDraftReply ?? "",
       }));
-      setFeedbackText(
-        isEn ? "AI reply draft generated ✓" : "Réponse IA générée ✓",
-      );
+      showSuccess(isEn ? "AI reply draft generated ✓" : "Réponse IA générée ✓");
     } catch (err) {
-      setErrorText(err instanceof Error ? err.message : "Erreur IA.");
+      setReviewsError(
+        err instanceof Error
+          ? err.message
+          : isEn
+            ? "Unable to generate AI draft."
+            : "Erreur lors de la génération IA.",
+      );
     } finally {
       setBusyReviewId(null);
     }
@@ -208,7 +290,7 @@ export default function InboxAndReviewsScreen() {
     const text = (replyDrafts[review.id] ?? "").trim();
     if (text.length < 3) return;
     setBusyReviewId(review.id);
-    setErrorText(null);
+    setReviewsError(null);
     try {
       const out = await api.actOnReview(activeRestaurant.id, review.id, {
         action: "send_reply",
@@ -216,7 +298,9 @@ export default function InboxAndReviewsScreen() {
         sendEmailToGuest: review.hasGuestEmail,
         markResolved: true,
       });
-      setFeedbackText(
+      // Synchronise le brouillon sauvegardé
+      setReplyDrafts((prev) => ({ ...prev, [review.id]: text }));
+      showSuccess(
         out.emailSent
           ? isEn
             ? "Reply emailed to guest & resolved ✓"
@@ -227,11 +311,24 @@ export default function InboxAndReviewsScreen() {
       );
       await loadAll(true);
     } catch (err) {
-      setErrorText(err instanceof Error ? err.message : "Envoi impossible.");
+      setReviewsError(
+        err instanceof Error
+          ? err.message
+          : isEn
+            ? "Unable to send review reply."
+            : "Envoi impossible.",
+      );
     } finally {
       setBusyReviewId(null);
     }
   }
+
+  const permissions = activeRestaurant?.permissions ?? [];
+  const isPrimaryOwner = Boolean(activeRestaurant?.isPrimaryOwner);
+  const canManageReviews =
+    reviewsData?.permissions.canManage ??
+    canManageReviewsFallback(permissions, isPrimaryOwner);
+  const allowWhatsAppActions = canActOnWhatsApp(permissions, isPrimaryOwner);
 
   const openAlertsCount = reviewsData?.kpis.privateAlertsOpen ?? 0;
   const visibleReviews = useMemo(() => {
@@ -239,21 +336,34 @@ export default function InboxAndReviewsScreen() {
     return reviewFilter === "alerts" ? all.filter((r) => r.rating <= 3) : all;
   }, [reviewsData, reviewFilter]);
 
+  const activeError = section === "reviews" ? reviewsError : waError;
+
   return (
     <SafeAreaView style={styles.safeArea} edges={["top"]}>
       <ScreenHeader
         title={isEn ? "WhatsApp & Reviews" : "WhatsApp & Avis IA"}
         subtitle={
           activeRestaurant
-            ? `${activeRestaurant.name}${openAlertsCount > 0 ? ` · ${openAlertsCount} alerte(s) 1–3★` : ""}`
+            ? `${activeRestaurant.name}${
+                openAlertsCount > 0
+                  ? isEn
+                    ? ` · ${openAlertsCount} alert(s) 1–3★`
+                    : ` · ${openAlertsCount} alerte(s) 1–3★`
+                  : ""
+              }`
             : ""
         }
         logoUri={activeLogoUri}
       />
 
-      <View style={styles.body}>
+      <KeyboardAvoidingView
+        style={styles.body}
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
+      >
         <View style={styles.topTabs}>
           <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ selected: section === "reviews" }}
             onPress={() => setSection("reviews")}
             style={[
               styles.tabPill,
@@ -263,7 +373,7 @@ export default function InboxAndReviewsScreen() {
             <Ionicons
               name="star"
               size={14}
-              color={section === "reviews" ? "#111111" : tokens.textMuted}
+              color={section === "reviews" ? tokens.onBrandAccent : tokens.textMuted}
             />
             <Text
               style={[
@@ -277,6 +387,8 @@ export default function InboxAndReviewsScreen() {
           </Pressable>
 
           <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ selected: section === "whatsapp" }}
             onPress={() => setSection("whatsapp")}
             style={[
               styles.tabPill,
@@ -286,7 +398,7 @@ export default function InboxAndReviewsScreen() {
             <Ionicons
               name="logo-whatsapp"
               size={14}
-              color={section === "whatsapp" ? "#111111" : tokens.textMuted}
+              color={section === "whatsapp" ? tokens.onBrandAccent : tokens.textMuted}
             />
             <Text
               style={[
@@ -300,19 +412,35 @@ export default function InboxAndReviewsScreen() {
         </View>
 
         <ScrollView
+          ref={scrollRef}
           contentContainerStyle={styles.content}
           keyboardShouldPersistTaps="handled"
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
               onRefresh={() => void loadAll(true)}
+              tintColor={tokens.brandPrimary}
+              colors={[tokens.brandAccent]}
+              progressBackgroundColor={tokens.surface}
             />
           }
         >
-          {errorText ? <Text style={styles.errorBox}>{errorText}</Text> : null}
+          <OfflineBanner timeZone={activeRestaurant?.timezone ?? "Africa/Abidjan"} />
+
+          {activeError ? (
+            <Text accessibilityLiveRegion="polite" style={styles.errorBox}>
+              {activeError}
+            </Text>
+          ) : null}
           {feedbackText ? (
-            <Pressable onPress={() => setFeedbackText(null)}>
-              <Text style={styles.successBox}>{feedbackText}</Text>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={isEn ? "Dismiss message" : "Fermer le message"}
+              onPress={() => setFeedbackText(null)}
+            >
+              <Text accessibilityLiveRegion="polite" style={styles.successBox}>
+                {feedbackText}
+              </Text>
             </Pressable>
           ) : null}
 
@@ -321,231 +449,289 @@ export default function InboxAndReviewsScreen() {
               <ActivityIndicator size="large" color={tokens.brandPrimary} />
             </View>
           ) : section === "reviews" ? (
-            /* SECTION 1 : AVIS CLIENTS 1–5 ★ & RÉPONSES IA */
-            <>
-              {reviewsData ? (
-                <View style={styles.kpiRow}>
-                  <View style={styles.kpiMini}>
-                    <Text style={styles.kpiMiniVal}>
-                      {reviewsData.kpis.averageRating !== null
-                        ? `${reviewsData.kpis.averageRating.toFixed(1)} ★`
-                        : "—"}
-                    </Text>
-                    <Text style={styles.kpiMiniLbl}>
-                      {reviewsData.kpis.totalReviews} {isEn ? "reviews" : "avis"}
-                    </Text>
+            reviewsData && !reviewsData.migrationReady ? (
+              <EmptyState
+                icon="construct-outline"
+                title={isEn ? "Module not activated" : "Module avis non activé"}
+                description={
+                  isEn
+                    ? "The Smart Reviews module requires database activation on this server."
+                    : "Le module Avis Intelligents n'est pas encore activé sur cet environnement."
+                }
+              />
+            ) : (
+              <>
+                {reviewsData ? (
+                  <View style={styles.kpiRow}>
+                    <View style={styles.kpiMini}>
+                      <Text style={styles.kpiMiniVal}>
+                        {reviewsData.kpis.averageRating !== null
+                          ? `${reviewsData.kpis.averageRating.toFixed(1)} ★`
+                          : "—"}
+                      </Text>
+                      <Text style={styles.kpiMiniLbl}>
+                        {reviewsData.kpis.totalReviews} {isEn ? "reviews" : "avis"}
+                      </Text>
+                    </View>
+                    <View style={styles.kpiMini}>
+                      <Text style={[styles.kpiMiniVal, { color: tokens.success }]}>
+                        {reviewsData.kpis.redirectedToGoogleCount}
+                      </Text>
+                      <Text style={styles.kpiMiniLbl}>Google Maps</Text>
+                    </View>
+                    <View style={styles.kpiMini}>
+                      <Text
+                        style={[
+                          styles.kpiMiniVal,
+                          {
+                            color:
+                              openAlertsCount > 0 ? tokens.danger : tokens.ink,
+                          },
+                        ]}
+                      >
+                        {openAlertsCount}
+                      </Text>
+                      <Text style={styles.kpiMiniLbl}>
+                        {isEn ? "Alerts 1–3★" : "Alertes 1–3★"}
+                      </Text>
+                    </View>
                   </View>
-                  <View style={styles.kpiMini}>
-                    <Text style={[styles.kpiMiniVal, { color: tokens.success }]}>
-                      {reviewsData.kpis.redirectedToGoogleCount}
-                    </Text>
-                    <Text style={styles.kpiMiniLbl}>Google Maps</Text>
-                  </View>
-                  <View style={styles.kpiMini}>
+                ) : null}
+
+                <View style={styles.filterRow}>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: reviewFilter === "all" }}
+                    onPress={() => setReviewFilter("all")}
+                    style={[
+                      styles.filterChip,
+                      reviewFilter === "all" ? styles.filterChipActive : null,
+                    ]}
+                  >
                     <Text
                       style={[
-                        styles.kpiMiniVal,
-                        {
-                          color:
-                            openAlertsCount > 0 ? tokens.danger : tokens.ink,
-                        },
+                        styles.filterChipText,
+                        reviewFilter === "all"
+                          ? styles.filterChipTextActive
+                          : null,
                       ]}
                     >
-                      {openAlertsCount}
+                      {isEn ? "All reviews" : "Tous les avis"}
                     </Text>
-                    <Text style={styles.kpiMiniLbl}>
-                      {isEn ? "Alerts 1–3★" : "Alertes 1–3★"}
+                  </Pressable>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: reviewFilter === "alerts" }}
+                    onPress={() => setReviewFilter("alerts")}
+                    style={[
+                      styles.filterChip,
+                      reviewFilter === "alerts" ? styles.filterChipActive : null,
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.filterChipText,
+                        reviewFilter === "alerts"
+                          ? styles.filterChipTextActive
+                          : null,
+                      ]}
+                    >
+                      {isEn ? "Private alerts (1–3★)" : "Alertes privées (1–3★)"}
                     </Text>
-                  </View>
+                  </Pressable>
                 </View>
-              ) : null}
 
-              <View style={styles.filterRow}>
-                <Pressable
-                  onPress={() => setReviewFilter("all")}
-                  style={[
-                    styles.filterChip,
-                    reviewFilter === "all" ? styles.filterChipActive : null,
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.filterChipText,
-                      reviewFilter === "all"
-                        ? styles.filterChipTextActive
-                        : null,
-                    ]}
-                  >
-                    {isEn ? "All reviews" : "Tous les avis"}
-                  </Text>
-                </Pressable>
-                <Pressable
-                  onPress={() => setReviewFilter("alerts")}
-                  style={[
-                    styles.filterChip,
-                    reviewFilter === "alerts" ? styles.filterChipActive : null,
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.filterChipText,
-                      reviewFilter === "alerts"
-                        ? styles.filterChipTextActive
-                        : null,
-                    ]}
-                  >
-                    {isEn ? "Private alerts (1–3★)" : "Alertes privées (1–3★)"}
-                  </Text>
-                </Pressable>
-              </View>
+                {!reviewsError && visibleReviews.length === 0 ? (
+                  <EmptyState
+                    icon="star-outline"
+                    title={isEn ? "No reviews yet" : "Aucun avis dans cette vue"}
+                    description={
+                      isEn
+                        ? "1–3★ private alerts and 4–5★ promoters appear here in real time."
+                        : "Les alertes privées 1–3★ et avis 4–5★ apparaissent ici avec réponse IA."
+                    }
+                  />
+                ) : (
+                  visibleReviews.map((rev) => {
+                    const isAlert = rev.rating <= 3;
+                    const isResolved =
+                      rev.status === "resolved" || rev.status === "replied";
+                    const draft = replyDrafts[rev.id] ?? "";
+                    const busy = busyReviewId === rev.id;
 
-              {visibleReviews.length === 0 ? (
-                <EmptyState
-                  icon="star-outline"
-                  title={isEn ? "No reviews yet" : "Aucun avis dans cette vue"}
-                  description={
-                    isEn
-                      ? "1–3★ private alerts and 4–5★ promoters appear here in real time."
-                      : "Les alertes privées 1–3★ et avis 4–5★ apparaissent ici avec réponse IA."
-                  }
-                />
-              ) : (
-                visibleReviews.map((rev) => {
-                  const isAlert = rev.rating <= 3;
-                  const draft = replyDrafts[rev.id] ?? "";
-                  const busy = busyReviewId === rev.id;
-                  return (
-                    <View key={rev.id} style={styles.card}>
-                      <View style={styles.cardHeader}>
-                        <View style={styles.flexOne}>
-                          <Text style={styles.guestName}>{rev.guestName}</Text>
-                          <Text style={styles.metaText}>
-                            {"★".repeat(rev.rating)} ({rev.rating}/5)
-                            {rev.reservationReference
-                              ? ` · ${rev.reservationReference}`
-                              : ""}
-                          </Text>
+                    const badgeLabel = isResolved
+                      ? isEn
+                        ? "Replied ✓"
+                        : "Répondu ✓"
+                      : isAlert
+                        ? isEn
+                          ? "Private alert"
+                          : "Intercepté privé"
+                        : rev.redirectedToGoogle
+                          ? "Google Maps"
+                          : isEn
+                            ? "Positive 4–5★"
+                            : "Positif 4–5★";
+
+                    return (
+                      <View key={rev.id} style={styles.card}>
+                        <View style={styles.cardHeader}>
+                          <View style={styles.flexOne}>
+                            <Text style={styles.guestName}>{rev.guestName}</Text>
+                            <Text style={styles.metaText}>
+                              {"★".repeat(rev.rating)} ({rev.rating}/5)
+                              {rev.reservationReference
+                                ? ` · ${rev.reservationReference}`
+                                : ""}
+                            </Text>
+                          </View>
+                          <StatusBadge
+                            label={badgeLabel}
+                            color={
+                              isResolved
+                                ? tokens.success
+                                : isAlert
+                                  ? tokens.danger
+                                  : tokens.info
+                            }
+                            bgColor={
+                              isResolved
+                                ? tokens.successBg
+                                : isAlert
+                                  ? tokens.dangerBg
+                                  : tokens.infoBg
+                            }
+                            borderColor={
+                              isResolved
+                                ? tokens.successBorder
+                                : isAlert
+                                  ? tokens.dangerBorder
+                                  : tokens.infoBorder
+                            }
+                          />
                         </View>
-                        <StatusBadge
-                          label={
-                            rev.status === "resolved" || rev.status === "replied"
-                              ? isEn
-                                ? "Replied ✓"
-                                : "Répondu ✓"
-                              : isAlert
-                                ? isEn
-                                  ? "Private alert"
-                                  : "Intercepté privé"
-                                : "Google Maps"
-                          }
-                          color={
-                            rev.status === "resolved" || rev.status === "replied"
-                              ? tokens.success
-                              : isAlert
-                                ? tokens.danger
-                                : tokens.info
-                          }
-                          bgColor={
-                            rev.status === "resolved" || rev.status === "replied"
-                              ? tokens.successBg
-                              : isAlert
-                                ? tokens.dangerBg
-                                : tokens.infoBg
-                          }
-                          borderColor={
-                            rev.status === "resolved" || rev.status === "replied"
-                              ? tokens.successBorder
-                              : isAlert
-                                ? tokens.dangerBorder
-                                : tokens.infoBorder
-                          }
-                        />
+
+                        {rev.comment ? (
+                          <Text style={styles.commentBox}>« {rev.comment} »</Text>
+                        ) : null}
+
+                        {canManageReviews ? (
+                          <>
+                            <TextInput
+                              multiline
+                              value={draft}
+                              onChangeText={(txt) =>
+                                setReplyDrafts((prev) => ({ ...prev, [rev.id]: txt }))
+                              }
+                              placeholder={
+                                isEn
+                                  ? "Management reply..."
+                                  : "Réponse de la direction..."
+                              }
+                              placeholderTextColor={tokens.textMuted}
+                              style={styles.replyInput}
+                            />
+
+                            <View style={styles.actionRow}>
+                              <Pressable
+                                accessibilityRole="button"
+                                accessibilityState={{ disabled: busy, busy }}
+                                disabled={busy}
+                                onPress={() => void handleRegenerateAiReply(rev.id)}
+                                style={styles.secondaryBtn}
+                              >
+                                <Text style={styles.secondaryBtnText}>
+                                  {isEn ? "✨ AI Draft" : "✨ Brouillon IA"}
+                                </Text>
+                              </Pressable>
+                              <Pressable
+                                accessibilityRole="button"
+                                accessibilityState={{
+                                  disabled: busy || draft.trim().length < 3,
+                                  busy,
+                                }}
+                                disabled={busy || draft.trim().length < 3}
+                                onPress={() => void handleSendReviewReply(rev)}
+                                style={[
+                                  styles.primaryBtn,
+                                  busy || draft.trim().length < 3
+                                    ? styles.disabledBtn
+                                    : null,
+                                ]}
+                              >
+                                <Text style={styles.primaryBtnText}>
+                                  {busy
+                                    ? "..."
+                                    : rev.hasGuestEmail
+                                      ? isEn
+                                        ? "Email & Resolve"
+                                        : "Envoyer & Résoudre"
+                                      : isEn
+                                        ? "Save & Resolve"
+                                        : "Valider & Résoudre"}
+                                </Text>
+                              </Pressable>
+                            </View>
+                          </>
+                        ) : rev.staffReply ? (
+                          <Text style={styles.previewText}>{rev.staffReply}</Text>
+                        ) : null}
                       </View>
-
-                      {rev.comment ? (
-                        <Text style={styles.commentBox}>« {rev.comment} »</Text>
-                      ) : null}
-
-                      <TextInput
-                        multiline
-                        value={draft}
-                        onChangeText={(txt) =>
-                          setReplyDrafts((prev) => ({ ...prev, [rev.id]: txt }))
-                        }
-                        placeholder={
-                          isEn ? "Management reply..." : "Réponse de la direction..."
-                        }
-                        placeholderTextColor={tokens.textMuted}
-                        style={styles.replyInput}
-                      />
-
-                      <View style={styles.actionRow}>
-                        <Pressable
-                          disabled={busy}
-                          onPress={() => void handleRegenerateAiReply(rev.id)}
-                          style={styles.secondaryBtn}
-                        >
-                          <Text style={styles.secondaryBtnText}>
-                            {isEn ? "✨ AI Draft" : "✨ Brouillon IA"}
-                          </Text>
-                        </Pressable>
-                        <Pressable
-                          disabled={busy || draft.trim().length < 3}
-                          onPress={() => void handleSendReviewReply(rev)}
-                          style={styles.primaryBtn}
-                        >
-                          <Text style={styles.primaryBtnText}>
-                            {busy
-                              ? "..."
-                              : rev.hasGuestEmail
-                                ? isEn
-                                  ? "Email & Resolve"
-                                  : "Envoyer & Résoudre"
-                                : isEn
-                                  ? "Save & Resolve"
-                                  : "Valider & Résoudre"}
-                          </Text>
-                        </Pressable>
-                      </View>
-                    </View>
-                  );
-                })
-              )}
-            </>
+                    );
+                  })
+                )}
+              </>
+            )
+          ) : !waMigrationReady ? (
+            <EmptyState
+              icon="construct-outline"
+              title={isEn ? "WhatsApp AI not activated" : "WhatsApp IA non activé"}
+              description={
+                isEn
+                  ? "The WhatsApp AI module requires database activation on this server."
+                  : "Le module Concierge IA WhatsApp n'est pas encore activé sur cet environnement."
+              }
+            />
           ) : selectedConvId && activeConv ? (
-            /* SECTION 2B : FIL DE CONVERSATION WHATSAPP & REPRISE EN MAIN */
             <View style={styles.card}>
               <View style={styles.cardHeader}>
                 <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={isEn ? "Back to conversations" : "Retour aux conversations"}
                   onPress={() => {
                     setSelectedConvId(null);
                     setActiveConv(null);
+                    setMessages([]);
                   }}
                   style={styles.backBtn}
                 >
-                  <Ionicons name="arrow-back" size={18} color={tokens.ink} />
-                  <Text style={styles.backBtnText}>
+                  <Ionicons name="arrow-back" size={20} color={tokens.ink} />
+                  <Text style={styles.backBtnText} numberOfLines={1}>
                     {activeConv.guestName || activeConv.guestPhoneE164}
                   </Text>
                 </Pressable>
 
-                <Pressable
-                  disabled={busyWa}
-                  onPress={() =>
-                    void handleToggleWaPause(!activeConv.aiPausedByStaff)
-                  }
-                  style={styles.secondaryBtn}
-                >
-                  <Text style={styles.secondaryBtnText}>
-                    {activeConv.aiPausedByStaff
-                      ? isEn
-                        ? "Resume AI"
-                        : "Réactiver IA"
-                      : isEn
-                        ? "Pause AI"
-                        : "Pause IA"}
-                  </Text>
-                </Pressable>
+                {allowWhatsAppActions ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityState={{ disabled: busyWa, busy: busyWa }}
+                    disabled={busyWa}
+                    onPress={() =>
+                      void handleToggleWaPause(!activeConv.aiPausedByStaff)
+                    }
+                    style={styles.secondaryBtn}
+                  >
+                    <Text style={styles.secondaryBtnText}>
+                      {activeConv.aiPausedByStaff
+                        ? isEn
+                          ? "Resume AI"
+                          : "Réactiver IA"
+                        : isEn
+                          ? "Pause AI"
+                          : "Pause IA"}
+                    </Text>
+                  </Pressable>
+                ) : null}
               </View>
 
               {loadingThread ? (
@@ -562,7 +748,16 @@ export default function InboxAndReviewsScreen() {
                           inbound ? styles.msgInbound : styles.msgOutbound,
                         ]}
                       >
-                        <Text style={styles.msgSender}>
+                        <Text
+                          style={[
+                            styles.msgSender,
+                            {
+                              color: inbound
+                                ? tokens.textMuted
+                                : tokens.onBrandAccent,
+                            },
+                          ]}
+                        >
                           {m.senderKind === "guest"
                             ? isEn
                               ? "Guest"
@@ -576,7 +771,7 @@ export default function InboxAndReviewsScreen() {
                         <Text
                           style={[
                             styles.msgBody,
-                            !inbound ? { color: "#111111" } : null,
+                            !inbound ? { color: tokens.onBrandAccent } : null,
                           ]}
                         >
                           {m.bodyText}
@@ -587,31 +782,43 @@ export default function InboxAndReviewsScreen() {
                 </View>
               )}
 
-              <View style={styles.replyBar}>
-                <TextInput
-                  value={staffReplyText}
-                  onChangeText={setStaffReplyText}
-                  placeholder={
-                    isEn
-                      ? "Reply manually (pauses AI)..."
-                      : "Répondre manuellement (met l'IA en pause)..."
-                  }
-                  placeholderTextColor={tokens.textMuted}
-                  style={[styles.replyBarInput, styles.flexOne]}
-                />
-                <Pressable
-                  disabled={busyWa || !staffReplyText.trim()}
-                  onPress={() => void handleSendWaStaffReply()}
-                  style={styles.sendIconBtn}
-                >
-                  <Ionicons name="send" size={16} color="#111111" />
-                </Pressable>
-              </View>
+              {allowWhatsAppActions ? (
+                <View style={styles.replyBar}>
+                  <TextInput
+                    value={staffReplyText}
+                    onChangeText={setStaffReplyText}
+                    placeholder={
+                      isEn
+                        ? "Reply manually (pauses AI)..."
+                        : "Répondre manuellement (met l'IA en pause)..."
+                    }
+                    placeholderTextColor={tokens.textMuted}
+                    returnKeyType="send"
+                    onSubmitEditing={() => void handleSendWaStaffReply()}
+                    style={[styles.replyBarInput, styles.flexOne]}
+                  />
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={isEn ? "Send reply" : "Envoyer la réponse"}
+                    accessibilityState={{
+                      disabled: busyWa || !staffReplyText.trim(),
+                      busy: busyWa,
+                    }}
+                    disabled={busyWa || !staffReplyText.trim()}
+                    onPress={() => void handleSendWaStaffReply()}
+                    style={[
+                      styles.sendIconBtn,
+                      busyWa || !staffReplyText.trim() ? styles.disabledBtn : null,
+                    ]}
+                  >
+                    <Ionicons name="send" size={16} color={tokens.onBrandAccent} />
+                  </Pressable>
+                </View>
+              ) : null}
             </View>
           ) : (
-            /* SECTION 2A : LISTE DES CONVERSATIONS WHATSAPP */
             <>
-              {conversations.length === 0 ? (
+              {!waError && conversations.length === 0 ? (
                 <EmptyState
                   icon="chatbubbles-outline"
                   title={
@@ -629,6 +836,7 @@ export default function InboxAndReviewsScreen() {
                 conversations.map((c) => (
                   <Pressable
                     key={c.id}
+                    accessibilityRole="button"
                     onPress={() => void openWhatsAppThread(c.id)}
                     style={styles.card}
                   >
@@ -669,7 +877,7 @@ export default function InboxAndReviewsScreen() {
             </>
           )}
         </ScrollView>
-      </View>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
@@ -692,6 +900,7 @@ function createStyles(tokens: RosMobilePalette) {
     },
     tabPill: {
       flex: 1,
+      minHeight: 42,
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "center",
@@ -707,11 +916,11 @@ function createStyles(tokens: RosMobilePalette) {
       borderColor: tokens.brandAccent,
     },
     tabPillText: {
+      fontFamily: ROS_FONTS.extrabold,
       fontSize: 12,
-      fontWeight: "800",
       color: tokens.textMuted,
     },
-    tabPillTextActive: { color: "#111111" },
+    tabPillTextActive: { color: tokens.onBrandAccent },
     content: {
       padding: ROS_SPACING.lg,
       gap: ROS_SPACING.sm,
@@ -725,8 +934,8 @@ function createStyles(tokens: RosMobilePalette) {
       color: tokens.danger,
       padding: ROS_SPACING.md,
       borderRadius: ROS_RADIUS.md,
+      fontFamily: ROS_FONTS.semibold,
       fontSize: 13,
-      fontWeight: "600",
     },
     successBox: {
       backgroundColor: tokens.successBg,
@@ -735,8 +944,8 @@ function createStyles(tokens: RosMobilePalette) {
       color: tokens.success,
       padding: ROS_SPACING.md,
       borderRadius: ROS_RADIUS.md,
+      fontFamily: ROS_FONTS.bold,
       fontSize: 13,
-      fontWeight: "700",
     },
     kpiRow: { flexDirection: "row", gap: ROS_SPACING.sm },
     kpiMini: {
@@ -748,23 +957,33 @@ function createStyles(tokens: RosMobilePalette) {
       padding: ROS_SPACING.sm,
       alignItems: "center",
     },
-    kpiMiniVal: { fontSize: 17, fontWeight: "800", color: tokens.ink },
-    kpiMiniLbl: { fontSize: 11, color: tokens.textMuted, fontWeight: "600" },
+    kpiMiniVal: { fontFamily: ROS_FONTS.extrabold, fontSize: 17, color: tokens.ink },
+    kpiMiniLbl: {
+      fontFamily: ROS_FONTS.semibold,
+      fontSize: 11,
+      color: tokens.textMuted,
+    },
     filterRow: { flexDirection: "row", gap: ROS_SPACING.sm },
     filterChip: {
-      paddingHorizontal: 12,
-      paddingVertical: 6,
+      minHeight: 38,
+      justifyContent: "center",
+      paddingHorizontal: 14,
+      paddingVertical: 7,
       borderRadius: ROS_RADIUS.pill,
       borderWidth: 1,
       borderColor: tokens.border,
       backgroundColor: tokens.surface,
     },
     filterChipActive: {
-      backgroundColor: tokens.ink,
-      borderColor: tokens.ink,
+      backgroundColor: tokens.brandAccent,
+      borderColor: tokens.brandAccent,
     },
-    filterChipText: { fontSize: 12, fontWeight: "700", color: tokens.textMuted },
-    filterChipTextActive: { color: tokens.surface },
+    filterChipText: {
+      fontFamily: ROS_FONTS.bold,
+      fontSize: 12,
+      color: tokens.textMuted,
+    },
+    filterChipTextActive: { color: tokens.onBrandAccent },
     card: {
       backgroundColor: tokens.surface,
       borderWidth: 1,
@@ -780,13 +999,22 @@ function createStyles(tokens: RosMobilePalette) {
       gap: ROS_SPACING.sm,
     },
     flexOne: { flex: 1 },
-    guestName: { fontSize: 15, fontWeight: "800", color: tokens.ink },
-    metaText: { fontSize: 12, color: tokens.brandPrimary, fontWeight: "700" },
-    previewText: { fontSize: 13, color: tokens.textMuted },
+    guestName: { fontFamily: ROS_FONTS.extrabold, fontSize: 15, color: tokens.ink },
+    metaText: {
+      fontFamily: ROS_FONTS.bold,
+      fontSize: 12,
+      color: tokens.brandPrimary,
+    },
+    previewText: {
+      fontFamily: ROS_FONTS.regular,
+      fontSize: 13,
+      color: tokens.textMuted,
+    },
     commentBox: {
       backgroundColor: tokens.surfaceSubtle,
       borderRadius: ROS_RADIUS.sm,
       padding: ROS_SPACING.sm,
+      fontFamily: ROS_FONTS.regular,
       fontSize: 13,
       color: tokens.ink,
     },
@@ -797,23 +1025,28 @@ function createStyles(tokens: RosMobilePalette) {
       backgroundColor: tokens.surfaceSubtle,
       borderRadius: ROS_RADIUS.sm,
       padding: ROS_SPACING.sm,
-      fontSize: 12,
+      fontFamily: ROS_FONTS.regular,
+      fontSize: 13,
       color: tokens.ink,
       textAlignVertical: "top",
     },
     actionRow: { flexDirection: "row", gap: ROS_SPACING.sm },
     primaryBtn: {
       flex: 1,
-      minHeight: 38,
+      minHeight: 42,
       backgroundColor: tokens.brandAccent,
       borderRadius: ROS_RADIUS.sm,
       alignItems: "center",
       justifyContent: "center",
       paddingHorizontal: 10,
     },
-    primaryBtnText: { color: "#111111", fontSize: 12, fontWeight: "800" },
+    primaryBtnText: {
+      fontFamily: ROS_FONTS.extrabold,
+      color: tokens.onBrandAccent,
+      fontSize: 12,
+    },
     secondaryBtn: {
-      minHeight: 38,
+      minHeight: 42,
       borderWidth: 1,
       borderColor: tokens.border,
       backgroundColor: tokens.surfaceSubtle,
@@ -822,9 +1055,20 @@ function createStyles(tokens: RosMobilePalette) {
       justifyContent: "center",
       paddingHorizontal: 12,
     },
-    secondaryBtnText: { color: tokens.ink, fontSize: 12, fontWeight: "700" },
-    backBtn: { flexDirection: "row", alignItems: "center", gap: 6, flex: 1 },
-    backBtnText: { fontSize: 15, fontWeight: "800", color: tokens.ink },
+    secondaryBtnText: {
+      fontFamily: ROS_FONTS.bold,
+      color: tokens.ink,
+      fontSize: 12,
+    },
+    disabledBtn: { opacity: 0.5 },
+    backBtn: {
+      minHeight: 44,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+      flex: 1,
+    },
+    backBtnText: { fontFamily: ROS_FONTS.extrabold, fontSize: 15, color: tokens.ink, flex: 1 },
     msgList: { gap: 8, paddingVertical: 4 },
     msgBubble: {
       maxWidth: "88%",
@@ -842,8 +1086,8 @@ function createStyles(tokens: RosMobilePalette) {
       alignSelf: "flex-end",
       backgroundColor: tokens.brandAccent,
     },
-    msgSender: { fontSize: 10, fontWeight: "800", opacity: 0.75 },
-    msgBody: { fontSize: 13, color: tokens.ink },
+    msgSender: { fontFamily: ROS_FONTS.extrabold, fontSize: 10, opacity: 0.78 },
+    msgBody: { fontFamily: ROS_FONTS.regular, fontSize: 13, color: tokens.ink },
     replyBar: {
       flexDirection: "row",
       alignItems: "center",
@@ -851,18 +1095,19 @@ function createStyles(tokens: RosMobilePalette) {
       paddingTop: 6,
     },
     replyBarInput: {
-      minHeight: 42,
+      minHeight: 44,
       borderWidth: 1,
       borderColor: tokens.border,
       backgroundColor: tokens.surfaceSubtle,
       borderRadius: ROS_RADIUS.md,
       paddingHorizontal: 12,
+      fontFamily: ROS_FONTS.regular,
       fontSize: 13,
       color: tokens.ink,
     },
     sendIconBtn: {
-      width: 42,
-      height: 42,
+      width: 44,
+      height: 44,
       borderRadius: ROS_RADIUS.md,
       backgroundColor: tokens.brandAccent,
       alignItems: "center",

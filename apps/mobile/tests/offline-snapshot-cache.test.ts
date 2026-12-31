@@ -1,9 +1,12 @@
-import type { OperationalReservationItem } from "@ros/contracts";
+import type { MeResponseData, OperationalReservationItem } from "@ros/contracts";
 import { describe, expect, it } from "vitest";
 import {
   clearOfflineSessionMemory,
   filterOfflineReservations,
+  loadOfflineMeProfile,
   loadOfflineSnapshot,
+  purgeAllOfflineSnapshots,
+  saveOfflineMeProfile,
   saveOfflineSnapshot,
 } from "../src/lib/offline-snapshot-cache";
 import type { SecureStorageAdapter } from "../src/lib/token-storage";
@@ -110,5 +113,70 @@ describe("DJI' Équipe Mobile — Cache hors-ligne multi-segments & recherche lo
       searchText: "T4",
     });
     expect(byTable).toHaveLength(1);
+  });
+
+  it("sauvegarde puis purge intégralement le profil /me et tous les snapshots lors de la déconnexion", async () => {
+    const rawMap = new Map<string, string>();
+    const fakeSecureStore: SecureStorageAdapter = {
+      async getItem(k) {
+        return rawMap.get(k) ?? null;
+      },
+      async setItem(k, v) {
+        rawMap.set(k, v);
+      },
+      async removeItem(k) {
+        rawMap.delete(k);
+      },
+    };
+
+    const sampleMe = {
+      user: {
+        id: "u1",
+        email: "owner@dji.test",
+        name: "Chef Test",
+        twoFactorEnabled: false,
+      },
+      activeRestaurantId: "r1",
+      restaurants: [],
+    } as unknown as MeResponseData;
+
+    await saveOfflineMeProfile(sampleMe, fakeSecureStore);
+    await saveOfflineSnapshot("dashboard", "r1_2026-12-31", { ok: true }, fakeSecureStore);
+    expect(rawMap.size).toBeGreaterThan(0);
+
+    clearOfflineSessionMemory();
+    const restoredMe = await loadOfflineMeProfile(fakeSecureStore);
+    expect(restoredMe?.payload.user.email).toBe("owner@dji.test");
+
+    await purgeAllOfflineSnapshots(fakeSecureStore);
+    expect(rawMap.size).toBe(0);
+    expect(await loadOfflineMeProfile(fakeSecureStore)).toBeNull();
+  });
+
+  it("maintient le registre sous la limite de 2 Ko SecureStore et évince les anciennes entrées", async () => {
+    const rawMap = new Map<string, string>();
+    const fakeSecureStore: SecureStorageAdapter = {
+      async getItem(k) {
+        return rawMap.get(k) ?? null;
+      },
+      async setItem(k, v) {
+        expect(v.length).toBeLessThanOrEqual(2048);
+        rawMap.set(k, v);
+      },
+      async removeItem(k) {
+        rawMap.delete(k);
+      },
+    };
+
+    for (let i = 0; i < 30; i += 1) {
+      await saveOfflineSnapshot("reservations", `rest_${i}_2026-12-31`, { i }, fakeSecureStore);
+    }
+
+    const regRaw = rawMap.get("ros_off_registry_v1");
+    expect(regRaw).toBeDefined();
+    expect((regRaw ?? "").length).toBeLessThanOrEqual(1750);
+
+    await purgeAllOfflineSnapshots(fakeSecureStore);
+    expect(rawMap.size).toBe(0);
   });
 });

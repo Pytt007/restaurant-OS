@@ -1,20 +1,37 @@
 import type { MeResponseData } from "@ros/contracts";
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Platform } from "react-native";
+import { useMobilePreferences } from "../theme/preferences-context";
 import {
   ApiClientError,
   createRestaurantOsApiClient,
   type RestaurantOsApiClient,
 } from "./api-client";
-import { getDefaultApiBaseUrl, normalizeApiBaseUrl } from "./config";
-import { clearOfflineSessionMemory } from "./offline-snapshot-cache";
+import { assertSecureRemoteApiUrl, getDefaultApiBaseUrl } from "./config";
+import {
+  loadOfflineMeProfile,
+  purgeAllOfflineSnapshots,
+  saveOfflineMeProfile,
+} from "./offline-snapshot-cache";
 import {
   API_URL_STORAGE_KEY,
   AUTH_TOKEN_STORAGE_KEY,
   mobileSecureStorage,
 } from "./token-storage";
 
-export type AuthStatus = "booting" | "unauthenticated" | "two_factor_required" | "authenticated";
+export type AuthStatus =
+  | "booting"
+  | "unauthenticated"
+  | "two_factor_required"
+  | "authenticated";
 export type AccessibleRestaurant = MeResponseData["restaurants"][number];
 
 interface AuthContextValue {
@@ -24,6 +41,7 @@ interface AuthContextValue {
   apiBaseUrl: string;
   api: RestaurantOsApiClient;
   errorMessage: string | null;
+  isOfflineBoot: boolean;
   signIn: (email: string, password: string) => Promise<void>;
   verifyTotp: (code: string) => Promise<void>;
   verifyBackupCode: (code: string) => Promise<void>;
@@ -38,38 +56,78 @@ interface AuthContextValue {
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
+  const { locale } = useMobilePreferences();
+  const localeRef = useRef(locale);
+  localeRef.current = locale;
+
   const [status, setStatus] = useState<AuthStatus>("booting");
+  const statusRef = useRef<AuthStatus>("booting");
+  statusRef.current = status;
+
   const [me, setMe] = useState<MeResponseData | null>(null);
   const [apiBaseUrl, setApiBaseUrlState] = useState<string>(() =>
     getDefaultApiBaseUrl(Platform.OS),
   );
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [challengeCookie, setChallengeCookie] = useState<string | null>(null);
+  const [isOfflineBoot, setIsOfflineBoot] = useState<boolean>(false);
 
   const apiBaseUrlRef = useRef(apiBaseUrl);
   apiBaseUrlRef.current = apiBaseUrl;
 
   const tokenRef = useRef<string | null>(null);
+  const clearingSessionRef = useRef(false);
+
+  const clearLocalSession = useCallback(async (reasonMessage: string | null = null) => {
+    if (clearingSessionRef.current) return;
+    clearingSessionRef.current = true;
+    try {
+      tokenRef.current = null;
+      setChallengeCookie(null);
+      setMe(null);
+      setIsOfflineBoot(false);
+      setErrorMessage(reasonMessage);
+      setStatus("unauthenticated");
+      await Promise.all([
+        mobileSecureStorage.removeItem(AUTH_TOKEN_STORAGE_KEY).catch(() => undefined),
+        purgeAllOfflineSnapshots(),
+      ]);
+    } finally {
+      clearingSessionRef.current = false;
+    }
+  }, []);
 
   const api = useMemo(
     () =>
       createRestaurantOsApiClient({
         getBaseUrl: () => apiBaseUrlRef.current,
+        getLocale: () => localeRef.current,
         getToken: async () => {
           if (tokenRef.current) return tokenRef.current;
           const stored = await mobileSecureStorage.getItem(AUTH_TOKEN_STORAGE_KEY);
           tokenRef.current = stored;
           return stored;
         },
+        onUnauthorized: () => {
+          if (statusRef.current === "authenticated") {
+            void clearLocalSession(
+              localeRef.current === "en"
+                ? "Your session has expired. Please sign in again."
+                : "Votre session a expiré. Veuillez vous reconnecter.",
+            );
+          }
+        },
       }),
-    [],
+    [clearLocalSession],
   );
 
   const loadSessionAndProfile = useCallback(async () => {
     const profile = await api.getMe();
     setMe(profile);
+    setIsOfflineBoot(false);
     setStatus("authenticated");
     setErrorMessage(null);
+    void saveOfflineMeProfile(profile);
   }, [api]);
 
   useEffect(() => {
@@ -79,11 +137,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         const storedUrl = await mobileSecureStorage.getItem(API_URL_STORAGE_KEY);
         if (storedUrl && active) {
           try {
-            const normalized = normalizeApiBaseUrl(storedUrl);
-            apiBaseUrlRef.current = normalized;
-            setApiBaseUrlState(normalized);
+            const secured = assertSecureRemoteApiUrl(storedUrl, localeRef.current);
+            apiBaseUrlRef.current = secured;
+            setApiBaseUrlState(secured);
           } catch {
-            // Ignorer une URL corrompue
+            // Ignorer une URL stockée invalide ou non-HTTPS distante
           }
         }
 
@@ -96,14 +154,27 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         const profile = await api.getMe();
         if (active) {
           setMe(profile);
+          setIsOfflineBoot(false);
           setStatus("authenticated");
           setErrorMessage(null);
+          void saveOfflineMeProfile(profile);
         }
       } catch (err) {
         if (err instanceof ApiClientError && err.status === 401) {
-          tokenRef.current = null;
-          await mobileSecureStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
+          await clearLocalSession(null);
+          return;
         }
+
+        // Démarrage à froid hors-ligne (4G coupée) : restaure le profil chiffré pour accéder au cache salle/réservations
+        const cachedMe = await loadOfflineMeProfile();
+        if (active && cachedMe?.payload) {
+          setMe(cachedMe.payload);
+          setIsOfflineBoot(true);
+          setStatus("authenticated");
+          setErrorMessage(null);
+          return;
+        }
+
         if (active) {
           setMe(null);
           setStatus("unauthenticated");
@@ -113,7 +184,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return () => {
       active = false;
     };
-  }, [api]);
+  }, [api, clearLocalSession]);
 
   const signIn = useCallback(
     async (email: string, password: string) => {
@@ -177,24 +248,39 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [api, loadSessionAndProfile],
   );
 
-  const setApiBaseUrl = useCallback(async (nextUrl: string) => {
-    const normalized = normalizeApiBaseUrl(nextUrl);
-    apiBaseUrlRef.current = normalized;
-    setApiBaseUrlState(normalized);
-    await mobileSecureStorage.setItem(API_URL_STORAGE_KEY, normalized);
-    return normalized;
-  }, []);
+  const setApiBaseUrl = useCallback(
+    async (nextUrl: string) => {
+      const secured = assertSecureRemoteApiUrl(nextUrl, localeRef.current);
+      const urlChanged = secured !== apiBaseUrlRef.current;
+      apiBaseUrlRef.current = secured;
+      setApiBaseUrlState(secured);
+      await mobileSecureStorage.setItem(API_URL_STORAGE_KEY, secured);
+
+      // Sécurité : changer d'environnement API (ex. Staging -> Prod) invalide la session et purge le cache
+      if (urlChanged && (tokenRef.current || statusRef.current === "authenticated")) {
+        const previousToken = tokenRef.current;
+        await clearLocalSession(
+          localeRef.current === "en"
+            ? "API environment changed. Please sign in again."
+            : "Environnement API modifié. Veuillez vous reconnecter.",
+        );
+        if (previousToken) {
+          void api.signOut(previousToken);
+        }
+      }
+      return secured;
+    },
+    [api, clearLocalSession],
+  );
 
   const signOut = useCallback(async () => {
-    await api.signOut();
-    tokenRef.current = null;
-    clearOfflineSessionMemory();
-    setChallengeCookie(null);
-    setMe(null);
-    setStatus("unauthenticated");
-    setErrorMessage(null);
-    await mobileSecureStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
-  }, [api]);
+    const previousToken = tokenRef.current;
+    // Purge immédiate côté appareil (ne jamais bloquer la déconnexion sur un réseau 4G figé)
+    await clearLocalSession(null);
+    if (previousToken) {
+      void api.signOut(previousToken);
+    }
+  }, [api, clearLocalSession]);
 
   const activeRestaurant = useMemo(() => {
     if (!me || me.restaurants.length === 0) return null;
@@ -208,6 +294,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const hasPermission = useCallback(
     (permissionCode: string) => {
       if (!activeRestaurant) return false;
+      if (activeRestaurant.isPrimaryOwner) return true;
       return activeRestaurant.permissions.includes(permissionCode);
     },
     [activeRestaurant],
@@ -221,6 +308,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       apiBaseUrl,
       api,
       errorMessage,
+      isOfflineBoot,
       signIn,
       verifyTotp,
       verifyBackupCode,
@@ -238,6 +326,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       apiBaseUrl,
       api,
       errorMessage,
+      isOfflineBoot,
       signIn,
       verifyTotp,
       verifyBackupCode,

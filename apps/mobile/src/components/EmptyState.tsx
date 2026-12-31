@@ -2,7 +2,7 @@ import { Ionicons } from "@expo/vector-icons";
 import React from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { useMobilePreferences } from "../theme/preferences-context";
-import { ROS_RADIUS, ROS_SPACING } from "../theme/tokens";
+import { ROS_FONTS, ROS_RADIUS, ROS_SPACING } from "../theme/tokens";
 
 export function EmptyState({
   icon = "calendar-clear-outline",
@@ -38,12 +38,13 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   title: {
+    fontFamily: ROS_FONTS.bold,
     fontSize: 15,
-    fontWeight: "700",
     marginTop: 4,
     textAlign: "center",
   },
   description: {
+    fontFamily: ROS_FONTS.regular,
     fontSize: 13,
     textAlign: "center",
     lineHeight: 19,

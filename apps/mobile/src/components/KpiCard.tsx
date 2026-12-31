@@ -1,7 +1,7 @@
 import React from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { useMobilePreferences } from "../theme/preferences-context";
-import { ROS_RADIUS, ROS_SPACING } from "../theme/tokens";
+import { ROS_FONTS, ROS_RADIUS, ROS_SPACING } from "../theme/tokens";
 
 export function KpiCard({
   label,
@@ -26,7 +26,14 @@ export function KpiCard({
       <Text style={[styles.label, { color: tokens.textMuted }]} numberOfLines={1}>
         {label}
       </Text>
-      <Text style={[styles.value, { color: accentColor ?? tokens.ink }]}>{value}</Text>
+      <Text
+        numberOfLines={1}
+        adjustsFontSizeToFit
+        minimumFontScale={0.7}
+        style={[styles.value, { color: accentColor ?? tokens.ink }]}
+      >
+        {value}
+      </Text>
       {hint ? (
         <Text style={[styles.hint, { color: tokens.textMuted }]} numberOfLines={1}>
           {hint}
@@ -45,15 +52,16 @@ const styles = StyleSheet.create({
     padding: ROS_SPACING.md,
   },
   label: {
+    fontFamily: ROS_FONTS.semibold,
     fontSize: 12,
-    fontWeight: "600",
     marginBottom: 4,
   },
   value: {
+    fontFamily: ROS_FONTS.extrabold,
     fontSize: 22,
-    fontWeight: "800",
   },
   hint: {
+    fontFamily: ROS_FONTS.regular,
     fontSize: 11,
     marginTop: 2,
   },

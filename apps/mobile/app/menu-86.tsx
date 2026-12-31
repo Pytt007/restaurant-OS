@@ -1,7 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import type { StaffDigitalMenuOverviewData } from "@ros/contracts";
-import { useRouter } from "expo-router";
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { useFocusEffect, useRouter } from "expo-router";
+import React, { useCallback, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Pressable,
@@ -14,24 +14,33 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { EmptyState } from "../src/components/EmptyState";
+import { OfflineBanner } from "../src/components/OfflineBanner";
 import { ScreenHeader } from "../src/components/ScreenHeader";
 import { useAuth } from "../src/lib/auth-context";
+import { resolveRestaurantLogoUri } from "../src/lib/config";
 import { formatXofMobile } from "../src/lib/qr-code-parser";
 import { useMobilePreferences } from "../src/theme/preferences-context";
-import { ROS_RADIUS, ROS_SPACING, type RosMobilePalette } from "../src/theme/tokens";
+import {
+  ROS_FONTS,
+  ROS_RADIUS,
+  ROS_SPACING,
+  type RosMobilePalette,
+} from "../src/theme/tokens";
 
 export default function MenuSoldOutQuickScreen() {
   const router = useRouter();
-  const { api, activeRestaurant } = useAuth();
+  const { api, activeRestaurant, apiBaseUrl } = useAuth();
   const { tokens, locale } = useMobilePreferences();
   const isEn = locale === "en";
   const styles = useMemo(() => createStyles(tokens), [tokens]);
+  const activeLogoUri = resolveRestaurantLogoUri(activeRestaurant?.logoUrl, apiBaseUrl);
 
   const [menu, setMenu] = useState<StaffDigitalMenuOverviewData | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [togglingId, setTogglingId] = useState<string | null>(null);
   const [errorText, setErrorText] = useState<string | null>(null);
+  const reqSeqRef = useRef(0);
 
   const loadMenu = useCallback(
     async (isRefresh = false) => {
@@ -39,27 +48,38 @@ export default function MenuSoldOutQuickScreen() {
         setLoading(false);
         return;
       }
+      const seq = ++reqSeqRef.current;
       if (isRefresh) setRefreshing(true);
       else setLoading(true);
       setErrorText(null);
       try {
         const res = await api.getDigitalMenu(activeRestaurant.id);
+        if (seq !== reqSeqRef.current) return;
         setMenu(res);
       } catch (err) {
+        if (seq !== reqSeqRef.current) return;
         setErrorText(
-          err instanceof Error ? err.message : "Impossible de charger la carte QR.",
+          err instanceof Error
+            ? err.message
+            : isEn
+              ? "Unable to load QR menu."
+              : "Impossible de charger la carte QR.",
         );
       } finally {
-        setLoading(false);
-        setRefreshing(false);
+        if (seq === reqSeqRef.current) {
+          setLoading(false);
+          setRefreshing(false);
+        }
       }
     },
-    [api, activeRestaurant],
+    [api, activeRestaurant, isEn],
   );
 
-  useEffect(() => {
-    void loadMenu(false);
-  }, [loadMenu]);
+  useFocusEffect(
+    useCallback(() => {
+      void loadMenu(false);
+    }, [loadMenu]),
+  );
 
   async function handleToggleItem(itemId: string, nextAvailable: boolean) {
     if (!activeRestaurant) return;
@@ -74,7 +94,11 @@ export default function MenuSoldOutQuickScreen() {
       await loadMenu(true);
     } catch (err) {
       setErrorText(
-        err instanceof Error ? err.message : "Mise à jour impossible.",
+        err instanceof Error
+          ? err.message
+          : isEn
+            ? "Unable to update dish availability."
+            : "Mise à jour impossible.",
       );
     } finally {
       setTogglingId(null);
@@ -82,7 +106,7 @@ export default function MenuSoldOutQuickScreen() {
   }
 
   return (
-    <SafeAreaView style={styles.safeArea} edges={["top"]}>
+    <SafeAreaView style={styles.safeArea} edges={["top", "bottom"]}>
       <ScreenHeader
         title={isEn ? "QR Menu & 86 Toggle" : "Carte QR & Ruptures (86)"}
         subtitle={
@@ -90,8 +114,14 @@ export default function MenuSoldOutQuickScreen() {
             ? "1-tap sold-out syncs live QR menu & WhatsApp AI"
             : "Rupture 1-tap synchronisée avec le Menu QR & l'IA WhatsApp"
         }
+        logoUri={activeLogoUri}
         rightSlot={
-          <Pressable onPress={() => router.back()} style={styles.closeBtn}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={isEn ? "Close" : "Fermer"}
+            onPress={() => router.back()}
+            style={styles.closeBtn}
+          >
             <Ionicons name="close" size={20} color={tokens.brandGold} />
           </Pressable>
         }
@@ -104,10 +134,19 @@ export default function MenuSoldOutQuickScreen() {
           <RefreshControl
             refreshing={refreshing}
             onRefresh={() => void loadMenu(true)}
+            tintColor={tokens.brandPrimary}
+            colors={[tokens.brandAccent]}
+            progressBackgroundColor={tokens.surface}
           />
         }
       >
-        {errorText ? <Text style={styles.errorBox}>{errorText}</Text> : null}
+        <OfflineBanner timeZone={activeRestaurant?.timezone ?? "Africa/Abidjan"} />
+
+        {errorText ? (
+          <Text accessibilityLiveRegion="polite" style={styles.errorBox}>
+            {errorText}
+          </Text>
+        ) : null}
 
         {loading && !menu ? (
           <View style={styles.loaderBox}>
@@ -131,6 +170,7 @@ export default function MenuSoldOutQuickScreen() {
               </Text>
               {cat.items.map((item) => {
                 const busy = togglingId === item.id;
+                const itemName = isEn && item.nameEn ? item.nameEn : item.nameFr;
                 return (
                   <View key={item.id} style={styles.itemRow}>
                     <View style={styles.itemInfo}>
@@ -140,7 +180,7 @@ export default function MenuSoldOutQuickScreen() {
                           !item.isAvailable ? styles.itemSoldOut : null,
                         ]}
                       >
-                        {isEn && item.nameEn ? item.nameEn : item.nameFr}
+                        {itemName}
                       </Text>
                       <Text style={styles.itemMeta}>
                         {formatXofMobile(item.priceXof, locale)} ·{" "}
@@ -157,6 +197,11 @@ export default function MenuSoldOutQuickScreen() {
                       <ActivityIndicator size="small" color={tokens.brandPrimary} />
                     ) : (
                       <Switch
+                        accessibilityLabel={
+                          isEn
+                            ? `Toggle availability for ${itemName}`
+                            : `Basculer la disponibilité de ${itemName}`
+                        }
                         value={item.isAvailable}
                         disabled={!menu.permissions.canWrite}
                         onValueChange={(next) =>
@@ -190,8 +235,8 @@ function createStyles(tokens: RosMobilePalette) {
     },
     content: { padding: ROS_SPACING.lg, gap: ROS_SPACING.md, paddingBottom: 36 },
     closeBtn: {
-      width: 36,
-      height: 36,
+      width: 44,
+      height: 44,
       borderRadius: ROS_RADIUS.pill,
       backgroundColor: tokens.shellSurface,
       alignItems: "center",
@@ -205,8 +250,8 @@ function createStyles(tokens: RosMobilePalette) {
       color: tokens.danger,
       padding: ROS_SPACING.md,
       borderRadius: ROS_RADIUS.md,
+      fontFamily: ROS_FONTS.semibold,
       fontSize: 13,
-      fontWeight: "600",
     },
     card: {
       backgroundColor: tokens.surface,
@@ -217,12 +262,13 @@ function createStyles(tokens: RosMobilePalette) {
       gap: ROS_SPACING.sm,
     },
     catTitle: {
+      fontFamily: ROS_FONTS.extrabold,
       fontSize: 14,
-      fontWeight: "800",
       color: tokens.brandPrimary,
       textTransform: "uppercase",
     },
     itemRow: {
+      minHeight: 48,
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "space-between",
@@ -232,8 +278,13 @@ function createStyles(tokens: RosMobilePalette) {
       borderTopColor: tokens.borderSubtle,
     },
     itemInfo: { flex: 1 },
-    itemName: { fontSize: 15, fontWeight: "700", color: tokens.ink },
+    itemName: { fontFamily: ROS_FONTS.bold, fontSize: 15, color: tokens.ink },
     itemSoldOut: { textDecorationLine: "line-through", color: tokens.danger },
-    itemMeta: { fontSize: 12, color: tokens.textMuted, marginTop: 2 },
+    itemMeta: {
+      fontFamily: ROS_FONTS.regular,
+      fontSize: 12,
+      color: tokens.textMuted,
+      marginTop: 2,
+    },
   });
 }

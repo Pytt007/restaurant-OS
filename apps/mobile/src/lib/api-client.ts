@@ -8,12 +8,14 @@ import type {
   LiveServiceSnapshotData,
   MeResponseData,
   MenuItemDto,
+  OnlineBookingPauseStatusDto,
   OperationalReservationItem,
   QuickCheckInCodeBody,
   RecordStaffPosBillBody,
   RescheduleReservationBody,
   ReservationDepositSummaryDto,
   ReservationEventDto,
+  SetOnlineBookingPauseBody,
   SmartReviewSettingsDto,
   StaffDigitalMenuOverviewData,
   StaffManageDepositBody,
@@ -24,7 +26,6 @@ import type {
 } from "@ros/contracts";
 import {
   generateIdempotencyKey,
-  type FloorTableStatus,
   type ReservationActionId,
 } from "./reservation-helpers";
 
@@ -103,88 +104,6 @@ export interface AvailabilityResponseData {
   slots: AvailabilitySlotDto[];
 }
 
-export interface FloorZoneDto {
-  id: string;
-  name: string;
-  isActive: boolean;
-  sortOrder: number;
-}
-
-export interface FloorTableDto {
-  id: string;
-  zoneId: string;
-  zoneName: string;
-  zoneIsActive: boolean;
-  label: string;
-  minCapacity: number;
-  maxCapacity: number;
-  isActive: boolean;
-}
-
-export interface FloorTableOccupancyEntryDto {
-  status: FloorTableStatus;
-  overlappingReservationCount: number;
-  block: {
-    id: string;
-    startsAt: string;
-    endsAt: string;
-    reason: string | null;
-  } | null;
-  reservation: {
-    id: string;
-    publicReference: string;
-    customerName: string;
-    partySize: number;
-    startsAt: string;
-    endsAt: string;
-    localStartTime: string;
-    localEndTime: string;
-    state: OperationalReservationItem["state"];
-    version: number;
-    tableIds: string[];
-    tableLabels: string[];
-    expiresAt: string | null;
-  } | null;
-}
-
-export interface TablesFloorResponseData {
-  restaurant: {
-    id: string;
-    name: string;
-    timezone: string;
-    planCode: "starter" | "pro" | "premium";
-  };
-  entitlements: {
-    maxActiveZones: number | null;
-    floorPlan2D: boolean;
-  };
-  permissions: {
-    canWriteTables: boolean;
-    canWriteZones: boolean;
-    canReadReservations: boolean;
-    canReassign: boolean;
-    canSeat: boolean;
-    actorPermissions: string[];
-  };
-  zones: FloorZoneDto[];
-  tables: FloorTableDto[];
-  occupancy?: {
-    date: string;
-    timeZone: string;
-    serviceId: string | null;
-    serviceName: string | null;
-    time: string | null;
-    services: Array<{
-      id: string;
-      serviceName: string;
-      localStart: string;
-      localEnd: string;
-      crossesMidnight: boolean;
-    }>;
-    tableStatuses: Record<string, FloorTableOccupancyEntryDto>;
-  };
-}
-
 export interface HealthResponseData {
   status: string;
   appEnv?: string;
@@ -227,8 +146,13 @@ export interface StaffReviewsOverviewResponseData {
 export interface ApiClientDeps {
   getBaseUrl: () => string;
   getToken: () => Promise<string | null> | string | null;
+  getLocale?: () => "fr" | "en";
+  onUnauthorized?: () => void;
+  timeoutMs?: number;
   fetchImpl?: typeof fetch;
 }
+
+const DEFAULT_TIMEOUT_MS = 15_000;
 
 function buildQueryString(params: Record<string, string | number | undefined>): string {
   const qs = new URLSearchParams();
@@ -253,6 +177,8 @@ function extractSetCookieHeader(headers: Headers): string | null {
 
 export function createRestaurantOsApiClient(deps: ApiClientDeps) {
   const fetchFn = deps.fetchImpl ?? fetch;
+  const timeoutMs = deps.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const isEn = () => (deps.getLocale?.() ?? "fr") === "en";
 
   async function requestRaw(
     pathname: string,
@@ -261,6 +187,7 @@ export function createRestaurantOsApiClient(deps: ApiClientDeps) {
       body?: unknown;
       headers?: Record<string, string>;
       skipAuth?: boolean;
+      overrideTimeoutMs?: number;
     } = {},
   ): Promise<Response> {
     const baseUrl = deps.getBaseUrl().replace(/\/+$/, "");
@@ -282,23 +209,54 @@ export function createRestaurantOsApiClient(deps: ApiClientDeps) {
       serializedBody = JSON.stringify(options.body);
     }
 
+    const controller = new AbortController();
+    const effectiveTimeout = options.overrideTimeoutMs ?? timeoutMs;
+    const timer = setTimeout(() => controller.abort(), effectiveTimeout);
+
     const init: RequestInit = {
       method: options.method ?? "GET",
       headers,
+      signal: controller.signal,
     };
     if (serializedBody !== undefined) {
       init.body = serializedBody;
     }
 
     try {
-      return await fetchFn(`${baseUrl}${pathname}`, init);
+      const res = await fetchFn(`${baseUrl}${pathname}`, init);
+      if (
+        res.status === 401 &&
+        !options.skipAuth &&
+        !pathname.startsWith("/api/auth/")
+      ) {
+        deps.onUnauthorized?.();
+      }
+      return res;
     } catch (err) {
-      const detail = err instanceof Error ? err.message : "Réseau inaccessible";
+      if (err instanceof Error && err.name === "AbortError") {
+        throw new ApiClientError(
+          0,
+          "NETWORK_TIMEOUT",
+          isEn()
+            ? `Request timed out after ${Math.round(effectiveTimeout / 1000)}s (${baseUrl}).`
+            : `Délai réseau dépassé après ${Math.round(effectiveTimeout / 1000)}s (${baseUrl}).`,
+        );
+      }
+      const detail =
+        err instanceof Error
+          ? err.message
+          : isEn()
+            ? "Network unreachable"
+            : "Réseau inaccessible";
       throw new ApiClientError(
         0,
         "NETWORK_ERROR",
-        `Impossible de joindre le serveur (${baseUrl}) : ${detail}`,
+        isEn()
+          ? `Unable to reach server (${baseUrl}): ${detail}`
+          : `Impossible de joindre le serveur (${baseUrl}) : ${detail}`,
       );
+    } finally {
+      clearTimeout(timer);
     }
   }
 
@@ -311,10 +269,16 @@ export function createRestaurantOsApiClient(deps: ApiClientDeps) {
         throw new ApiClientError(
           res.status,
           "HTTP_ERROR",
-          `Erreur HTTP ${res.status} du serveur.`,
+          isEn()
+            ? `Server HTTP error ${res.status}.`
+            : `Erreur HTTP ${res.status} du serveur.`,
         );
       }
-      throw new ApiClientError(res.status, "INVALID_RESPONSE", "Réponse serveur invalide.");
+      throw new ApiClientError(
+        res.status,
+        "INVALID_RESPONSE",
+        isEn() ? "Invalid server response." : "Réponse serveur invalide.",
+      );
     }
 
     const obj = json as {
@@ -327,7 +291,11 @@ export function createRestaurantOsApiClient(deps: ApiClientDeps) {
     if (!res.ok) {
       const code = obj.error?.code ?? obj.code ?? "HTTP_ERROR";
       const message =
-        obj.error?.message ?? obj.message ?? `La requête a échoué (HTTP ${res.status}).`;
+        obj.error?.message ??
+        obj.message ??
+        (isEn()
+          ? `Request failed (HTTP ${res.status}).`
+          : `La requête a échoué (HTTP ${res.status}).`);
       throw new ApiClientError(res.status, code, message, obj.error?.details);
     }
 
@@ -359,7 +327,7 @@ export function createRestaurantOsApiClient(deps: ApiClientDeps) {
         throw new ApiClientError(
           res.status,
           payload?.code ?? "AUTH_FAILED",
-          payload?.message ?? "Identifiants invalides.",
+          payload?.message ?? (isEn() ? "Invalid credentials." : "Identifiants invalides."),
         );
       }
 
@@ -395,7 +363,8 @@ export function createRestaurantOsApiClient(deps: ApiClientDeps) {
         throw new ApiClientError(
           res.status,
           err?.code ?? "INVALID_TOTP",
-          err?.message ?? "Code TOTP invalide ou expiré.",
+          err?.message ??
+            (isEn() ? "Invalid or expired TOTP code." : "Code TOTP invalide ou expiré."),
         );
       }
       const token = res.headers.get("set-auth-token")?.trim();
@@ -403,7 +372,9 @@ export function createRestaurantOsApiClient(deps: ApiClientDeps) {
         throw new ApiClientError(
           500,
           "TOKEN_MISSING",
-          "Jeton de session Bearer absent après validation 2FA.",
+          isEn()
+            ? "Missing Bearer session token after 2FA verification."
+            : "Jeton de session Bearer absent après validation 2FA.",
         );
       }
       return token;
@@ -428,7 +399,7 @@ export function createRestaurantOsApiClient(deps: ApiClientDeps) {
         throw new ApiClientError(
           res.status,
           err?.code ?? "INVALID_BACKUP_CODE",
-          err?.message ?? "Code de secours invalide.",
+          err?.message ?? (isEn() ? "Invalid backup code." : "Code de secours invalide."),
         );
       }
       const token = res.headers.get("set-auth-token")?.trim();
@@ -436,17 +407,26 @@ export function createRestaurantOsApiClient(deps: ApiClientDeps) {
         throw new ApiClientError(
           500,
           "TOKEN_MISSING",
-          "Jeton de session Bearer absent après validation 2FA.",
+          isEn()
+            ? "Missing Bearer session token after 2FA verification."
+            : "Jeton de session Bearer absent après validation 2FA.",
         );
       }
       return token;
     },
 
-    async signOut(): Promise<void> {
+    async signOut(tokenOverride?: string | null): Promise<void> {
       try {
+        const headers: Record<string, string> = {};
+        if (tokenOverride) {
+          headers.Authorization = `Bearer ${tokenOverride}`;
+        }
         await requestRaw("/api/auth/sign-out", {
           method: "POST",
+          headers,
           body: {},
+          skipAuth: Boolean(tokenOverride),
+          overrideTimeoutMs: 4_000,
         });
       } catch {
         // Toujours purger la session locale même si le réseau est hors ligne
@@ -565,13 +545,26 @@ export function createRestaurantOsApiClient(deps: ApiClientDeps) {
       );
     },
 
-    async getTablesWithOccupancy(
+    async reassignReservation(
       restaurantId: string,
-      query: { date?: string; serviceId?: string; time?: string } = {},
-    ): Promise<TablesFloorResponseData> {
-      const qs = buildQueryString({ includeOccupancy: "true", ...query });
-      const res = await requestRaw(`/api/v1/restaurants/${restaurantId}/tables${qs}`);
-      return parseEnvelope<TablesFloorResponseData>(res);
+      reservationId: string,
+      body: {
+        expectedVersion: number;
+        tableId?: string;
+        destinationZoneId?: string;
+      },
+    ): Promise<OperationalReservationItem> {
+      const res = await requestRaw(
+        `/api/v1/restaurants/${restaurantId}/reservations/${reservationId}/reassign`,
+        {
+          method: "POST",
+          body,
+        },
+      );
+      const out = await parseEnvelope<
+        OperationalReservationItem | { reservation: OperationalReservationItem }
+      >(res);
+      return "reservation" in out ? out.reservation : out;
     },
 
     // --- Vague 4 : Mode Salle « Live Service », Walk-in 1-tap, Check-in QR & Carte 86 ---
@@ -583,6 +576,20 @@ export function createRestaurantOsApiClient(deps: ApiClientDeps) {
       const qs = buildQueryString(query);
       const res = await requestRaw(`/api/v1/restaurants/${restaurantId}/live-service${qs}`);
       return parseEnvelope<LiveServiceSnapshotData>(res);
+    },
+
+    async setOnlineBookingPause(
+      restaurantId: string,
+      body: SetOnlineBookingPauseBody,
+    ): Promise<OnlineBookingPauseStatusDto> {
+      const res = await requestRaw(
+        `/api/v1/restaurants/${restaurantId}/live-service/online-pause`,
+        {
+          method: "POST",
+          body,
+        },
+      );
+      return parseEnvelope<OnlineBookingPauseStatusDto>(res);
     },
 
     async quickCheckInByCode(
@@ -663,12 +670,22 @@ export function createRestaurantOsApiClient(deps: ApiClientDeps) {
     async recordPosBill(
       restaurantId: string,
       body: RecordStaffPosBillBody,
-    ): Promise<{ transactionId: string; amountXof: number }> {
+    ): Promise<{
+      billId: string;
+      amountXof: number;
+      customerId: string | null;
+      reservationCompleted: boolean;
+    }> {
       const res = await requestRaw(`/api/v1/restaurants/${restaurantId}/pos-bills`, {
         method: "POST",
         body,
       });
-      return parseEnvelope<{ transactionId: string; amountXof: number }>(res);
+      return parseEnvelope<{
+        billId: string;
+        amountXof: number;
+        customerId: string | null;
+        reservationCompleted: boolean;
+      }>(res);
     },
 
     // --- Vague 3 : Boîte de réception WhatsApp & Reprise en main Agent IA ---

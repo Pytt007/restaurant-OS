@@ -1,9 +1,10 @@
 import { Ionicons } from "@expo/vector-icons";
 import type { OperationalReservationItem } from "@ros/contracts";
 import { useFocusEffect, useRouter } from "expo-router";
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  FlatList,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -15,10 +16,12 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { DateBar } from "../../src/components/DateBar";
 import { EmptyState } from "../../src/components/EmptyState";
+import { OfflineBanner } from "../../src/components/OfflineBanner";
 import { ScreenHeader } from "../../src/components/ScreenHeader";
 import { StatusBadge } from "../../src/components/StatusBadge";
 import { ApiClientError } from "../../src/lib/api-client";
 import { useAuth } from "../../src/lib/auth-context";
+import { resolveRestaurantLogoUri } from "../../src/lib/config";
 import {
   filterOfflineReservations,
   loadOfflineSnapshot,
@@ -30,7 +33,12 @@ import {
   getReservationStateMeta,
 } from "../../src/lib/reservation-helpers";
 import { useMobilePreferences } from "../../src/theme/preferences-context";
-import { ROS_RADIUS, ROS_SPACING, type RosMobilePalette } from "../../src/theme/tokens";
+import {
+  ROS_FONTS,
+  ROS_RADIUS,
+  ROS_SPACING,
+  type RosMobilePalette,
+} from "../../src/theme/tokens";
 
 const STATE_FILTERS = [
   { key: "active", fr: "Actives", en: "Active" },
@@ -46,17 +54,22 @@ export default function ReservationsListScreen() {
   const { tokens, locale } = useMobilePreferences();
   const isEn = locale === "en";
   const styles = React.useMemo(() => createStyles(tokens), [tokens]);
-  const activeLogoUri = activeRestaurant?.logoUrl
-    ? activeRestaurant.logoUrl.startsWith("http")
-      ? activeRestaurant.logoUrl
-      : `${apiBaseUrl.replace(/\/+$/, "")}${activeRestaurant.logoUrl}`
-    : null;
+  const activeLogoUri = resolveRestaurantLogoUri(activeRestaurant?.logoUrl, apiBaseUrl);
 
   const timeZone = activeRestaurant?.timezone ?? "Africa/Abidjan";
   const todayDate = formatLocalDate(new Date(), timeZone);
   const [selectedDate, setSelectedDate] = useState(todayDate);
   const [stateFilter, setStateFilter] = useState<string>("active");
   const [searchText, setSearchText] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const reqSeqRef = useRef(0);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(searchText);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [searchText]);
 
   const [items, setItems] = useState<OperationalReservationItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -66,6 +79,8 @@ export default function ReservationsListScreen() {
 
   useEffect(() => {
     setSelectedDate(formatLocalDate(new Date(), timeZone));
+    setItems([]);
+    setOfflineCachedAtIso(null);
   }, [activeRestaurant?.id, timeZone]);
 
   const loadReservations = useCallback(
@@ -74,6 +89,7 @@ export default function ReservationsListScreen() {
         setLoading(false);
         return;
       }
+      const seq = ++reqSeqRef.current;
       if (isRefresh) setRefreshing(true);
       else setLoading(true);
       setErrorText(null);
@@ -83,11 +99,12 @@ export default function ReservationsListScreen() {
           state: stateFilter,
           limit: 100,
         };
-        const trimmedSearch = searchText.trim();
+        const trimmedSearch = debouncedSearch.trim();
         if (trimmedSearch.length > 0) {
           query.search = trimmedSearch;
         }
         const res = await api.listReservations(activeRestaurant.id, query);
+        if (seq !== reqSeqRef.current) return;
         setItems(res.reservations);
         setOfflineCachedAtIso(null);
         if (trimmedSearch.length === 0) {
@@ -105,6 +122,7 @@ export default function ReservationsListScreen() {
           }
         }
       } catch (err) {
+        if (seq !== reqSeqRef.current) return;
         const exactCached = await loadOfflineSnapshot<OperationalReservationItem[]>(
           "reservations",
           `${activeRestaurant.id}_${selectedDate}_${stateFilter}`,
@@ -119,7 +137,7 @@ export default function ReservationsListScreen() {
           setItems(
             filterOfflineReservations(baseCached.payload, {
               stateFilter,
-              searchText,
+              searchText: debouncedSearch,
             }),
           );
           setOfflineCachedAtIso(baseCached.cachedAtIso);
@@ -128,15 +146,19 @@ export default function ReservationsListScreen() {
           setErrorText(
             err instanceof ApiClientError || err instanceof Error
               ? err.message
-              : "Impossible de charger les réservations.",
+              : isEn
+                ? "Unable to load bookings."
+                : "Impossible de charger les réservations.",
           );
         }
       } finally {
-        setLoading(false);
-        setRefreshing(false);
+        if (seq === reqSeqRef.current) {
+          setLoading(false);
+          setRefreshing(false);
+        }
       }
     },
-    [api, activeRestaurant, selectedDate, stateFilter, searchText],
+    [api, activeRestaurant, selectedDate, stateFilter, debouncedSearch, isEn],
   );
 
   useFocusEffect(
@@ -154,10 +176,12 @@ export default function ReservationsListScreen() {
         rightSlot={
           hasPermission("reservation:create") ? (
             <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={isEn ? "Create new booking" : "Nouvelle réservation"}
               onPress={() => router.push("/reservations/new")}
               style={styles.newBtn}
             >
-              <Ionicons name="add" size={18} color="#111111" />
+              <Ionicons name="add" size={18} color={tokens.onBrandAccent} />
               <Text style={styles.newBtnText}>{isEn ? "New" : "Nouvelle"}</Text>
             </Pressable>
           ) : null
@@ -185,11 +209,18 @@ export default function ReservationsListScreen() {
               autoCapitalize="none"
               autoCorrect={false}
               returnKeyType="search"
-              onSubmitEditing={() => void loadReservations(false)}
+              onSubmitEditing={() => {
+                setDebouncedSearch(searchText);
+              }}
             />
             {searchText.length > 0 ? (
-              <Pressable onPress={() => setSearchText("")}>
-                <Ionicons name="close-circle" size={18} color={tokens.textMuted} />
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={isEn ? "Clear search" : "Effacer la recherche"}
+                onPress={() => setSearchText("")}
+                style={styles.clearBtn}
+              >
+                <Ionicons name="close-circle" size={20} color={tokens.textMuted} />
               </Pressable>
             ) : null}
           </View>
@@ -204,6 +235,8 @@ export default function ReservationsListScreen() {
               return (
                 <Pressable
                   key={f.key}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected }}
                   onPress={() => setStateFilter(f.key)}
                   style={[styles.filterChip, selected ? styles.filterChipActive : null]}
                 >
@@ -221,76 +254,82 @@ export default function ReservationsListScreen() {
           </ScrollView>
         </View>
 
-        <ScrollView
+        <FlatList
+          data={loading && items.length === 0 ? [] : items}
+          keyExtractor={(item) => item.id}
           contentContainerStyle={styles.listContent}
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
               onRefresh={() => void loadReservations(true)}
+              tintColor={tokens.brandPrimary}
+              colors={[tokens.brandAccent]}
+              progressBackgroundColor={tokens.surface}
             />
           }
-        >
-          {offlineCachedAtIso ? (
-            <Text style={styles.offlineBanner}>
-              {isEn
-                ? `⚡ Offline cache · Last sync ${formatLocalTime(offlineCachedAtIso, timeZone)}`
-                : `⚡ Mode hors-ligne · Dernière synchro ${formatLocalTime(offlineCachedAtIso, timeZone)}`}
-            </Text>
-          ) : null}
-          {errorText ? <Text style={styles.errorBox}>{errorText}</Text> : null}
-
-          {loading && items.length === 0 ? (
-            <View style={styles.loaderBox}>
-              <ActivityIndicator size="large" color={tokens.brandPrimary} />
+          ListHeaderComponent={
+            <View style={styles.headerStack}>
+              <OfflineBanner cachedAtIso={offlineCachedAtIso} timeZone={timeZone} />
+              {errorText ? (
+                <Text accessibilityLiveRegion="polite" style={styles.errorBox}>
+                  {errorText}
+                </Text>
+              ) : null}
             </View>
-          ) : items.length === 0 ? (
-            <EmptyState
-              title={isEn ? "No matching bookings" : "Aucune réservation correspondante"}
-              description={
-                isEn
-                  ? "Adjust the date, status filter, or create a staff booking."
-                  : "Ajustez la date, le filtre d'état ou créez une réservation staff."
-              }
-            />
-          ) : (
-            items.map((item) => {
-              const meta = getReservationStateMeta(item.state, tokens, locale);
-              return (
-                <Pressable
-                  key={item.id}
-                  onPress={() => router.push(`/reservations/${item.id}`)}
-                  style={styles.card}
-                >
-                  <View style={styles.cardTop}>
-                    <View style={styles.cardLeft}>
-                      <Text style={styles.cardTime}>
-                        {formatLocalTime(item.startsAt, timeZone)} –{" "}
-                        {formatLocalTime(item.endsAt, timeZone)} · {item.publicReference}
-                      </Text>
-                      <Text style={styles.cardName} numberOfLines={1}>
-                        {item.customer.name}
-                      </Text>
-                      <Text style={styles.cardMeta}>
-                        {item.partySize} {isEn ? "guests" : "couverts"} · {item.serviceName}
-                        {item.tableLabels.length > 0
-                          ? ` · Table ${item.tableLabels.join("+")}`
-                          : isEn
-                            ? " · Unassigned"
-                            : " · Sans table"}
-                      </Text>
-                    </View>
-                    <StatusBadge
-                      label={meta.label}
-                      color={meta.color}
-                      bgColor={meta.bgColor}
-                      borderColor={meta.borderColor}
-                    />
+          }
+          ListEmptyComponent={
+            loading ? (
+              <View style={styles.loaderBox}>
+                <ActivityIndicator size="large" color={tokens.brandPrimary} />
+              </View>
+            ) : (
+              <EmptyState
+                title={isEn ? "No matching bookings" : "Aucune réservation correspondante"}
+                description={
+                  isEn
+                    ? "Adjust the date, status filter, or create a staff booking."
+                    : "Ajustez la date, le filtre d'état ou créez une réservation staff."
+                }
+              />
+            )
+          }
+          renderItem={({ item }) => {
+            const meta = getReservationStateMeta(item.state, tokens, locale);
+            return (
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => router.push(`/reservations/${item.id}`)}
+                style={styles.card}
+              >
+                <View style={styles.cardTop}>
+                  <View style={styles.cardLeft}>
+                    <Text style={styles.cardTime}>
+                      {formatLocalTime(item.startsAt, timeZone)} –{" "}
+                      {formatLocalTime(item.endsAt, timeZone)} · {item.publicReference}
+                    </Text>
+                    <Text style={styles.cardName} numberOfLines={1}>
+                      {item.customer.name}
+                    </Text>
+                    <Text style={styles.cardMeta}>
+                      {item.partySize} {isEn ? "guests" : "couverts"} · {item.serviceName}
+                      {item.tableLabels.length > 0
+                        ? ` · Table ${item.tableLabels.join("+")}`
+                        : isEn
+                          ? " · Unassigned"
+                          : " · Sans table"}
+                    </Text>
                   </View>
-                </Pressable>
-              );
-            })
-          )}
-        </ScrollView>
+                  <StatusBadge
+                    label={meta.label}
+                    color={meta.color}
+                    bgColor={meta.bgColor}
+                    borderColor={meta.borderColor}
+                  />
+                </View>
+              </Pressable>
+            );
+          }}
+        />
       </View>
     </SafeAreaView>
   );
@@ -315,7 +354,12 @@ function createStyles(tokens: RosMobilePalette) {
       gap: ROS_SPACING.sm,
       backgroundColor: tokens.bg,
     },
+    headerStack: {
+      gap: ROS_SPACING.sm,
+      marginBottom: ROS_SPACING.xs,
+    },
     newBtn: {
+      minHeight: 40,
       flexDirection: "row",
       alignItems: "center",
       gap: 4,
@@ -325,9 +369,9 @@ function createStyles(tokens: RosMobilePalette) {
       borderRadius: ROS_RADIUS.pill,
     },
     newBtnText: {
-      color: "#111111",
+      fontFamily: ROS_FONTS.extrabold,
+      color: tokens.onBrandAccent,
       fontSize: 13,
-      fontWeight: "800",
     },
     searchBox: {
       minHeight: 44,
@@ -338,19 +382,29 @@ function createStyles(tokens: RosMobilePalette) {
       borderWidth: 1,
       borderColor: tokens.border,
       borderRadius: ROS_RADIUS.md,
-      paddingHorizontal: ROS_SPACING.md,
+      paddingLeft: ROS_SPACING.md,
+      paddingRight: 4,
     },
     searchInput: {
       flex: 1,
+      fontFamily: ROS_FONTS.regular,
       fontSize: 14,
       color: tokens.ink,
       paddingVertical: 8,
+    },
+    clearBtn: {
+      width: 40,
+      height: 40,
+      alignItems: "center",
+      justifyContent: "center",
     },
     filterRow: {
       gap: ROS_SPACING.sm,
       paddingVertical: 2,
     },
     filterChip: {
+      minHeight: 38,
+      justifyContent: "center",
       paddingHorizontal: ROS_SPACING.md,
       paddingVertical: 8,
       borderRadius: ROS_RADIUS.pill,
@@ -363,12 +417,12 @@ function createStyles(tokens: RosMobilePalette) {
       borderColor: tokens.brandAccent,
     },
     filterChipText: {
+      fontFamily: ROS_FONTS.bold,
       fontSize: 12,
-      fontWeight: "700",
       color: tokens.textMuted,
     },
     filterChipTextActive: {
-      color: "#111111",
+      color: tokens.onBrandAccent,
     },
     listContent: {
       paddingHorizontal: ROS_SPACING.lg,
@@ -386,19 +440,8 @@ function createStyles(tokens: RosMobilePalette) {
       color: tokens.danger,
       padding: ROS_SPACING.md,
       borderRadius: ROS_RADIUS.md,
+      fontFamily: ROS_FONTS.semibold,
       fontSize: 13,
-      fontWeight: "600",
-    },
-    offlineBanner: {
-      backgroundColor: tokens.brandCream,
-      borderColor: tokens.pendingBorder,
-      borderWidth: 1,
-      color: tokens.brandPrimary,
-      paddingVertical: 8,
-      paddingHorizontal: ROS_SPACING.md,
-      borderRadius: ROS_RADIUS.md,
-      fontSize: 12,
-      fontWeight: "700",
     },
     card: {
       backgroundColor: tokens.surface,
@@ -418,16 +461,17 @@ function createStyles(tokens: RosMobilePalette) {
       gap: 2,
     },
     cardTime: {
+      fontFamily: ROS_FONTS.extrabold,
       fontSize: 12,
-      fontWeight: "800",
       color: tokens.brandPrimary,
     },
     cardName: {
+      fontFamily: ROS_FONTS.extrabold,
       fontSize: 16,
-      fontWeight: "800",
       color: tokens.ink,
     },
     cardMeta: {
+      fontFamily: ROS_FONTS.regular,
       fontSize: 12,
       color: tokens.textMuted,
     },

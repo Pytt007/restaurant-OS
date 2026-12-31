@@ -27,6 +27,18 @@
       "expo-router",
       "expo-secure-store",
       [
+        "expo-font",
+        {
+          "fonts": [
+            "./assets/fonts/plus-jakarta-sans-400.ttf",
+            "./assets/fonts/plus-jakarta-sans-500.ttf",
+            "./assets/fonts/plus-jakarta-sans-600.ttf",
+            "./assets/fonts/plus-jakarta-sans-700.ttf",
+            "./assets/fonts/plus-jakarta-sans-800.ttf"
+          ]
+        }
+      ],
+      [
         "expo-camera",
         {
           "cameraPermission": "Autoriser DJI' à utiliser la caméra pour scanner les billets QR et réservations à l'accueil."

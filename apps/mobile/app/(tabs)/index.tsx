@@ -1,7 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import type { DashboardResponseData } from "@ros/contracts";
 import { useFocusEffect, useRouter } from "expo-router";
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Pressable,
@@ -15,30 +15,44 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { DateBar } from "../../src/components/DateBar";
 import { EmptyState } from "../../src/components/EmptyState";
 import { KpiCard } from "../../src/components/KpiCard";
+import { OfflineBanner } from "../../src/components/OfflineBanner";
 import { ScreenHeader } from "../../src/components/ScreenHeader";
 import { StatusBadge } from "../../src/components/StatusBadge";
 import { ApiClientError } from "../../src/lib/api-client";
 import { useAuth } from "../../src/lib/auth-context";
+import { resolveRestaurantLogoUri } from "../../src/lib/config";
 import {
+  loadOfflineSnapshot,
+  saveOfflineSnapshot,
+} from "../../src/lib/offline-snapshot-cache";
+import {
+  canAccessQrScanner,
   formatLocalDate,
+  formatRoleLabel,
   getReservationStateMeta,
   type ReservationActionId,
 } from "../../src/lib/reservation-helpers";
 import { useMobilePreferences } from "../../src/theme/preferences-context";
-import { ROS_RADIUS, ROS_SPACING, type RosMobilePalette } from "../../src/theme/tokens";
+import {
+  ROS_FONTS,
+  ROS_RADIUS,
+  ROS_SPACING,
+  type RosMobilePalette,
+} from "../../src/theme/tokens";
 
 export default function ServiceDashboardScreen() {
   const router = useRouter();
-  const { api, activeRestaurant, apiBaseUrl, hasPermission } = useAuth();
+  const { api, me, activeRestaurant, apiBaseUrl, hasPermission } = useAuth();
   const { tokens, locale } = useMobilePreferences();
   const isEn = locale === "en";
   const styles = React.useMemo(() => createStyles(tokens), [tokens]);
+  const hasMultipleVenues = (me?.restaurants.length ?? 0) > 1;
+  const allowQrScanner = canAccessQrScanner(
+    activeRestaurant?.permissions ?? [],
+    Boolean(activeRestaurant?.isPrimaryOwner),
+  );
 
-  const activeLogoUri = activeRestaurant?.logoUrl
-    ? activeRestaurant.logoUrl.startsWith("http")
-      ? activeRestaurant.logoUrl
-      : `${apiBaseUrl.replace(/\/+$/, "")}${activeRestaurant.logoUrl}`
-    : null;
+  const activeLogoUri = resolveRestaurantLogoUri(activeRestaurant?.logoUrl, apiBaseUrl);
 
   const timeZone = activeRestaurant?.timezone ?? "Africa/Abidjan";
   const todayDate = formatLocalDate(new Date(), timeZone);
@@ -47,11 +61,15 @@ export default function ServiceDashboardScreen() {
   const [dashboard, setDashboard] = useState<DashboardResponseData | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [busyReservationId, setBusyReservationId] = useState<string | null>(null);
+  const [busyActionKey, setBusyActionKey] = useState<string | null>(null);
   const [errorText, setErrorText] = useState<string | null>(null);
+  const [offlineCachedAtIso, setOfflineCachedAtIso] = useState<string | null>(null);
+  const reqSeqRef = useRef(0);
 
   useEffect(() => {
     setSelectedDate(formatLocalDate(new Date(), timeZone));
+    setDashboard(null);
+    setOfflineCachedAtIso(null);
   }, [activeRestaurant?.id, timeZone]);
 
   const loadDashboard = useCallback(
@@ -60,6 +78,7 @@ export default function ServiceDashboardScreen() {
         setLoading(false);
         return;
       }
+      const seq = ++reqSeqRef.current;
       if (isRefresh) setRefreshing(true);
       else setLoading(true);
       setErrorText(null);
@@ -68,19 +87,41 @@ export default function ServiceDashboardScreen() {
           date: selectedDate,
           range: "day",
         });
+        if (seq !== reqSeqRef.current) return;
         setDashboard(res);
-      } catch (err) {
-        setErrorText(
-          err instanceof ApiClientError || err instanceof Error
-            ? err.message
-            : "Erreur lors du chargement du service.",
+        setOfflineCachedAtIso(null);
+        void saveOfflineSnapshot(
+          "dashboard",
+          `${activeRestaurant.id}_${selectedDate}`,
+          res,
         );
+      } catch (err) {
+        if (seq !== reqSeqRef.current) return;
+        const cached = await loadOfflineSnapshot<DashboardResponseData>(
+          "dashboard",
+          `${activeRestaurant.id}_${selectedDate}`,
+        );
+        if (cached) {
+          setDashboard(cached.payload);
+          setOfflineCachedAtIso(cached.cachedAtIso);
+          setErrorText(null);
+        } else {
+          setErrorText(
+            err instanceof ApiClientError || err instanceof Error
+              ? err.message
+              : isEn
+                ? "Unable to load today's service."
+                : "Erreur lors du chargement du service.",
+          );
+        }
       } finally {
-        setLoading(false);
-        setRefreshing(false);
+        if (seq === reqSeqRef.current) {
+          setLoading(false);
+          setRefreshing(false);
+        }
       }
     },
-    [api, activeRestaurant, selectedDate],
+    [api, activeRestaurant, selectedDate, isEn],
   );
 
   useFocusEffect(
@@ -95,7 +136,8 @@ export default function ServiceDashboardScreen() {
     action: ReservationActionId,
   ) {
     if (!activeRestaurant) return;
-    setBusyReservationId(reservationId);
+    const actionKey = `${reservationId}:${action}`;
+    setBusyActionKey(actionKey);
     setErrorText(null);
     try {
       await api.runReservationAction(activeRestaurant.id, reservationId, action, {
@@ -103,13 +145,18 @@ export default function ServiceDashboardScreen() {
       });
       await loadDashboard(true);
     } catch (err) {
+      if (err instanceof ApiClientError && err.status === 409) {
+        await loadDashboard(true);
+      }
       setErrorText(
         err instanceof ApiClientError || err instanceof Error
           ? err.message
-          : "Impossible d'exécuter l'action.",
+          : isEn
+            ? "Unable to run this action."
+            : "Impossible d'exécuter l'action.",
       );
     } finally {
-      setBusyReservationId(null);
+      setBusyActionKey(null);
     }
   }
 
@@ -119,7 +166,7 @@ export default function ServiceDashboardScreen() {
         title={activeRestaurant?.name ?? (isEn ? "Today's service" : "Service du jour")}
         subtitle={
           activeRestaurant
-            ? `${activeRestaurant.currentPlanCode.toUpperCase()} · ${activeRestaurant.roleCode}`
+            ? `${activeRestaurant.currentPlanCode.toUpperCase()} · ${formatRoleLabel(activeRestaurant.roleCode, locale)}`
             : isEn
               ? "No active venue"
               : "Aucun établissement actif"
@@ -128,10 +175,12 @@ export default function ServiceDashboardScreen() {
         rightSlot={
           hasPermission("reservation:create") ? (
             <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={isEn ? "Create new booking" : "Créer une réservation"}
               onPress={() => router.push("/reservations/new")}
               style={styles.newBtn}
             >
-              <Ionicons name="add" size={18} color="#111111" />
+              <Ionicons name="add" size={18} color={tokens.onBrandAccent} />
               <Text style={styles.newBtnText}>{isEn ? "Book" : "Réserver"}</Text>
             </Pressable>
           ) : null
@@ -142,7 +191,13 @@ export default function ServiceDashboardScreen() {
         style={styles.body}
         contentContainerStyle={styles.content}
         refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={() => void loadDashboard(true)} />
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => void loadDashboard(true)}
+            tintColor={tokens.brandPrimary}
+            colors={[tokens.brandAccent]}
+            progressBackgroundColor={tokens.surface}
+          />
         }
       >
         {!activeRestaurant ? (
@@ -158,16 +213,20 @@ export default function ServiceDashboardScreen() {
         ) : (
           <>
             <View style={styles.toolsRow}>
+              {allowQrScanner ? (
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => router.push("/scanner")}
+                  style={styles.toolPillPrimary}
+                >
+                  <Ionicons name="qr-code-outline" size={15} color={tokens.onBrandAccent} />
+                  <Text style={styles.toolPillPrimaryText}>
+                    {isEn ? "QR Check-in" : "Check-in QR"}
+                  </Text>
+                </Pressable>
+              ) : null}
               <Pressable
-                onPress={() => router.push("/scanner")}
-                style={styles.toolPillPrimary}
-              >
-                <Ionicons name="qr-code-outline" size={15} color="#111111" />
-                <Text style={styles.toolPillPrimaryText}>
-                  {isEn ? "QR Check-in" : "Check-in QR"}
-                </Text>
-              </Pressable>
-              <Pressable
+                accessibilityRole="button"
                 onPress={() => router.push("/menu-86")}
                 style={styles.toolPill}
               >
@@ -176,15 +235,29 @@ export default function ServiceDashboardScreen() {
                   {isEn ? "86 Menu" : "Carte (86)"}
                 </Text>
               </Pressable>
-              <Pressable
-                onPress={() => router.push("/group")}
-                style={styles.toolPill}
-              >
-                <Ionicons name="business-outline" size={15} color={tokens.ink} />
-                <Text style={styles.toolPillText}>
-                  {isEn ? "Group" : "Groupe"}
-                </Text>
-              </Pressable>
+              {hasMultipleVenues ? (
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => router.push("/group")}
+                  style={styles.toolPill}
+                >
+                  <Ionicons name="business-outline" size={15} color={tokens.ink} />
+                  <Text style={styles.toolPillText}>
+                    {isEn ? "Group" : "Groupe"}
+                  </Text>
+                </Pressable>
+              ) : (
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => router.push("/(tabs)/floor")}
+                  style={styles.toolPill}
+                >
+                  <Ionicons name="grid-outline" size={15} color={tokens.ink} />
+                  <Text style={styles.toolPillText}>
+                    {isEn ? "Live Floor" : "Salle Direct"}
+                  </Text>
+                </Pressable>
+              )}
             </View>
 
             <DateBar
@@ -193,7 +266,12 @@ export default function ServiceDashboardScreen() {
               onChangeDate={setSelectedDate}
             />
 
-            {errorText ? <Text style={styles.errorBox}>{errorText}</Text> : null}
+            <OfflineBanner cachedAtIso={offlineCachedAtIso} timeZone={timeZone} />
+            {errorText ? (
+              <Text accessibilityLiveRegion="polite" style={styles.errorBox}>
+                {errorText}
+              </Text>
+            ) : null}
 
             {loading && !dashboard ? (
               <View style={styles.loaderBox}>
@@ -236,7 +314,7 @@ export default function ServiceDashboardScreen() {
                         ? `${dashboard.kpis.checkedInCount} checked in`
                         : `${dashboard.kpis.checkedInCount} arrivée(s)`
                     }
-                    accentColor={tokens.success}
+                    accentColor={tokens.brandPrimary}
                   />
                 </View>
 
@@ -272,7 +350,11 @@ export default function ServiceDashboardScreen() {
                   <Text style={styles.sectionTitle}>
                     {isEn ? "Upcoming arrivals" : "Prochaines arrivées"}
                   </Text>
-                  <Pressable onPress={() => router.push("/(tabs)/reservations")}>
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => router.push("/(tabs)/reservations")}
+                    style={styles.inlineLinkBtn}
+                  >
                     <Text style={styles.sectionAction}>{isEn ? "See all" : "Tout voir"}</Text>
                   </Pressable>
                 </View>
@@ -291,9 +373,9 @@ export default function ServiceDashboardScreen() {
                   <View style={styles.arrivalsList}>
                     {dashboard.upcomingArrivals.map((item) => {
                       const meta = getReservationStateMeta(item.state, tokens, locale);
-                      const isBusy = busyReservationId === item.id;
+                      const rowBusy = busyActionKey?.startsWith(`${item.id}:`) ?? false;
                       const canCheckIn =
-                        item.state === "confirmed" && hasPermission("reservation:check_in");
+                        item.state === "confirmed" && hasPermission("reservation:checkin");
                       const canSeat =
                         (item.state === "confirmed" || item.state === "checked_in") &&
                         hasPermission("reservation:seat");
@@ -303,6 +385,7 @@ export default function ServiceDashboardScreen() {
                       return (
                         <Pressable
                           key={item.id}
+                          accessibilityRole="button"
                           onPress={() => router.push(`/reservations/${item.id}`)}
                           style={styles.arrivalCard}
                         >
@@ -333,40 +416,67 @@ export default function ServiceDashboardScreen() {
                             <View style={styles.quickRow}>
                               {canConfirm ? (
                                 <Pressable
-                                  disabled={isBusy}
+                                  accessibilityRole="button"
+                                  accessibilityState={{
+                                    disabled: rowBusy,
+                                    busy: busyActionKey === `${item.id}:confirm`,
+                                  }}
+                                  disabled={rowBusy}
                                   onPress={() =>
                                     void handleQuickAction(item.id, item.version, "confirm")
                                   }
                                   style={styles.quickBtnPrimary}
                                 >
                                   <Text style={styles.quickBtnPrimaryText}>
-                                    {isBusy ? "..." : isEn ? "Confirm" : "Confirmer"}
+                                    {busyActionKey === `${item.id}:confirm`
+                                      ? "..."
+                                      : isEn
+                                        ? "Confirm"
+                                        : "Confirmer"}
                                   </Text>
                                 </Pressable>
                               ) : null}
                               {canCheckIn ? (
                                 <Pressable
-                                  disabled={isBusy}
+                                  accessibilityRole="button"
+                                  accessibilityState={{
+                                    disabled: rowBusy,
+                                    busy: busyActionKey === `${item.id}:check-in`,
+                                  }}
+                                  disabled={rowBusy}
                                   onPress={() =>
                                     void handleQuickAction(item.id, item.version, "check-in")
                                   }
                                   style={styles.quickBtnSecondary}
                                 >
                                   <Text style={styles.quickBtnSecondaryText}>
-                                    {isBusy ? "..." : isEn ? "Check in" : "Arrivée"}
+                                    {busyActionKey === `${item.id}:check-in`
+                                      ? "..."
+                                      : isEn
+                                        ? "Check in"
+                                        : "Arrivée"}
                                   </Text>
                                 </Pressable>
                               ) : null}
                               {canSeat ? (
                                 <Pressable
-                                  disabled={isBusy}
+                                  accessibilityRole="button"
+                                  accessibilityState={{
+                                    disabled: rowBusy,
+                                    busy: busyActionKey === `${item.id}:seat`,
+                                  }}
+                                  disabled={rowBusy}
                                   onPress={() =>
                                     void handleQuickAction(item.id, item.version, "seat")
                                   }
                                   style={styles.quickBtnPrimary}
                                 >
                                   <Text style={styles.quickBtnPrimaryText}>
-                                    {isBusy ? "..." : isEn ? "Seat" : "Installer"}
+                                    {busyActionKey === `${item.id}:seat`
+                                      ? "..."
+                                      : isEn
+                                        ? "Seat"
+                                        : "Installer"}
                                   </Text>
                                 </Pressable>
                               ) : null}
@@ -409,6 +519,7 @@ function createStyles(tokens: RosMobilePalette) {
     },
     toolPillPrimary: {
       flex: 1,
+      minHeight: 42,
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "center",
@@ -418,12 +529,13 @@ function createStyles(tokens: RosMobilePalette) {
       backgroundColor: tokens.brandAccent,
     },
     toolPillPrimaryText: {
-      color: "#111111",
+      fontFamily: ROS_FONTS.extrabold,
+      color: tokens.onBrandAccent,
       fontSize: 12,
-      fontWeight: "800",
     },
     toolPill: {
       flex: 1,
+      minHeight: 42,
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "center",
@@ -435,11 +547,12 @@ function createStyles(tokens: RosMobilePalette) {
       backgroundColor: tokens.surface,
     },
     toolPillText: {
+      fontFamily: ROS_FONTS.bold,
       color: tokens.ink,
       fontSize: 12,
-      fontWeight: "700",
     },
     newBtn: {
+      minHeight: 40,
       flexDirection: "row",
       alignItems: "center",
       gap: 4,
@@ -449,9 +562,9 @@ function createStyles(tokens: RosMobilePalette) {
       borderRadius: ROS_RADIUS.pill,
     },
     newBtnText: {
-      color: "#111111",
+      fontFamily: ROS_FONTS.extrabold,
+      color: tokens.onBrandAccent,
       fontSize: 13,
-      fontWeight: "800",
     },
     loaderBox: {
       paddingVertical: 48,
@@ -464,8 +577,8 @@ function createStyles(tokens: RosMobilePalette) {
       color: tokens.danger,
       padding: ROS_SPACING.md,
       borderRadius: ROS_RADIUS.md,
+      fontFamily: ROS_FONTS.semibold,
       fontSize: 13,
-      fontWeight: "600",
     },
     kpiGrid: {
       flexDirection: "row",
@@ -486,13 +599,13 @@ function createStyles(tokens: RosMobilePalette) {
       alignItems: "center",
     },
     quotaTitle: {
+      fontFamily: ROS_FONTS.bold,
       fontSize: 13,
-      fontWeight: "700",
       color: tokens.ink,
     },
     quotaCount: {
+      fontFamily: ROS_FONTS.extrabold,
       fontSize: 13,
-      fontWeight: "800",
       color: tokens.brandPrimary,
     },
     quotaTrack: {
@@ -513,13 +626,18 @@ function createStyles(tokens: RosMobilePalette) {
       marginTop: ROS_SPACING.xs,
     },
     sectionTitle: {
+      fontFamily: ROS_FONTS.extrabold,
       fontSize: 16,
-      fontWeight: "800",
       color: tokens.ink,
     },
+    inlineLinkBtn: {
+      minHeight: 36,
+      justifyContent: "center",
+      paddingHorizontal: 4,
+    },
     sectionAction: {
+      fontFamily: ROS_FONTS.bold,
       fontSize: 13,
-      fontWeight: "700",
       color: tokens.brandPrimary,
     },
     arrivalsList: {
@@ -544,16 +662,17 @@ function createStyles(tokens: RosMobilePalette) {
       gap: 2,
     },
     arrivalTime: {
+      fontFamily: ROS_FONTS.extrabold,
       fontSize: 12,
-      fontWeight: "800",
       color: tokens.brandPrimary,
     },
     arrivalName: {
+      fontFamily: ROS_FONTS.extrabold,
       fontSize: 16,
-      fontWeight: "800",
       color: tokens.ink,
     },
     arrivalMeta: {
+      fontFamily: ROS_FONTS.regular,
       fontSize: 12,
       color: tokens.textMuted,
     },
@@ -566,20 +685,20 @@ function createStyles(tokens: RosMobilePalette) {
     },
     quickBtnPrimary: {
       flex: 1,
-      minHeight: 40,
+      minHeight: 42,
       backgroundColor: tokens.brandAccent,
       borderRadius: ROS_RADIUS.sm,
       alignItems: "center",
       justifyContent: "center",
     },
     quickBtnPrimaryText: {
-      color: "#111111",
+      fontFamily: ROS_FONTS.bold,
+      color: tokens.onBrandAccent,
       fontSize: 13,
-      fontWeight: "700",
     },
     quickBtnSecondary: {
       flex: 1,
-      minHeight: 40,
+      minHeight: 42,
       backgroundColor: tokens.surfaceSubtle,
       borderWidth: 1,
       borderColor: tokens.border,
@@ -588,9 +707,9 @@ function createStyles(tokens: RosMobilePalette) {
       justifyContent: "center",
     },
     quickBtnSecondaryText: {
+      fontFamily: ROS_FONTS.bold,
       color: tokens.ink,
       fontSize: 13,
-      fontWeight: "700",
     },
   });
 }

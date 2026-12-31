@@ -1,6 +1,6 @@
 import React from "react";
 import { StyleSheet, Text, View } from "react-native";
-import { ROS_RADIUS, ROS_SPACING } from "../theme/tokens";
+import { ROS_FONTS, ROS_RADIUS, ROS_SPACING } from "../theme/tokens";
 
 export function StatusBadge({
   label,
@@ -31,7 +31,7 @@ const styles = StyleSheet.create({
     alignSelf: "flex-start",
   },
   text: {
+    fontFamily: ROS_FONTS.bold,
     fontSize: 12,
-    fontWeight: "700",
   },
 });

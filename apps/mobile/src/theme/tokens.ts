@@ -18,6 +18,11 @@ export interface RosMobilePalette {
   brandGold: string;
   brandCream: string;
   onPrimary: string;
+  onBrandAccent: string;
+
+  logoBackdrop: string;
+  cameraOverlay: string;
+  onCamera: string;
 
   bg: string;
   surface: string;
@@ -50,13 +55,13 @@ export interface RosMobilePalette {
 }
 
 export const ROS_LIGHT_TOKENS: RosMobilePalette = {
-  // Encadrement sombre Obsidian
+  // Encadrement sombre Obsidian (aligné sur packages/ui/src/tokens.css)
   shellBg: "#0F0F10",
   shellFrame: "#161617",
   shellSidebar: "#0B0B0C",
   shellSurface: "#202021",
   shellActive: "#2C2C2B",
-  shellBorder: "rgba(255, 255, 255, 0.12)",
+  shellBorder: "rgba(255, 255, 255, 0.09)",
   shellText: "#E4E4E7",
   shellMuted: "#A8A8AD",
 
@@ -67,6 +72,11 @@ export const ROS_LIGHT_TOKENS: RosMobilePalette = {
   brandGold: "#FFA33A",
   brandCream: "#FFF6EB",
   onPrimary: "#FFFFFF",
+  onBrandAccent: "#111111",
+
+  logoBackdrop: "#FFFFFF",
+  cameraOverlay: "rgba(15, 15, 16, 0.74)",
+  onCamera: "#FFFFFF",
 
   // Surfaces claires
   bg: "#F7F7F8",
@@ -95,46 +105,51 @@ export const ROS_LIGHT_TOKENS: RosMobilePalette = {
   infoBg: "#EAF0FF",
   infoBorder: "#C9DAFC",
 
-  neutral: "#4B5563",
-  neutralBg: "#F3F4F6",
-  neutralBorder: "#E5E7EB",
+  neutral: "#27272A",
+  neutralBg: "#F4F4F5",
+  neutralBorder: "#E4E4E7",
 };
 
 export const ROS_DARK_TOKENS: RosMobilePalette = {
-  shellBg: "#09090B",
-  shellFrame: "#121215",
-  shellSidebar: "#09090B",
-  shellSurface: "#1E1E22",
-  shellActive: "#2A2A30",
-  shellBorder: "rgba(255, 255, 255, 0.12)",
-  shellText: "#F4F4F5",
-  shellMuted: "#A1A1AA",
+  shellBg: "#0F0F10",
+  shellFrame: "#161617",
+  shellSidebar: "#0B0B0C",
+  shellSurface: "#202021",
+  shellActive: "#2C2C2B",
+  shellBorder: "rgba(255, 255, 255, 0.09)",
+  shellText: "#E4E4E7",
+  shellMuted: "#A8A8AD",
 
   brandPrimary: "#FF8604",
   brandPrimaryHover: "#FFA33A",
   brandAccent: "#FF8604",
   brandGold: "#FFA33A",
-  brandCream: "rgba(255, 134, 4, 0.16)",
+  brandCream: "rgba(255, 134, 4, 0.14)",
   onPrimary: "#FFFFFF",
+  onBrandAccent: "#111111",
 
-  bg: "#101012",
-  surface: "#18181B",
-  surfaceSubtle: "#202024",
+  logoBackdrop: "#FFFFFF",
+  cameraOverlay: "rgba(15, 15, 16, 0.78)",
+  onCamera: "#FFFFFF",
+
+  bg: "#0E0E10",
+  surface: "#17171A",
+  surfaceSubtle: "#1D1D21",
   ink: "#F4F4F5",
   textMuted: "#A1A1AA",
   border: "#2B2B31",
   borderSubtle: "#232329",
 
   success: "#4ADE80",
-  successBg: "rgba(20, 121, 75, 0.24)",
-  successBorder: "rgba(74, 222, 128, 0.34)",
+  successBg: "rgba(20, 121, 75, 0.22)",
+  successBorder: "rgba(74, 222, 128, 0.32)",
 
   pending: "#FBBF24",
   pendingBg: "rgba(150, 80, 0, 0.28)",
   pendingBorder: "rgba(251, 191, 36, 0.34)",
 
   danger: "#FB7185",
-  dangerBg: "rgba(169, 53, 76, 0.25)",
+  dangerBg: "rgba(169, 53, 76, 0.24)",
   dangerBorder: "rgba(251, 113, 133, 0.36)",
   onDanger: "#FFFFFF",
 
@@ -142,13 +157,25 @@ export const ROS_DARK_TOKENS: RosMobilePalette = {
   infoBg: "rgba(45, 85, 151, 0.28)",
   infoBorder: "rgba(96, 165, 250, 0.34)",
 
-  neutral: "#D4D4D8",
-  neutralBg: "#27272A",
-  neutralBorder: "#3F3F46",
+  neutral: "#E4E4E7",
+  neutralBg: "#242429",
+  neutralBorder: "#34343B",
 };
 
 /** Alias par défaut (mode clair) pour rétrocompatibilité des imports statiques. */
 export const ROS_TOKENS = ROS_LIGHT_TOKENS;
+
+/**
+ * Noms de police Plus Jakarta Sans chargés localement via `expo-font` (alignés sur le Web).
+ * Aucun import `.ttf` ici pour rester compatible avec Vitest (environnement Node).
+ */
+export const ROS_FONTS = {
+  regular: "PlusJakartaSans-Regular",
+  medium: "PlusJakartaSans-Medium",
+  semibold: "PlusJakartaSans-SemiBold",
+  bold: "PlusJakartaSans-Bold",
+  extrabold: "PlusJakartaSans-ExtraBold",
+} as const;
 
 export const ROS_SPACING = {
   xs: 4,

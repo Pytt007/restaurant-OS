@@ -1,14 +1,21 @@
+import { useFonts } from "expo-font";
 import { Stack, useRouter, useSegments } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import React, { useEffect } from "react";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import fontRegular from "../assets/fonts/plus-jakarta-sans-400.ttf";
+import fontMedium from "../assets/fonts/plus-jakarta-sans-500.ttf";
+import fontSemiBold from "../assets/fonts/plus-jakarta-sans-600.ttf";
+import fontBold from "../assets/fonts/plus-jakarta-sans-700.ttf";
+import fontExtraBold from "../assets/fonts/plus-jakarta-sans-800.ttf";
 import { BrandLogo } from "../src/components/BrandLogo";
 import { AuthProvider, useAuth } from "../src/lib/auth-context";
 import {
   MobilePreferencesProvider,
   useMobilePreferences,
 } from "../src/theme/preferences-context";
+import { ROS_FONTS } from "../src/theme/tokens";
 
 function RootNavigator() {
   const { status } = useAuth();
@@ -56,6 +63,23 @@ function RootNavigator() {
 }
 
 export default function RootLayout() {
+  const [fontsLoaded, fontError] = useFonts({
+    [ROS_FONTS.regular]: fontRegular,
+    [ROS_FONTS.medium]: fontMedium,
+    [ROS_FONTS.semibold]: fontSemiBold,
+    [ROS_FONTS.bold]: fontBold,
+    [ROS_FONTS.extrabold]: fontExtraBold,
+  });
+
+  if (!fontsLoaded && !fontError) {
+    return (
+      <View style={[styles.splash, { backgroundColor: "#0F0F10" }]}>
+        <BrandLogo tone="light" height={34} />
+        <ActivityIndicator size="large" color="#FFA33A" />
+      </View>
+    );
+  }
+
   return (
     <SafeAreaProvider>
       <MobilePreferencesProvider>

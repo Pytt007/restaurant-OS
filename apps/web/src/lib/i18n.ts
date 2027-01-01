@@ -1,22 +1,27 @@
 "use client";
 
 import { usePreferences, type UiLocale } from "@/components/PreferencesProvider";
+import { useCallback, useMemo } from "react";
 
 export function useI18n() {
   const { locale, setLocale, toggleLocale } = usePreferences();
   const isEn = locale === "en";
 
-  function tr(fr: string, en: string): string {
-    return isEn ? en : fr;
-  }
+  const tr = useCallback(
+    (fr: string, en: string): string => (isEn ? en : fr),
+    [isEn],
+  );
 
-  return {
-    locale,
-    isEn,
-    setLocale,
-    toggleLocale,
-    tr,
-  };
+  return useMemo(
+    () => ({
+      locale,
+      isEn,
+      setLocale,
+      toggleLocale,
+      tr,
+    }),
+    [locale, isEn, setLocale, toggleLocale, tr],
+  );
 }
 
 export function getIntlLocale(locale: UiLocale): string {

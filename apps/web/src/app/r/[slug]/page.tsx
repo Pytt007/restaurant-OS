@@ -1,4 +1,5 @@
 import { BrandLogo } from "@/components/BrandLogo";
+import { OwnerUnpublishedPreviewBanner } from "@/components/OwnerUnpublishedPreviewBanner";
 import { PublicRestaurantExperienceTabs } from "@/components/PublicRestaurantExperienceTabs";
 import {
   PublicBookingFooter,
@@ -6,11 +7,13 @@ import {
 } from "@/components/PublicRestaurantHero";
 import { withAppPool } from "@/lib/db-request";
 import { loadPublicDigitalMenuInTx } from "@/lib/digital-menu-engine";
+import { resolveOwnerPreviewForSlug } from "@/lib/public-owner-preview";
 import { loadPublicRestaurantBySlug } from "@/lib/widget-cors";
 import { withTenantTransaction } from "@ros/db";
 import { AVAILABILITY_POLICY_V42, isWidgetEnabledForPlan } from "@ros/domain";
 import { Card, getActionButtonClassName } from "@ros/ui";
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import Link from "next/link";
 
 export const dynamic = "force-dynamic";
@@ -22,15 +25,24 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { slug } = await params;
   const ctx = await loadPublicRestaurantBySlug(slug);
+  if (ctx) {
+    return { title: `Réserver — ${ctx.name}` };
+  }
+  const preview = await resolveOwnerPreviewForSlug(slug, await headers());
+  if (preview) {
+    return { title: `Aperçu non publié — ${preview.name}` };
+  }
   return {
-    title: ctx ? `Réserver — ${ctx.name}` : "Établissement introuvable",
+    title: "Page de réservation indisponible",
   };
 }
 
 /**
  * Page publique de réservation client `/r/{slug}` (Lot 5 — Maquettes 02 & 16, Design System DJI').
- * - Aucun compte client requis.
- * - Zéro UUID interne, zéro table/zone interne, zéro PII équipe/CRM transmis au client.
+ * - Aucun compte client requis pour un établissement actif.
+ * - Zéro UUID interne, zéro table/zone interne, zéro PII équipe/CRM transmis aux visiteurs anonymes.
+ * - Si l'établissement est en brouillon (`draft`) et que le propriétaire / membre actif visite l'URL,
+ *   affiche un aperçu propriétaire explicite avec guidage vers Horaires et Abonnement.
  */
 export default async function PublicRestaurantBookingPage({
   params,
@@ -39,8 +51,13 @@ export default async function PublicRestaurantBookingPage({
 }) {
   const { slug } = await params;
   const ctx = await loadPublicRestaurantBySlug(slug);
+  const ownerPreview = ctx
+    ? null
+    : await resolveOwnerPreviewForSlug(slug, await headers());
 
-  if (!ctx) {
+  const target = ctx ?? ownerPreview;
+
+  if (!target) {
     return (
       <main className="mx-auto flex min-h-screen max-w-3xl flex-col justify-center gap-6 px-4 py-10">
         <header className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--ros-radius-card)] bg-[#0F0F10] px-5 py-4 text-white">
@@ -56,14 +73,20 @@ export default async function PublicRestaurantBookingPage({
             DJI&apos;
           </p>
           <h1 className="mt-2 text-2xl font-bold tracking-tight text-[var(--ros-ink)]">
-            Établissement introuvable
+            Page de réservation non disponible
           </h1>
           <p className="mt-2 text-sm leading-relaxed text-[var(--ros-text-muted)]">
-            Cette adresse de réservation publique ne correspond à aucun établissement actif.
+            Cette adresse ne correspond à aucun établissement actuellement publié et ouvert à la
+            réservation en ligne. Si vous êtes le propriétaire d&apos;un établissement en
+            brouillon, connectez-vous pour prévisualiser votre page, configurer au moins un
+            horaire puis activer l&apos;établissement.
           </p>
-          <div className="mt-6">
+          <div className="mt-6 flex flex-wrap gap-2.5">
             <Link href="/" className={getActionButtonClassName("primary")}>
               Retour à DJI&apos;
+            </Link>
+            <Link href="/connexion" className={getActionButtonClassName("secondary")}>
+              Espace restaurateur
             </Link>
           </div>
         </Card>
@@ -74,9 +97,12 @@ export default async function PublicRestaurantBookingPage({
   const hasDigitalMenu = await withAppPool(async (pool) =>
     withTenantTransaction(
       pool,
-      ctx.id,
+      target.id,
       async (client) => {
-        const menu = await loadPublicDigitalMenuInTx(client, ctx.id);
+        const menu = await loadPublicDigitalMenuInTx(client, target.id);
+        if (ownerPreview) {
+          return Boolean(menu && (menu.restaurant.digitalMenuEnabled || menu.categories.length > 0));
+        }
         return Boolean(menu?.restaurant.digitalMenuEnabled && menu.categories.length > 0);
       },
       { readOnly: true },
@@ -85,14 +111,23 @@ export default async function PublicRestaurantBookingPage({
 
   return (
     <main className="mx-auto flex min-h-screen max-w-6xl flex-col gap-6 px-4 py-5 sm:px-6 sm:py-8">
+      {ownerPreview ? (
+        <OwnerUnpublishedPreviewBanner
+          slug={ownerPreview.slug}
+          status={ownerPreview.status}
+          activeSchedulesCount={ownerPreview.activeSchedulesCount}
+          currentPage="booking"
+        />
+      ) : null}
+
       <PublicRestaurantHero
-        name={ctx.name}
-        logoUrl={ctx.logoUrl}
-        timezone={ctx.timezone}
-        publicDescription={ctx.publicDescription}
-        confirmationMode={ctx.confirmationMode}
-        pendingTtlMinutes={ctx.pendingTtlMinutes}
-        selfCancelCutoffHours={ctx.selfCancelCutoffHours}
+        name={target.name}
+        logoUrl={target.logoUrl}
+        timezone={target.timezone}
+        publicDescription={target.publicDescription}
+        confirmationMode={target.confirmationMode}
+        pendingTtlMinutes={target.pendingTtlMinutes}
+        selfCancelCutoffHours={target.selfCancelCutoffHours}
         slotStepMinutes={AVAILABILITY_POLICY_V42.slotStepMinutes}
         minNoticeMinutes={AVAILABILITY_POLICY_V42.minNoticeMinutes}
         bookingHorizonDays={AVAILABILITY_POLICY_V42.bookingHorizonDays}
@@ -100,19 +135,28 @@ export default async function PublicRestaurantBookingPage({
 
       <PublicRestaurantExperienceTabs
         hasDigitalMenu={hasDigitalMenu}
+        ownerPreview={
+          ownerPreview
+            ? {
+                restaurantId: ownerPreview.id,
+                status: ownerPreview.status,
+                activeSchedulesCount: ownerPreview.activeSchedulesCount,
+              }
+            : undefined
+        }
         restaurant={{
-          slug: ctx.slug,
-          name: ctx.name,
-          logoUrl: ctx.logoUrl,
-          timezone: ctx.timezone,
-          publicDescription: ctx.publicDescription,
-          confirmationMode: ctx.confirmationMode,
-          pendingTtlMinutes: ctx.pendingTtlMinutes,
-          selfCancelCutoffHours: ctx.selfCancelCutoffHours,
-          widgetEnabled: isWidgetEnabledForPlan(ctx.planCode),
+          slug: target.slug,
+          name: target.name,
+          logoUrl: target.logoUrl,
+          timezone: target.timezone,
+          publicDescription: target.publicDescription,
+          confirmationMode: target.confirmationMode,
+          pendingTtlMinutes: target.pendingTtlMinutes,
+          selfCancelCutoffHours: target.selfCancelCutoffHours,
+          widgetEnabled: isWidgetEnabledForPlan(target.planCode),
           bookingHorizonDays: AVAILABILITY_POLICY_V42.bookingHorizonDays,
           minNoticeMinutes: AVAILABILITY_POLICY_V42.minNoticeMinutes,
-          depositPolicy: ctx.depositPolicy,
+          depositPolicy: target.depositPolicy,
         }}
       />
 

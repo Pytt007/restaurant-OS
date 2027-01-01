@@ -1,12 +1,15 @@
 import { BrandLogo } from "@/components/BrandLogo";
+import { OwnerUnpublishedPreviewBanner } from "@/components/OwnerUnpublishedPreviewBanner";
 import { PublicDigitalMenuView } from "@/components/PublicDigitalMenuView";
 import { PublicBookingFooter } from "@/components/PublicRestaurantHero";
 import { withAppPool } from "@/lib/db-request";
 import { loadPublicDigitalMenuInTx } from "@/lib/digital-menu-engine";
+import { resolveOwnerPreviewForSlug } from "@/lib/public-owner-preview";
 import { loadPublicRestaurantBySlug } from "@/lib/widget-cors";
 import { withTenantTransaction } from "@ros/db";
 import { Card, getActionButtonClassName } from "@ros/ui";
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import Link from "next/link";
 
 export const dynamic = "force-dynamic";
@@ -18,8 +21,15 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { slug } = await params;
   const ctx = await loadPublicRestaurantBySlug(slug);
+  if (ctx) {
+    return { title: `Carte & Menu — ${ctx.name}` };
+  }
+  const preview = await resolveOwnerPreviewForSlug(slug, await headers());
+  if (preview) {
+    return { title: `Aperçu Carte (Brouillon) — ${preview.name}` };
+  }
   return {
-    title: ctx ? `Carte & Menu — ${ctx.name}` : "Carte introuvable",
+    title: "Carte digitale indisponible",
   };
 }
 
@@ -36,7 +46,12 @@ export default async function PublicRestaurantDigitalMenuPage({
   const safeTable = rawTable && /^[A-Za-z0-9 _-]+$/.test(rawTable) ? rawTable : null;
 
   const ctx = await loadPublicRestaurantBySlug(slug);
-  if (!ctx) {
+  const ownerPreview = ctx
+    ? null
+    : await resolveOwnerPreviewForSlug(slug, await headers());
+
+  const target = ctx ?? ownerPreview;
+  if (!target) {
     return (
       <main className="mx-auto flex min-h-screen max-w-3xl flex-col justify-center gap-6 px-4 py-10">
         <header className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--ros-radius-card)] bg-[#0F0F10] px-5 py-4 text-white">
@@ -46,14 +61,19 @@ export default async function PublicRestaurantDigitalMenuPage({
         </header>
         <Card className="p-6 sm:p-8">
           <h1 className="text-2xl font-bold tracking-tight text-[var(--ros-ink)]">
-            Établissement introuvable
+            Carte digitale non disponible
           </h1>
-          <p className="mt-2 text-sm text-[var(--ros-text-muted)]">
-            Cette carte digitale ne correspond à aucun établissement actif.
+          <p className="mt-2 text-sm leading-relaxed text-[var(--ros-text-muted)]">
+            Cette adresse ne correspond à aucune carte actuellement publiée. Si vous êtes le
+            propriétaire d&apos;un établissement en brouillon, connectez-vous pour prévisualiser
+            votre carte, configurer au moins un horaire puis activer l&apos;établissement.
           </p>
-          <div className="mt-6">
+          <div className="mt-6 flex flex-wrap gap-2.5">
             <Link href="/" className={getActionButtonClassName("primary")}>
               Retour à DJI&apos;
+            </Link>
+            <Link href="/connexion" className={getActionButtonClassName("secondary")}>
+              Espace restaurateur
             </Link>
           </div>
         </Card>
@@ -64,31 +84,48 @@ export default async function PublicRestaurantDigitalMenuPage({
   const menuData = await withAppPool(async (pool) =>
     withTenantTransaction(
       pool,
-      ctx.id,
-      async (client) => loadPublicDigitalMenuInTx(client, ctx.id),
+      target.id,
+      async (client) => loadPublicDigitalMenuInTx(client, target.id),
       { readOnly: true },
     ),
   );
 
+  const effectiveMenuData = menuData
+    ? ownerPreview
+      ? {
+          ...menuData,
+          restaurant: {
+            ...menuData.restaurant,
+            logoUrl: ownerPreview.logoUrl ?? menuData.restaurant.logoUrl,
+          },
+        }
+      : menuData
+    : {
+        restaurant: {
+          name: target.name,
+          slug: target.slug,
+          logoUrl: target.logoUrl,
+          publicDescription: target.publicDescription,
+          digitalMenuEnabled: false,
+          preorderEnabled: false,
+          menuHighlightNote: null,
+        },
+        categories: [],
+      };
+
   return (
     <>
-      <PublicDigitalMenuView
-        data={
-          menuData ?? {
-            restaurant: {
-              name: ctx.name,
-              slug: ctx.slug,
-              logoUrl: ctx.logoUrl,
-              publicDescription: ctx.publicDescription,
-              digitalMenuEnabled: false,
-              preorderEnabled: false,
-              menuHighlightNote: null,
-            },
-            categories: [],
-          }
-        }
-        tableLabel={safeTable}
-      />
+      {ownerPreview ? (
+        <div className="mx-auto max-w-5xl px-4 pt-5 sm:px-6 sm:pt-8">
+          <OwnerUnpublishedPreviewBanner
+            slug={ownerPreview.slug}
+            status={ownerPreview.status}
+            activeSchedulesCount={ownerPreview.activeSchedulesCount}
+            currentPage="menu"
+          />
+        </div>
+      ) : null}
+      <PublicDigitalMenuView data={effectiveMenuData} tableLabel={safeTable} />
       <div className="mx-auto max-w-5xl px-4 pb-8 sm:px-6">
         <PublicBookingFooter />
       </div>

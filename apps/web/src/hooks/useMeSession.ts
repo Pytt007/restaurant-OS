@@ -67,6 +67,10 @@ export function useMeSession() {
         return cachedMeSession;
       }
 
+      if (cachedMeSession === null) {
+        setLoading(true);
+      }
+
       try {
         let promise = !force ? inflightMePromise : null;
         if (!promise) {

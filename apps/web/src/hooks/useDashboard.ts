@@ -2,7 +2,7 @@
 
 import { ApiClientError, fetchDashboard } from "@/lib/api-client";
 import type { DashboardResponseData } from "@ros/contracts";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 export function useDashboard(restaurantId: string | null) {
   const [date, setDate] = useState<string>("");
@@ -12,9 +12,17 @@ export function useDashboard(restaurantId: string | null) {
   const [loading, setLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [forbidden, setForbidden] = useState<boolean>(false);
+  const reqSeqRef = useRef(0);
+
+  useEffect(() => {
+    setData(null);
+    setError(null);
+    setForbidden(false);
+  }, [restaurantId]);
 
   const refresh = useCallback(async () => {
     if (!restaurantId) return;
+    const seq = ++reqSeqRef.current;
     setLoading(true);
     setError(null);
     setForbidden(false);
@@ -24,11 +32,11 @@ export function useDashboard(restaurantId: string | null) {
         serviceId: serviceId || undefined,
         range,
       });
+      if (seq !== reqSeqRef.current) return;
+      // N'appelle pas `setDate(payload.period.date)` ici : évite le double appel `/dashboard` au chargement initial
       setData(payload);
-      if (!date) {
-        setDate(payload.period.date);
-      }
     } catch (err) {
+      if (seq !== reqSeqRef.current) return;
       if (err instanceof ApiClientError && err.status === 403) {
         setForbidden(true);
         setError(err.message);
@@ -38,7 +46,9 @@ export function useDashboard(restaurantId: string | null) {
         );
       }
     } finally {
-      setLoading(false);
+      if (seq === reqSeqRef.current) {
+        setLoading(false);
+      }
     }
   }, [restaurantId, date, serviceId, range]);
 
@@ -46,12 +56,14 @@ export function useDashboard(restaurantId: string | null) {
     void refresh();
   }, [refresh]);
 
+  const effectiveDate = date || data?.period.date || "";
+
   return {
     data,
     loading,
     error,
     forbidden,
-    date,
+    date: effectiveDate,
     setDate,
     serviceId,
     setServiceId,

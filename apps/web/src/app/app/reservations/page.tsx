@@ -64,6 +64,7 @@ export default function ReservationsPage() {
     schedulesData,
     loading,
     busy,
+    loadError,
     feedback,
     setFeedback,
     lastPrivateLinkNotice,
@@ -104,18 +105,6 @@ export default function ReservationsPage() {
   const [timeInput, setTimeInput] = useState("19:00");
   // P2-1 : confirmation explicite avant toute annulation manuelle depuis la liste
   const [cancelCandidate, setCancelCandidate] = useState<OperationalReservationItem | null>(null);
-
-  // Synchronise les filtres URL (?search=, ?state=, ?date=, ?reservationId=) au montage client
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    const sp = new URLSearchParams(window.location.search);
-    const qSearch = sp.get("search");
-    const qState = sp.get("state");
-    const qDate = sp.get("date");
-    if (qSearch) setSearchQuery(qSearch);
-    if (qState) setStateFilter(qState);
-    if (qDate) setDateFilter(qDate);
-  }, [setSearchQuery, setStateFilter, setDateFilter]);
 
   // Pré-sélectionne automatiquement la première réservation si aucune sélection après chargement
   useEffect(() => {
@@ -205,29 +194,51 @@ export default function ReservationsPage() {
         title="Réservations"
         description={`Suivi opérationnel, filtres, détail, historique et réaffectations (${timeZone}).`}
         actions={
-          data ? (
-            <>
-              <NeutralBadge>
-                Confirmation :{" "}
-                {data.restaurant.confirmationMode === "auto"
-                  ? "Automatique"
-                  : `Manuelle (${data.restaurant.pendingTtlMinutes} min)`}
-              </NeutralBadge>
-              <NeutralBadge>
-                Quota :{" "}
-                {data.quota.maxPerCycle === null
-                  ? "Illimité (sans plafond mensuel)"
-                  : `${data.quota.usedUnits} / ${data.quota.maxPerCycle}`}
-              </NeutralBadge>
-              <ActionButton variant="secondary" disabled={loading} onClick={() => void refresh()}>
-                Actualiser
-              </ActionButton>
-            </>
-          ) : undefined
+          <>
+            {data ? (
+              <>
+                <NeutralBadge>
+                  Confirmation :{" "}
+                  {data.restaurant.confirmationMode === "auto"
+                    ? "Automatique"
+                    : `Manuelle (${data.restaurant.pendingTtlMinutes} min)`}
+                </NeutralBadge>
+                <NeutralBadge>
+                  Quota :{" "}
+                  {data.quota.maxPerCycle === null
+                    ? "Illimité (sans plafond mensuel)"
+                    : `${data.quota.usedUnits} / ${data.quota.maxPerCycle}`}
+                </NeutralBadge>
+              </>
+            ) : null}
+            <ActionButton variant="secondary" disabled={loading} onClick={() => void refresh()}>
+              {loading ? "Actualisation..." : "Actualiser"}
+            </ActionButton>
+          </>
         }
       />
 
       {meError ? <AlertBanner variant="danger">{meError}</AlertBanner> : null}
+      {loadError ? (
+        <AlertBanner
+          variant="danger"
+          title={
+            data
+              ? "Actualisation des réservations échouée"
+              : "Impossible de charger les réservations"
+          }
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <span>
+              {loadError}
+              {data ? " La liste affichée ci-dessous correspond au dernier chargement réussi." : ""}
+            </span>
+            <ActionButton variant="secondary" disabled={loading} onClick={() => void refresh()}>
+              {loading ? "Nouvelle tentative..." : "Réessayer"}
+            </ActionButton>
+          </div>
+        </AlertBanner>
+      ) : null}
       {feedback ? <AlertBanner variant={feedback.type}>{feedback.message}</AlertBanner> : null}
 
       {lastPrivateLinkNotice ? (
@@ -351,6 +362,20 @@ export default function ReservationsPage() {
             <LoadingSkeleton className="h-12 w-full" />
           </Card>
         </div>
+      ) : null}
+
+      {!loading && !data && loadError ? (
+        <Card>
+          <EmptyState
+            title="Chargement des réservations temporairement indisponible"
+            description="Le serveur n'a pas pu répondre à la requête. Cliquez ci-dessous pour relancer le chargement."
+            action={
+              <ActionButton variant="primary" onClick={() => void refresh()}>
+                Réessayer
+              </ActionButton>
+            }
+          />
+        </Card>
       ) : null}
 
       {/* Barre de recherche et filtres opérationnels L06 */}

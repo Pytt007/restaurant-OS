@@ -54,12 +54,14 @@ export function PublicEventsShowcase({
   timezone,
   hasDigitalMenu,
   displaySection = "all",
+  disabled = false,
   onCountsChange,
 }: {
   slug: string;
   timezone: string;
   hasDigitalMenu?: boolean;
   displaySection?: "all" | "none" | "events" | "daypass";
+  disabled?: boolean;
   onCountsChange?: (counts: { eventsCount: number; dayPassCount: number }) => void;
 }) {
   const { locale, tr, isEn } = useI18n();
@@ -86,6 +88,7 @@ export function PublicEventsShowcase({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   useEffect(() => {
+    if (disabled) return;
     let active = true;
     fetch(`/api/v1/public/restaurants/${encodeURIComponent(slug)}/events`, {
       cache: "no-store",
@@ -102,9 +105,10 @@ export function PublicEventsShowcase({
     return () => {
       active = false;
     };
-  }, [slug]);
+  }, [slug, disabled]);
 
   useEffect(() => {
+    if (disabled) return;
     let active = true;
     fetch(
       `/api/v1/public/restaurants/${encodeURIComponent(slug)}/day-pass?date=${encodeURIComponent(dayPassDate)}`,
@@ -122,7 +126,7 @@ export function PublicEventsShowcase({
     return () => {
       active = false;
     };
-  }, [slug, dayPassDate]);
+  }, [slug, dayPassDate, disabled]);
 
   const activeEvent = events.find((e) => e.id === selectedEventId) ?? null;
   const activeDayPassOffer =

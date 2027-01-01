@@ -10,8 +10,16 @@ import {
   useMeSession,
 } from "@/hooks/useMeSession";
 import { clearPendingInvitationToken } from "@/lib/invitation-client";
+import { formatUnpublishedVenueNotice } from "@/lib/publication-status-copy";
 import type { MeResponseData } from "@ros/contracts";
-import { ActionButton, AppShell, type AppShellNavItem } from "@ros/ui";
+import {
+  ActionButton,
+  AlertBanner,
+  AppShell,
+  Card,
+  getActionButtonClassName,
+  type AppShellNavItem,
+} from "@ros/ui";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -406,12 +414,39 @@ export interface AppShellL02Props {
  * lors de toutes les navigations entre onglets `/app/*` (hors `/app/onboarding`).
  */
 export function AppSectionClientShell({ children }: { children: ReactNode }) {
-  const { me } = useMeSession();
+  const { me, loading, error, reload } = useMeSession();
+  const isSessionLoading = loading && !me;
+  const sessionLoadFailed = !loading && !me;
 
   return (
     <AppShellPersistenceContext.Provider value={true}>
-      <AppShellL02Inner me={me ?? INITIAL_LOADING_ME}>
-        {children}
+      <AppShellL02Inner
+        me={me ?? INITIAL_LOADING_ME}
+        isSessionLoading={isSessionLoading}
+      >
+        {sessionLoadFailed ? (
+          <Card className="mx-auto my-6 max-w-xl p-6">
+            <AlertBanner
+              variant="danger"
+              title="Impossible de charger votre espace restaurateur"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <span>
+                  {error ??
+                    "Le serveur est temporairement indisponible. Veuillez réessayer dans quelques secondes."}
+                </span>
+                <ActionButton
+                  variant="secondary"
+                  onClick={() => void reload({ force: true })}
+                >
+                  Réessayer
+                </ActionButton>
+              </div>
+            </AlertBanner>
+          </Card>
+        ) : (
+          children
+        )}
       </AppShellL02Inner>
     </AppShellPersistenceContext.Provider>
   );
@@ -439,7 +474,11 @@ export function AppShellL02({ me, children }: AppShellL02Props) {
   return <AppShellL02Inner me={me}>{children}</AppShellL02Inner>;
 }
 
-function AppShellL02Inner({ me, children }: AppShellL02Props) {
+function AppShellL02Inner({
+  me,
+  children,
+  isSessionLoading = false,
+}: AppShellL02Props & { isSessionLoading?: boolean }) {
   const pathname = usePathname();
   const router = useRouter();
   const { theme, toggleTheme, locale, toggleLocale } = usePreferences();
@@ -464,8 +503,9 @@ function AppShellL02Inner({ me, children }: AppShellL02Props) {
   const userInitials = useMemo(() => getInitials(me.user.name), [me.user.name]);
   const roleLabel = formatRoleLabel(activeRestaurant?.roleCode, me.isSaasAdmin, locale);
 
-  // Titre de l'onglet navigateur cohérent par vue (FIX-07)
+  // Titre de l'onglet navigateur cohérent par vue (FIX-07) — attend la résolution de session pour éviter tout flash
   useEffect(() => {
+    if (isSessionLoading) return;
     const matched = NAV_DEFINITIONS.find((item) => item.href === pathname);
     const sectionTitle = matched
       ? locale === "en"
@@ -477,7 +517,7 @@ function AppShellL02Inner({ me, children }: AppShellL02Props) {
     document.title = activeRestaurant
       ? `${sectionTitle} — ${activeRestaurant.name} | DJI'`
       : `${sectionTitle} — DJI'`;
-  }, [pathname, activeRestaurant, locale]);
+  }, [pathname, activeRestaurant, locale, isSessionLoading]);
 
   // Synchronisation des préférences d'affichage locales (purement visuelles, localStorage)
   useEffect(() => {
@@ -693,7 +733,12 @@ function AppShellL02Inner({ me, children }: AppShellL02Props) {
       brandSubtitle=""
       brandBadge={
         <div className="flex items-center gap-2">
-          {activeRestaurant ? (
+          {isSessionLoading ? (
+            <div className="flex items-center gap-2" aria-hidden="true">
+              <span className="h-5 w-5 animate-pulse rounded-full bg-white/12" />
+              <span className="h-4 w-24 animate-pulse rounded-full bg-white/10" />
+            </div>
+          ) : activeRestaurant ? (
             <>
               <RestaurantAvatar
                 name={activeRestaurant.name}
@@ -711,7 +756,7 @@ function AppShellL02Inner({ me, children }: AppShellL02Props) {
             </>
           ) : (
             <span className="inline-flex items-center rounded-full border border-white/15 bg-white/[0.08] px-2.5 py-0.5 text-[10px] font-bold tracking-wider text-[#E4E4E7] uppercase">
-              {me.isSaasAdmin ? "Admin SaaS" : "Espace pro"}
+              {me.isSaasAdmin ? "Admin SaaS" : "Aucun lieu actif"}
             </span>
           )}
         </div>
@@ -748,7 +793,12 @@ function AppShellL02Inner({ me, children }: AppShellL02Props) {
         </Link>
       )}
       topbarLeft={
-        activeRestaurant ? (
+        isSessionLoading ? (
+          <div
+            aria-hidden="true"
+            className="h-10 w-64 max-w-full animate-pulse rounded-[9px] bg-white/[0.06]"
+          />
+        ) : activeRestaurant ? (
           <form onSubmit={handleGlobalSearchSubmit} className="w-full max-w-[380px]">
             <label className="flex h-10 w-full items-center gap-2 rounded-[9px] border border-white/[0.07] bg-[var(--ros-shell-surface)] px-3 text-xs text-[#E4E4E7] focus-within:border-[var(--ros-brand-accent)]/60">
               <NavIcon name="search" className="h-3.5 w-3.5 text-[#A0A0A6]" />
@@ -855,32 +905,45 @@ function AppShellL02Inner({ me, children }: AppShellL02Props) {
 
           {/* Popover Profil réel + préférences locales d'affichage + Déconnexion */}
           <div className="relative">
-            <button
-              type="button"
-              aria-label="Ouvrir le menu profil et préférences"
-              aria-expanded={openPopover === "profile"}
-              aria-controls="ros-topbar-profile"
-              onClick={() => setOpenPopover((prev) => (prev === "profile" ? null : "profile"))}
-              className="flex min-h-[40px] items-center gap-2 rounded-[10px] px-1.5 py-1 text-left transition-[background-color,transform] duration-150 hover:bg-white/[0.06] active:scale-[0.98]"
-            >
-              <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[#E7DDD1] text-xs font-bold text-[#443825]">
-                {userInitials}
-              </span>
-              <span className="hidden min-w-0 sm:block">
-                <strong className="block max-w-[125px] truncate text-xs font-semibold text-[#F4F4F5]">
-                  {me.user.name}
-                </strong>
-                <small className="block max-w-[125px] truncate text-[10px] text-[#A0A0A8]">
-                  {roleLabel}
-                </small>
-              </span>
-              <NavIcon
-                name="chevron"
-                className={`hidden h-3.5 w-3.5 text-[#A0A0A8] transition-transform duration-150 sm:block ${
-                  openPopover === "profile" ? "rotate-180" : ""
-                }`}
-              />
-            </button>
+            {isSessionLoading ? (
+              <div
+                aria-label={locale === "en" ? "Loading account" : "Chargement du compte"}
+                className="flex min-h-[40px] items-center gap-2 px-1.5 py-1"
+              >
+                <span className="h-8 w-8 shrink-0 animate-pulse rounded-full bg-white/12" />
+                <span className="hidden space-y-1.5 sm:block">
+                  <span className="block h-3 w-24 animate-pulse rounded bg-white/12" />
+                  <span className="block h-2.5 w-16 animate-pulse rounded bg-white/8" />
+                </span>
+              </div>
+            ) : (
+              <button
+                type="button"
+                aria-label="Ouvrir le menu profil et préférences"
+                aria-expanded={openPopover === "profile"}
+                aria-controls="ros-topbar-profile"
+                onClick={() => setOpenPopover((prev) => (prev === "profile" ? null : "profile"))}
+                className="flex min-h-[40px] items-center gap-2 rounded-[10px] px-1.5 py-1 text-left transition-[background-color,transform] duration-150 hover:bg-white/[0.06] active:scale-[0.98]"
+              >
+                <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[#E7DDD1] text-xs font-bold text-[#443825]">
+                  {userInitials}
+                </span>
+                <span className="hidden min-w-0 sm:block">
+                  <strong className="block max-w-[125px] truncate text-xs font-semibold text-[#F4F4F5]">
+                    {me.user.name}
+                  </strong>
+                  <small className="block max-w-[125px] truncate text-[10px] text-[#A0A0A8]">
+                    {roleLabel}
+                  </small>
+                </span>
+                <NavIcon
+                  name="chevron"
+                  className={`hidden h-3.5 w-3.5 text-[#A0A0A8] transition-transform duration-150 sm:block ${
+                    openPopover === "profile" ? "rotate-180" : ""
+                  }`}
+                />
+              </button>
+            )}
 
             {openPopover === "profile" ? (
               <div
@@ -1069,9 +1132,16 @@ function AppShellL02Inner({ me, children }: AppShellL02Props) {
               aria-hidden="true"
               className="inline-block h-1.5 w-1.5 rounded-full bg-[var(--ros-brand-accent)]"
             />
-            {activeRestaurant
-              ? `${activeRestaurant.name} · ${activeRestaurant.timezone} · Formule ${activeRestaurant.currentPlanCode.toUpperCase()}`
-              : "DJI' · Espace sécurisé"}
+            {isSessionLoading ? (
+              <span
+                aria-hidden="true"
+                className="inline-block h-3.5 w-48 animate-pulse rounded bg-[var(--ros-border)]"
+              />
+            ) : activeRestaurant ? (
+              `${activeRestaurant.name} · ${activeRestaurant.timezone} · Formule ${activeRestaurant.currentPlanCode.toUpperCase()}`
+            ) : (
+              "DJI' · Espace sécurisé"
+            )}
           </span>
           <Link
             href="/app"
@@ -1082,6 +1152,70 @@ function AppShellL02Inner({ me, children }: AppShellL02Props) {
         </>
       }
     >
+      {!isSessionLoading &&
+      activeRestaurant &&
+      activeRestaurant.status !== "active" &&
+      pathname !== "/app/onboarding" ? (
+        <div className="mb-4">
+          {(() => {
+            const notice = formatUnpublishedVenueNotice({
+              status: activeRestaurant.status,
+              locale,
+            });
+            return (
+              <AlertBanner
+                variant={activeRestaurant.status === "suspended" ? "danger" : "pending"}
+                title={notice.title}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2.5">
+                  <span>{notice.message}</span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {activeRestaurant.status === "draft" ? (
+                      <>
+                        {pathname !== "/app/horaires" ? (
+                          <Link
+                            href="/app/horaires"
+                            className={getActionButtonClassName("secondary")}
+                          >
+                            {locale === "en" ? "Schedules" : "Horaires"}
+                          </Link>
+                        ) : null}
+                        {pathname !== "/app/abonnement" ? (
+                          <Link
+                            href="/app/abonnement"
+                            className={getActionButtonClassName("primary")}
+                          >
+                            {locale === "en" ? "Activate" : "Activer"}
+                          </Link>
+                        ) : null}
+                      </>
+                    ) : pathname !== "/app/abonnement" ? (
+                      <Link
+                        href="/app/abonnement"
+                        className={getActionButtonClassName("primary")}
+                      >
+                        {locale === "en" ? "Subscription" : "Abonnement"}
+                      </Link>
+                    ) : null}
+                    <Link
+                      href={`/r/${encodeURIComponent(activeRestaurant.slug)}`}
+                      className={getActionButtonClassName("secondary")}
+                    >
+                      {locale === "en" ? "Preview booking ↗" : "Aperçu réservation ↗"}
+                    </Link>
+                    <Link
+                      href={`/r/${encodeURIComponent(activeRestaurant.slug)}/carte`}
+                      className={getActionButtonClassName("secondary")}
+                    >
+                      {locale === "en" ? "Preview menu ↗" : "Aperçu carte ↗"}
+                    </Link>
+                  </div>
+                </div>
+              </AlertBanner>
+            );
+          })()}
+        </div>
+      ) : null}
       {children}
     </AppShell>
   );

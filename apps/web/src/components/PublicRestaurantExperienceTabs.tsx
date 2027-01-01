@@ -2,6 +2,7 @@
 
 import {
   PublicBookingFlow,
+  type PublicOwnerPreviewMeta,
   type PublicRestaurantSummary,
 } from "@/components/PublicBookingFlow";
 import { PublicEventsShowcase } from "@/components/PublicEventsShowcase";
@@ -14,6 +15,7 @@ type PublicBookingTab = "table" | "events" | "daypass";
 export interface PublicRestaurantExperienceTabsProps {
   hasDigitalMenu: boolean;
   restaurant: PublicRestaurantSummary;
+  ownerPreview?: PublicOwnerPreviewMeta | undefined;
 }
 
 /**
@@ -25,6 +27,7 @@ export interface PublicRestaurantExperienceTabsProps {
 export function PublicRestaurantExperienceTabs({
   hasDigitalMenu,
   restaurant,
+  ownerPreview,
 }: PublicRestaurantExperienceTabsProps) {
   const { tr } = useI18n();
   const [activeTab, setActiveTab] = useState<PublicBookingTab>("table");
@@ -124,6 +127,7 @@ export function PublicRestaurantExperienceTabs({
         slug={restaurant.slug}
         timezone={restaurant.timezone}
         hasDigitalMenu={hasDigitalMenu}
+        disabled={Boolean(ownerPreview)}
         displaySection={
           activeTab === "events"
             ? "events"
@@ -135,7 +139,11 @@ export function PublicRestaurantExperienceTabs({
       />
 
       {activeTab === "table" ? (
-        <PublicBookingFlow source="public" restaurant={restaurant} />
+        <PublicBookingFlow
+          source="public"
+          restaurant={restaurant}
+          ownerPreview={ownerPreview}
+        />
       ) : null}
     </div>
   );

@@ -132,7 +132,33 @@ export default function VueEnsemblePage() {
           {dashError ?? "La permission dashboard:read est requise pour consulter cet écran."}
         </AlertBanner>
       ) : dashError ? (
-        <AlertBanner variant="danger">{dashError}</AlertBanner>
+        <AlertBanner
+          variant="danger"
+          title={
+            data
+              ? "Actualisation incomplète — données affichées non confirmées"
+              : "Chargement du tableau de bord indisponible"
+          }
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <span>
+              {dashError}
+              {data
+                ? ` Les indicateurs ci-dessous proviennent du relevé précédent (${formatLocalDateTime(
+                    data.generatedAt,
+                    data.restaurant.timezone,
+                  )}) et peuvent être incomplets.`
+                : ""}
+            </span>
+            <ActionButton
+              variant="secondary"
+              disabled={dashLoading}
+              onClick={() => void refresh()}
+            >
+              {dashLoading ? "Nouvelle tentative..." : "Réessayer"}
+            </ActionButton>
+          </div>
+        </AlertBanner>
       ) : null}
 
       {restaurantId && !forbidden ? (
@@ -257,8 +283,22 @@ export default function VueEnsemblePage() {
             </div>
           ) : null}
 
+          {!dashLoading && !data && dashError ? (
+            <Card>
+              <EmptyState
+                title="Les indicateurs du service n'ont pas pu être chargés"
+                description="Le serveur n'a pas répondu à temps ou a rencontré une surcharge temporaire. Aucune donnée partielle n'est affichée."
+                action={
+                  <ActionButton variant="primary" onClick={() => void refresh()}>
+                    Réessayer le chargement
+                  </ActionButton>
+                }
+              />
+            </Card>
+          ) : null}
+
           {data ? (
-            <>
+            <div className={`flex flex-col gap-4 ${dashError ? "opacity-65" : ""}`}>
               {/* 4 cartes KPI officielles V4.2 — transition d'opacité discrète au changement de période (sans ré-animer chaque rafraîchissement) */}
               <section
                 aria-label="Indicateurs opérationnels du service"
@@ -631,7 +671,7 @@ export default function VueEnsemblePage() {
                   ) : null}
                 </Card>
               </div>
-            </>
+            </div>
           ) : null}
         </>
       ) : null}

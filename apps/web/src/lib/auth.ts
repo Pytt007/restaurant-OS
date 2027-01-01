@@ -1,10 +1,10 @@
 import "server-only";
 import { sendAuthPasswordResetEmail, sendAuthVerificationEmail } from "@/lib/auth-emails";
 import { isEmailDeliveryAvailable } from "@/lib/email-provider";
-import { betterAuthDrizzleSchema, createDrizzleDb, type Pool } from "@ros/db";
+import { betterAuthDrizzleSchema, createAuthDrizzleDb, type Pool } from "@ros/db";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
-import { twoFactor, bearer } from "better-auth/plugins";
+import { bearer, twoFactor } from "better-auth/plugins";
 
 const DEFAULT_LOCAL_AUTH_SECRET = "local-only-synthetic-secret-minimum-32-chars-0000";
 
@@ -64,7 +64,7 @@ export function resolveTrustedAuthOrigins(baseURL: string): string[] {
 }
 
 export function createAuthForPool(pool: Pool, baseURL: string) {
-  const db = createDrizzleDb(pool);
+  const db = createAuthDrizzleDb(pool);
   const trustedOrigins = resolveTrustedAuthOrigins(baseURL);
   const canSendAuthEmails = isEmailDeliveryAvailable();
   const requireEmailVerification =
@@ -132,6 +132,26 @@ export function createAuthForPool(pool: Pool, baseURL: string) {
   });
 }
 
+/**
+ * Instance légère dédiée uniquement à la lecture de session (`getSession`) :
+ * - N'instancie que les 5 tables `betterAuthDrizzleSchema`
+ * - N'alloue ni les callbacks d'envoi d'e-mails ni `twoFactor` TOTP lors des lectures `/api/v1/*`.
+ */
+function createSessionReaderAuth(pool: Pool, baseURL: string) {
+  const db = createAuthDrizzleDb(pool);
+  return betterAuth({
+    appName: "DJI'",
+    baseURL,
+    secret: resolveAuthSecret(),
+    trustedOrigins: resolveTrustedAuthOrigins(baseURL),
+    database: drizzleAdapter(db, {
+      provider: "pg",
+      schema: betterAuthDrizzleSchema,
+    }),
+    plugins: [bearer()],
+  });
+}
+
 export interface AuthenticatedContext {
   user: {
     id: string;
@@ -146,21 +166,43 @@ export interface AuthenticatedContext {
   };
 }
 
+export function requestMayCarryAuthCredentials(headers: Headers): boolean {
+  const authHeader = headers.get("authorization");
+  if (authHeader && authHeader.trim().length > 0) {
+    return true;
+  }
+  const cookieHeader = headers.get("cookie");
+  if (cookieHeader && cookieHeader.includes("session_token")) {
+    return true;
+  }
+  return false;
+}
+
 export async function getAuthenticatedContext(
   pool: Pool,
   request: Request,
 ): Promise<AuthenticatedContext | null> {
-  const auth = createAuthForPool(pool, resolveBaseUrl(request));
+  if (!requestMayCarryAuthCredentials(request.headers)) {
+    return null;
+  }
+
+  const auth = createSessionReaderAuth(pool, resolveBaseUrl(request));
   const result = await auth.api.getSession({ headers: request.headers });
   if (!result || !result.user || !result.session) {
     return null;
   }
+  const rawUser = result.user as {
+    id: string;
+    email: string;
+    name: string;
+    twoFactorEnabled?: boolean | null;
+  };
   return {
     user: {
-      id: result.user.id,
-      email: result.user.email,
-      name: result.user.name,
-      twoFactorEnabled: Boolean(result.user.twoFactorEnabled),
+      id: rawUser.id,
+      email: rawUser.email,
+      name: rawUser.name,
+      twoFactorEnabled: Boolean(rawUser.twoFactorEnabled),
     },
     session: {
       id: result.session.id,

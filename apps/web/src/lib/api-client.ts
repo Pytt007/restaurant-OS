@@ -57,10 +57,31 @@ interface ApiEnvelope<T> {
   };
 }
 
+const DEFAULT_API_TIMEOUT_MS = 15_000;
+const TRANSIENT_GATEWAY_STATUSES = new Set([502, 503, 504]);
+
+function isTransientStatus(status: number): boolean {
+  return TRANSIENT_GATEWAY_STATUSES.has(status);
+}
+
+function buildFallbackStatusMessage(status: number): string {
+  if (isTransientStatus(status)) {
+    return `Service temporairement indisponible (${status}). Veuillez réessayer dans quelques secondes.`;
+  }
+  return `Erreur serveur (${status}).`;
+}
+
+function waitMs(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
+}
+
 /**
  * Client HTTP centralisé Restaurant OS (architecture Phase P1 / Lot 6).
- * Isole tous les appels `fetch()` hors des composants de page, impose `cache: "no-store"`
- * et normalise toutes les enveloppes `{ data, error }`.
+ * Isole tous les appels `fetch()` hors des composants de page, impose `cache: "no-store"`,
+ * borne la durée réseau (`timeoutMs`) et réessaie une fois les lectures (`GET` ou requêtes idempotentes)
+ * en cas d'erreur passerelle transitoire Cloudflare `502`/`503`/`504` (ex. erreur 1102).
  */
 export async function apiRequest<T>(
   path: string,
@@ -68,8 +89,14 @@ export async function apiRequest<T>(
     method?: "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
     body?: unknown;
     idempotencyKey?: string;
+    timeoutMs?: number;
   },
 ): Promise<T> {
+  const method = options?.method ?? "GET";
+  const timeoutMs = options?.timeoutMs ?? DEFAULT_API_TIMEOUT_MS;
+  const canRetryTransient = method === "GET" || Boolean(options?.idempotencyKey);
+  const maxAttempts = canRetryTransient ? 2 : 1;
+
   const headers: Record<string, string> = {};
   if (options?.body !== undefined) {
     headers["content-type"] = "application/json";
@@ -78,30 +105,72 @@ export async function apiRequest<T>(
     headers["idempotency-key"] = options.idempotencyKey;
   }
 
-  const init: RequestInit = {
-    method: options?.method ?? "GET",
-    cache: "no-store",
-    headers,
-  };
-  if (options?.body !== undefined) {
-    init.body = JSON.stringify(options.body);
-  }
-  const res = await fetch(path, init);
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const init: RequestInit = {
+        method,
+        cache: "no-store",
+        credentials: "include",
+        headers,
+        signal: controller.signal,
+      };
+      if (options?.body !== undefined) {
+        init.body = JSON.stringify(options.body);
+      }
 
-  const json = (await res.json().catch(() => ({}))) as ApiEnvelope<T>;
-  if (!res.ok || json.data === undefined) {
-    const detailedMessage = extractDetailedApiErrorMessage(
-      json.error,
-      `Erreur serveur (${res.status}).`,
-    );
-    throw new ApiClientError(
-      res.status,
-      json.error?.code ?? "HTTP_ERROR",
-      detailedMessage,
-      json.error?.details ?? [],
-    );
+      const res = await fetch(path, init);
+      if (attempt < maxAttempts && isTransientStatus(res.status)) {
+        await waitMs(350);
+        continue;
+      }
+
+      const json = (await res.json().catch(() => ({}))) as ApiEnvelope<T>;
+      if (!res.ok || json.data === undefined) {
+        const detailedMessage = extractDetailedApiErrorMessage(
+          json.error,
+          buildFallbackStatusMessage(res.status),
+        );
+        throw new ApiClientError(
+          res.status,
+          json.error?.code ?? "HTTP_ERROR",
+          detailedMessage,
+          json.error?.details ?? [],
+        );
+      }
+      return json.data;
+    } catch (err) {
+      if (err instanceof ApiClientError) {
+        throw err;
+      }
+      const isAbort =
+        err instanceof Error &&
+        (err.name === "AbortError" || /aborted/i.test(err.message));
+      if (attempt < maxAttempts && !isAbort) {
+        await waitMs(350);
+        continue;
+      }
+      if (isAbort) {
+        throw new ApiClientError(
+          504,
+          "REQUEST_TIMEOUT",
+          "Délai d'attente dépassé lors du chargement. Veuillez réessayer.",
+        );
+      }
+      throw new ApiClientError(
+        503,
+        "NETWORK_ERROR",
+        err instanceof Error && err.message
+          ? err.message
+          : "Connexion au serveur interrompue. Veuillez réessayer.",
+      );
+    } finally {
+      clearTimeout(timer);
+    }
   }
-  return json.data;
+
+  throw new ApiClientError(503, "NETWORK_ERROR", "Service temporairement indisponible.");
 }
 
 export async function fetchMe(): Promise<MeResponseData> {

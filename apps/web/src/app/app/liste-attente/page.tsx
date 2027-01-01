@@ -3,8 +3,10 @@
 import { AppShellL02 } from "@/components/AppShellL02";
 import { FloatingFeedbackToast } from "@/components/FloatingFeedbackToast";
 import { useMeSession } from "@/hooks/useMeSession";
+import { apiRequest } from "@/lib/api-client";
 import { getIntlLocale, useI18n } from "@/lib/i18n";
-import { PHONE_FIELD_HINT_FR, validatePhoneInputFr } from "@/lib/phone-validation";
+import { PHONE_FIELD_HINT_FR } from "@/lib/phone-validation";
+import { validateStaffWaitlistDraft } from "@/lib/waitlist-form-validation";
 import type {
   WaitlistEntryDto,
   WaitlistOverviewData,
@@ -26,7 +28,7 @@ import {
   StatusBadge,
 } from "@ros/ui";
 import Link from "next/link";
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 
 interface AvailabilitySlotOption {
   startsAt: string;
@@ -36,7 +38,7 @@ interface AvailabilitySlotOption {
 
 export default function WaitlistPage() {
   const { me, loading: meLoading, error: meError } = useMeSession();
-  const { tr, locale } = useI18n();
+  const { tr, locale, isEn } = useI18n();
   const intlLocale = getIntlLocale(locale);
   const restaurantId = me?.activeRestaurantId ?? null;
 
@@ -45,8 +47,10 @@ export default function WaitlistPage() {
   const [stateFilter, setStateFilter] = useState<"all" | WaitlistStateDto>("all");
   const [loading, setLoading] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const reqSeqRef = useRef(0);
 
   // Formulaire d'ajout manuel par l'équipe (téléphone / passage à l'accueil)
   const [showAdd, setShowAdd] = useState(false);
@@ -56,11 +60,14 @@ export default function WaitlistPage() {
   const [newPartySize, setNewPartySize] = useState("2");
   const [newPrefTime, setNewPrefTime] = useState("");
   const [newName, setNewName] = useState("");
+  const [newNameError, setNewNameError] = useState<string | null>(null);
   const [newPhone, setNewPhone] = useState("");
   const [newPhoneError, setNewPhoneError] = useState<string | null>(null);
   const [newPhoneSuggestion, setNewPhoneSuggestion] = useState<string | null>(null);
   const [newEmail, setNewEmail] = useState("");
+  const [newEmailError, setNewEmailError] = useState<string | null>(null);
   const [newNotes, setNewNotes] = useState("");
+  const [formError, setFormError] = useState<string | null>(null);
 
   // Modale de conversion atomique en réservation
   const [convertTarget, setConvertTarget] = useState<WaitlistEntryDto | null>(null);
@@ -68,99 +75,100 @@ export default function WaitlistPage() {
   const [loadingSlots, setLoadingSlots] = useState(false);
   const [selectedSlotIso, setSelectedSlotIso] = useState<string>("");
 
+  useEffect(() => {
+    setData(null);
+    setLoadError(null);
+    setError(null);
+    setFeedback(null);
+  }, [restaurantId]);
+
   const loadWaitlist = useCallback(async () => {
     if (!restaurantId) return;
+    const seq = ++reqSeqRef.current;
     setLoading(true);
-    setError(null);
+    setLoadError(null);
     try {
       const qs = new URLSearchParams();
       if (dateFilter) qs.set("date", dateFilter);
       if (stateFilter !== "all") qs.set("state", stateFilter);
-      const res = await fetch(
-        `/api/v1/restaurants/${restaurantId}/waitlist?${qs.toString()}`,
-        { credentials: "include" },
+      const querySuffix = qs.toString() ? `?${qs.toString()}` : "";
+      const payload = await apiRequest<WaitlistOverviewData>(
+        `/api/v1/restaurants/${restaurantId}/waitlist${querySuffix}`,
       );
-      const json = (await res.json().catch(() => ({}))) as {
-        data?: WaitlistOverviewData;
-        error?: { message?: string };
-      };
-      if (!res.ok || !json.data) {
-        setError(
-          json.error?.message ??
-            tr(
-              "Impossible de charger la liste d'attente.",
-              "Unable to load waitlist.",
-            ),
-        );
-        return;
-      }
-      setData(json.data);
-    } catch {
-      setError(
-        tr(
-          "Erreur réseau lors du chargement de la liste d'attente.",
-          "Network error while loading waitlist.",
-        ),
+      if (seq !== reqSeqRef.current) return;
+      setData(payload);
+    } catch (err) {
+      if (seq !== reqSeqRef.current) return;
+      setLoadError(
+        err instanceof Error && err.message
+          ? err.message
+          : "Impossible de charger la liste d'attente.",
       );
     } finally {
-      setLoading(false);
+      if (seq === reqSeqRef.current) {
+        setLoading(false);
+      }
     }
-  }, [restaurantId, dateFilter, stateFilter, tr]);
+  }, [restaurantId, dateFilter, stateFilter]);
 
   useEffect(() => {
     void loadWaitlist();
   }, [loadWaitlist]);
 
-  async function handleAddSubmit(e: FormEvent) {
-    e.preventDefault();
-    if (!restaurantId) return;
-    setError(null);
-    setFeedback(null);
+  function resetAddFormErrors() {
+    setNewNameError(null);
     setNewPhoneError(null);
     setNewPhoneSuggestion(null);
+    setNewEmailError(null);
+    setFormError(null);
+  }
 
-    let normalizedPhone: string | null = null;
-    if (newPhone.trim()) {
-      const check = validatePhoneInputFr(newPhone);
-      if (!check.valid) {
-        setNewPhoneError(check.message);
-        setNewPhoneSuggestion(check.suggestion ?? null);
-        return;
-      }
-      normalizedPhone = check.normalized;
+  async function handleAddSubmit(e: FormEvent) {
+    e.preventDefault();
+    if (!restaurantId || busyId === "create") return;
+    setError(null);
+    setFeedback(null);
+    resetAddFormErrors();
+
+    const validation = validateStaffWaitlistDraft({
+      name: newName,
+      phone: newPhone,
+      email: newEmail,
+      isEn,
+    });
+
+    if (!validation.valid) {
+      setNewNameError(validation.nameError);
+      setNewPhoneError(validation.phoneError);
+      setNewPhoneSuggestion(validation.phoneSuggestion);
+      setNewEmailError(validation.emailError);
+      setFormError(validation.formError);
+      return;
     }
 
     setBusyId("create");
     try {
-      const res = await fetch(`/api/v1/restaurants/${restaurantId}/waitlist`, {
-        method: "POST",
-        credentials: "include",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          date: newDate,
-          partySize: Number(newPartySize),
-          preferredTimeLabel: newPrefTime.trim() || null,
-          name: newName.trim(),
-          phone: normalizedPhone,
-          email: newEmail.trim() || null,
-          notes: newNotes.trim() || null,
-        }),
-      });
-      const json = (await res.json().catch(() => ({}))) as {
-        error?: { message?: string };
-      };
-      if (!res.ok) {
-        setError(
-          json.error?.message ??
-            tr("Impossible d'ajouter le client.", "Unable to add guest to waitlist."),
-        );
-        return;
-      }
+      await apiRequest<{ entry: WaitlistEntryDto }>(
+        `/api/v1/restaurants/${restaurantId}/waitlist`,
+        {
+          method: "POST",
+          body: {
+            date: newDate,
+            partySize: Number(newPartySize),
+            preferredTimeLabel: newPrefTime.trim() || null,
+            name: newName.trim(),
+            phone: validation.normalizedPhone,
+            email: validation.normalizedEmail,
+            notes: newNotes.trim() || null,
+          },
+        },
+      );
       setNewName("");
       setNewPhone("");
       setNewEmail("");
       setNewPrefTime("");
       setNewNotes("");
+      resetAddFormErrors();
       setShowAdd(false);
       setFeedback(
         tr(
@@ -169,6 +177,16 @@ export default function WaitlistPage() {
         ),
       );
       await loadWaitlist();
+    } catch (err) {
+      const msg =
+        err instanceof Error && err.message
+          ? err.message
+          : tr(
+              "Impossible d'ajouter le client en liste d'attente.",
+              "Unable to add guest to waitlist.",
+            );
+      setFormError(msg);
+      setError(msg);
     } finally {
       setBusyId(null);
     }
@@ -180,20 +198,10 @@ export default function WaitlistPage() {
     setError(null);
     setFeedback(null);
     try {
-      const res = await fetch(
+      await apiRequest(
         `/api/v1/restaurants/${restaurantId}/waitlist/${entry.id}/notify`,
-        { method: "POST", credentials: "include" },
+        { method: "POST" },
       );
-      const json = (await res.json().catch(() => ({}))) as {
-        error?: { message?: string };
-      };
-      if (!res.ok) {
-        setError(
-          json.error?.message ??
-            tr("Échec de la notification.", "Failed to notify guest."),
-        );
-        return;
-      }
       setFeedback(
         entry.guestEmail
           ? tr(
@@ -206,6 +214,12 @@ export default function WaitlistPage() {
             ),
       );
       await loadWaitlist();
+    } catch (err) {
+      setError(
+        err instanceof Error && err.message
+          ? err.message
+          : tr("Échec de la notification.", "Failed to notify guest."),
+      );
     } finally {
       setBusyId(null);
     }
@@ -217,16 +231,18 @@ export default function WaitlistPage() {
     setError(null);
     setFeedback(null);
     try {
-      const res = await fetch(
+      await apiRequest(
         `/api/v1/restaurants/${restaurantId}/waitlist/${entry.id}/cancel`,
-        { method: "POST", credentials: "include" },
+        { method: "POST" },
       );
-      if (res.ok) {
-        setFeedback(
-          tr("Demande annulée.", "Waitlist entry canceled."),
-        );
-        await loadWaitlist();
-      }
+      setFeedback(tr("Demande annulée.", "Waitlist entry canceled."));
+      await loadWaitlist();
+    } catch (err) {
+      setError(
+        err instanceof Error && err.message
+          ? err.message
+          : tr("Impossible d'annuler cette entrée.", "Unable to cancel waitlist entry."),
+      );
     } finally {
       setBusyId(null);
     }
@@ -243,18 +259,23 @@ export default function WaitlistPage() {
         date: entry.requestedDate,
         partySize: String(entry.partySize),
       });
-      const res = await fetch(
+      const out = await apiRequest<{ slots?: AvailabilitySlotOption[] }>(
         `/api/v1/restaurants/${restaurantId}/availability?${qs.toString()}`,
-        { credentials: "include" },
       );
-      const json = (await res.json().catch(() => ({}))) as {
-        data?: { slots?: AvailabilitySlotOption[] };
-      };
-      const avail = (json.data?.slots ?? []).filter((s) => s.available);
+      const avail = (out.slots ?? []).filter((s) => s.available);
       setConvertSlots(avail);
       if (avail[0]) {
         setSelectedSlotIso(avail[0].startsAt);
       }
+    } catch (err) {
+      setError(
+        err instanceof Error && err.message
+          ? err.message
+          : tr(
+              "Impossible de charger les créneaux disponibles.",
+              "Unable to load available time slots.",
+            ),
+      );
     } finally {
       setLoadingSlots(false);
     }
@@ -266,30 +287,14 @@ export default function WaitlistPage() {
     setError(null);
     setFeedback(null);
     try {
-      const res = await fetch(
+      const out = await apiRequest<{ reservation?: { publicReference?: string } }>(
         `/api/v1/restaurants/${restaurantId}/waitlist/${convertTarget.id}/convert`,
         {
           method: "POST",
-          credentials: "include",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ startsAt: selectedSlotIso }),
+          body: { startsAt: selectedSlotIso },
         },
       );
-      const json = (await res.json().catch(() => ({}))) as {
-        data?: { reservation?: { publicReference?: string } };
-        error?: { message?: string };
-      };
-      if (!res.ok) {
-        setError(
-          json.error?.message ??
-            tr(
-              "Impossible de convertir en réservation.",
-              "Unable to convert to reservation.",
-            ),
-        );
-        return;
-      }
-      const ref = json.data?.reservation?.publicReference ?? "";
+      const ref = out.reservation?.publicReference ?? "";
       setFeedback(
         tr(
           `Demande convertie en réservation confirmée ${ref} !`,
@@ -298,6 +303,15 @@ export default function WaitlistPage() {
       );
       setConvertTarget(null);
       await loadWaitlist();
+    } catch (err) {
+      setError(
+        err instanceof Error && err.message
+          ? err.message
+          : tr(
+              "Impossible de convertir en réservation.",
+              "Unable to convert to reservation.",
+            ),
+      );
     } finally {
       setBusyId(null);
     }
@@ -344,6 +358,7 @@ export default function WaitlistPage() {
   }
 
   const tz = data?.restaurant.timezone ?? "Africa/Abidjan";
+  const isCreating = busyId === "create";
 
   return (
     <AppShellL02 me={me}>
@@ -359,7 +374,10 @@ export default function WaitlistPage() {
             data?.permissions.canWrite ? (
               <ActionButton
                 variant="primary"
-                onClick={() => setShowAdd((prev) => !prev)}
+                onClick={() => {
+                  resetAddFormErrors();
+                  setShowAdd((prev) => !prev);
+                }}
               >
                 {showAdd
                   ? tr("Fermer", "Close")
@@ -370,6 +388,29 @@ export default function WaitlistPage() {
         />
 
         {meError ? <AlertBanner variant="danger">{meError}</AlertBanner> : null}
+        {loadError ? (
+          <AlertBanner
+            variant="danger"
+            title={
+              data
+                ? tr("Actualisation échouée", "Refresh failed")
+                : tr("Chargement indisponible", "Unable to load waitlist")
+            }
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <span>{loadError}</span>
+              <ActionButton
+                variant="secondary"
+                disabled={loading}
+                onClick={() => void loadWaitlist()}
+              >
+                {loading
+                  ? tr("Nouvelle tentative...", "Retrying...")
+                  : tr("Réessayer", "Retry")}
+              </ActionButton>
+            </div>
+          </AlertBanner>
+        ) : null}
         {error ? <AlertBanner variant="danger">{error}</AlertBanner> : null}
         {feedback ? <AlertBanner variant="success">{feedback}</AlertBanner> : null}
 
@@ -402,28 +443,46 @@ export default function WaitlistPage() {
 
             {showAdd && data?.permissions.canWrite ? (
               <Card>
-                <h2 className="text-base font-semibold text-[var(--ros-ink)]">
-                  {tr(
-                    "Inscrire un client sur la liste d'attente",
-                    "Add guest to waitlist",
-                  )}
-                </h2>
+                <div className="flex flex-col gap-1">
+                  <h2 className="text-base font-semibold text-[var(--ros-ink)]">
+                    {tr(
+                      "Inscrire un client sur la liste d'attente",
+                      "Add guest to waitlist",
+                    )}
+                  </h2>
+                  <p className="text-xs text-[var(--ros-text-muted)]">
+                    {tr(
+                      "Champs requis : nom du client et au moins un moyen de contact (téléphone ou e-mail) pour l'alerter lorsqu'une table se libère.",
+                      "Required fields: guest name and at least one contact method (phone or email) to notify them when a table opens.",
+                    )}
+                  </p>
+                </div>
+
+                {formError ? (
+                  <div className="mt-3">
+                    <AlertBanner variant="danger">{formError}</AlertBanner>
+                  </div>
+                ) : null}
+
                 <form
+                  noValidate
                   onSubmit={(e) => void handleAddSubmit(e)}
                   className="mt-4 grid gap-4 sm:grid-cols-3"
                 >
                   <FieldInput
                     id="staff-wl-date"
-                    label={tr("Date souhaitée", "Requested date")}
+                    label={tr("Date souhaitée *", "Requested date *")}
                     type="date"
                     value={newDate}
+                    disabled={isCreating}
                     onChange={(e) => setNewDate(e.target.value)}
                     required
                   />
                   <FieldSelect
                     id="staff-wl-party"
-                    label={tr("Couverts", "Guests")}
+                    label={tr("Couverts *", "Guests *")}
                     value={newPartySize}
+                    disabled={isCreating}
                     onChange={(e) => setNewPartySize(e.target.value)}
                   >
                     {Array.from({ length: 16 }, (_, i) => i + 1).map((n) => (
@@ -436,6 +495,7 @@ export default function WaitlistPage() {
                     id="staff-wl-time"
                     label={tr("Horaire souhaité", "Preferred time")}
                     value={newPrefTime}
+                    disabled={isCreating}
                     onChange={(e) => setNewPrefTime(e.target.value)}
                     placeholder="Ex. 20h00"
                   />
@@ -443,21 +503,32 @@ export default function WaitlistPage() {
                     id="staff-wl-name"
                     label={tr("Nom du client *", "Guest name *")}
                     value={newName}
-                    onChange={(e) => setNewName(e.target.value)}
+                    disabled={isCreating}
+                    onChange={(e) => {
+                      setNewName(e.target.value);
+                      if (newNameError) setNewNameError(null);
+                      if (formError) setFormError(null);
+                    }}
+                    {...(newNameError ? { error: newNameError } : {})}
                     required
                   />
                   <div className="flex flex-col gap-1">
                     <FieldInput
                       id="staff-wl-phone"
-                      label={tr("Téléphone (E.164)", "Phone (E.164)")}
+                      label={tr(
+                        "Téléphone (requis sans e-mail)",
+                        "Phone (required without email)",
+                      )}
                       type="tel"
                       value={newPhone}
+                      disabled={isCreating}
                       onChange={(e) => {
                         setNewPhone(e.target.value);
                         if (newPhoneError) {
                           setNewPhoneError(null);
                           setNewPhoneSuggestion(null);
                         }
+                        if (formError) setFormError(null);
                       }}
                       hint={PHONE_FIELD_HINT_FR}
                       {...(newPhoneError ? { error: newPhoneError } : {})}
@@ -470,6 +541,7 @@ export default function WaitlistPage() {
                           setNewPhone(newPhoneSuggestion);
                           setNewPhoneError(null);
                           setNewPhoneSuggestion(null);
+                          setFormError(null);
                         }}
                         className="self-start text-xs font-semibold text-[var(--ros-brand-primary)] hover:underline"
                       >
@@ -479,10 +551,22 @@ export default function WaitlistPage() {
                   </div>
                   <FieldInput
                     id="staff-wl-email"
-                    label={tr("E-mail", "Email")}
+                    label={tr(
+                      "E-mail (requis sans téléphone)",
+                      "Email (required without phone)",
+                    )}
                     type="email"
                     value={newEmail}
-                    onChange={(e) => setNewEmail(e.target.value)}
+                    disabled={isCreating}
+                    onChange={(e) => {
+                      setNewEmail(e.target.value);
+                      if (newEmailError) setNewEmailError(null);
+                      if (newPhoneError && e.target.value.trim()) {
+                        setNewPhoneError(null);
+                      }
+                      if (formError) setFormError(null);
+                    }}
+                    {...(newEmailError ? { error: newEmailError } : {})}
                     placeholder="client@exemple.ci"
                   />
                   <div className="sm:col-span-3">
@@ -490,6 +574,7 @@ export default function WaitlistPage() {
                       id="staff-wl-notes"
                       label={tr("Notes / préférences", "Notes / preferences")}
                       value={newNotes}
+                      disabled={isCreating}
                       onChange={(e) => setNewNotes(e.target.value)}
                       placeholder={tr(
                         "Ex. Patiente au bar, préfère terrasse...",
@@ -498,15 +583,19 @@ export default function WaitlistPage() {
                     />
                   </div>
                   <div className="flex gap-2 sm:col-span-3">
-                    <ActionButton type="submit" disabled={busyId === "create"}>
-                      {busyId === "create"
+                    <ActionButton type="submit" disabled={isCreating}>
+                      {isCreating
                         ? tr("Enregistrement...", "Saving...")
                         : tr("Inscrire en liste d'attente", "Add to waitlist")}
                     </ActionButton>
                     <ActionButton
                       variant="secondary"
                       type="button"
-                      onClick={() => setShowAdd(false)}
+                      disabled={isCreating}
+                      onClick={() => {
+                        resetAddFormErrors();
+                        setShowAdd(false);
+                      }}
                     >
                       {tr("Annuler", "Cancel")}
                     </ActionButton>
@@ -562,7 +651,26 @@ export default function WaitlistPage() {
                 </div>
               </div>
 
-              {!data || data.entries.length === 0 ? (
+              {loading && !data ? (
+                <div className="mt-4 space-y-2">
+                  <LoadingSkeleton className="h-12 w-full" />
+                  <LoadingSkeleton className="h-12 w-full" />
+                </div>
+              ) : !data && loadError ? (
+                <EmptyState
+                  className="mt-4"
+                  title={tr(
+                    "Liste d'attente temporairement indisponible",
+                    "Waitlist temporarily unavailable",
+                  )}
+                  description={loadError}
+                  action={
+                    <ActionButton variant="primary" onClick={() => void loadWaitlist()}>
+                      {tr("Réessayer", "Retry")}
+                    </ActionButton>
+                  }
+                />
+              ) : !data || data.entries.length === 0 ? (
                 <EmptyState
                   className="mt-4"
                   title={tr("Aucune demande en liste d'attente", "No waitlist entries")}
@@ -577,10 +685,14 @@ export default function WaitlistPage() {
                     <thead>
                       <tr className="border-b border-[var(--ros-border)] text-xs uppercase text-[var(--ros-text-muted)]">
                         <th className="py-3 pr-3 font-medium">{tr("Client", "Guest")}</th>
-                        <th className="py-3 px-3 font-medium">{tr("Date & souhait", "Date & preference")}</th>
+                        <th className="py-3 px-3 font-medium">
+                          {tr("Date & souhait", "Date & preference")}
+                        </th>
                         <th className="py-3 px-3 font-medium">{tr("Couverts", "Guests")}</th>
                         <th className="py-3 px-3 font-medium">{tr("Statut", "Status")}</th>
-                        <th className="py-3 pl-3 text-right font-medium">{tr("Actions", "Actions")}</th>
+                        <th className="py-3 pl-3 text-right font-medium">
+                          {tr("Actions", "Actions")}
+                        </th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[var(--ros-border)]">

@@ -24,7 +24,7 @@ import {
   type StaffAvailabilityPayload,
 } from "@/lib/api-client";
 import type { OperationalReservationItem } from "@ros/contracts";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 export function useReservationsManager(
   restaurantId: string | null,
@@ -40,12 +40,14 @@ export function useReservationsManager(
   const [zoneFilter, setZoneFilter] = useState<string>("");
   const [stateFilter, setStateFilter] = useState<string>(initialFilters?.state ?? "all");
   const [searchQuery, setSearchQuery] = useState<string>(initialFilters?.search ?? "");
+  const [debouncedSearch, setDebouncedSearch] = useState<string>(initialFilters?.search ?? "");
 
   const [data, setData] = useState<ReservationsListPayload | null>(null);
   const [floorData, setFloorData] = useState<FloorPayload | null>(null);
   const [schedulesData, setSchedulesData] = useState<SchedulesSummaryPayload | null>(null);
   const [loading, setLoading] = useState<boolean>(false);
   const [busy, setBusy] = useState<boolean>(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ type: "success" | "danger"; message: string } | null>(
     null,
   );
@@ -57,35 +59,64 @@ export function useReservationsManager(
   const [detail, setDetail] = useState<ReservationDetailPayload | null>(null);
   const [detailLoading, setDetailLoading] = useState<boolean>(false);
 
+  const reqSeqRef = useRef(0);
+  const staticLoadedForRestaurantRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(searchQuery);
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
+
+  useEffect(() => {
+    setData(null);
+    setFloorData(null);
+    setSchedulesData(null);
+    setLoadError(null);
+    staticLoadedForRestaurantRef.current = null;
+  }, [restaurantId]);
+
   const refresh = useCallback(async () => {
     if (!restaurantId) return;
+    const seq = ++reqSeqRef.current;
     setLoading(true);
+    setLoadError(null);
     try {
-      const [resPayload, tablesPayload, schedPayload] = await Promise.all([
-        fetchReservationsList(restaurantId, {
-          date: dateFilter || undefined,
-          serviceId: serviceFilter || undefined,
-          zoneId: zoneFilter || undefined,
-          state: stateFilter === "all" ? undefined : stateFilter,
-          search: searchQuery.trim() || undefined,
-          limit: 100,
-        }),
-        fetchTablesFloor(restaurantId).catch(() => null),
-        fetchSchedulesSummary(restaurantId).catch(() => null),
-      ]);
-      setData(resPayload);
-      if (tablesPayload) setFloorData(tablesPayload);
-      if (schedPayload) setSchedulesData(schedPayload);
-    } catch (err) {
-      setFeedback({
-        type: "danger",
-        message:
-          err instanceof Error ? err.message : "Accès refusé ou erreur lors du chargement.",
+      const resPayload = await fetchReservationsList(restaurantId, {
+        date: dateFilter || undefined,
+        serviceId: serviceFilter || undefined,
+        zoneId: zoneFilter || undefined,
+        state: stateFilter === "all" ? undefined : stateFilter,
+        search: debouncedSearch.trim() || undefined,
+        limit: 100,
       });
+      if (seq !== reqSeqRef.current) return;
+      setData(resPayload);
+
+      // Ne charge les tables et services qu'une seule fois par restaurant (évite 3 requêtes Worker concurrentes à chaque filtre)
+      if (staticLoadedForRestaurantRef.current !== restaurantId) {
+        staticLoadedForRestaurantRef.current = restaurantId;
+        const [tablesPayload, schedPayload] = await Promise.all([
+          fetchTablesFloor(restaurantId).catch(() => null),
+          fetchSchedulesSummary(restaurantId).catch(() => null),
+        ]);
+        if (seq === reqSeqRef.current) {
+          if (tablesPayload) setFloorData(tablesPayload);
+          if (schedPayload) setSchedulesData(schedPayload);
+        }
+      }
+    } catch (err) {
+      if (seq !== reqSeqRef.current) return;
+      setLoadError(
+        err instanceof Error ? err.message : "Accès refusé ou erreur lors du chargement.",
+      );
     } finally {
-      setLoading(false);
+      if (seq === reqSeqRef.current) {
+        setLoading(false);
+      }
     }
-  }, [restaurantId, dateFilter, serviceFilter, zoneFilter, stateFilter, searchQuery]);
+  }, [restaurantId, dateFilter, serviceFilter, zoneFilter, stateFilter, debouncedSearch]);
 
   useEffect(() => {
     void refresh();
@@ -336,6 +367,7 @@ export function useReservationsManager(
     schedulesData,
     loading,
     busy,
+    loadError,
     feedback,
     setFeedback,
     lastPrivateLinkNotice,

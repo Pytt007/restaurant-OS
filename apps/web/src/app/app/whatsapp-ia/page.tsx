@@ -3,6 +3,7 @@
 import { AppShellL02 } from "@/components/AppShellL02";
 import { FloatingFeedbackToast } from "@/components/FloatingFeedbackToast";
 import { useMeSession } from "@/hooks/useMeSession";
+import { apiRequest } from "@/lib/api-client";
 import { getIntlLocale, useI18n } from "@/lib/i18n";
 import type {
   WhatsAppAiSettingsData,
@@ -22,7 +23,7 @@ import {
   StatusBadge,
 } from "@ros/ui";
 import Link from "next/link";
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 
 type ActiveTab = "sandbox" | "inbox" | "settings";
 
@@ -40,10 +41,15 @@ export default function WhatsAppAiPage() {
   const [threadMessages, setThreadMessages] = useState<WhatsAppMessageItemDto[]>([]);
 
   const [loadingSettings, setLoadingSettings] = useState(false);
+  const [settingsError, setSettingsError] = useState<string | null>(null);
   const [loadingInbox, setLoadingInbox] = useState(false);
   const [loadingThread, setLoadingThread] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
+
+  const settingsSeqRef = useRef(0);
+  const inboxSeqRef = useRef(0);
+  const threadSeqRef = useRef(0);
 
   // Onglet 1 — Simulateur Agent IA en direct
   const [sandboxMessages, setSandboxMessages] = useState<WhatsAppMessageItemDto[]>([]);
@@ -67,97 +73,105 @@ export default function WhatsAppAiPage() {
   const [monthlyCap, setMonthlyCap] = useState("500");
   const [savingSettings, setSavingSettings] = useState(false);
 
+  useEffect(() => {
+    setSettings(null);
+    setSettingsError(null);
+    setConversations([]);
+    setSelectedConvId(null);
+    setThreadConv(null);
+    setThreadMessages([]);
+    setError(null);
+    setFeedback(null);
+  }, [restaurantId]);
+
   const loadSettings = useCallback(async () => {
     if (!restaurantId) return;
+    const seq = ++settingsSeqRef.current;
     setLoadingSettings(true);
+    setSettingsError(null);
     try {
-      const res = await fetch(`/api/v1/restaurants/${restaurantId}/whatsapp-settings`, {
-        credentials: "include",
-      });
-      const json = (await res.json().catch(() => ({}))) as {
-        data?: WhatsAppAiSettingsData;
-        error?: { message?: string };
-      };
-      if (!res.ok || !json.data) {
-        setError(
-          json.error?.message ??
-            tr(
-              "Impossible de charger la configuration WhatsApp & Agent IA.",
-              "Unable to load WhatsApp & AI Agent settings.",
-            ),
-        );
-        return;
-      }
-      const s = json.data;
+      const s = await apiRequest<WhatsAppAiSettingsData>(
+        `/api/v1/restaurants/${restaurantId}/whatsapp-settings`,
+      );
+      if (seq !== settingsSeqRef.current) return;
       setSettings(s);
       setNotificationsEnabled(s.whatsappNotificationsEnabled);
       setAiAgentEnabled(s.whatsappAiAgentEnabled);
       setDisplayPhone(s.whatsappDisplayPhone ?? "");
       setCustomInstructions(s.whatsappAiCustomInstructions ?? "");
       setMonthlyCap(String(s.whatsappMonthlyMsgCap));
-    } catch {
-      setError(
-        tr(
-          "Erreur réseau lors du chargement WhatsApp IA.",
-          "Network error while loading WhatsApp AI.",
-        ),
+    } catch (err) {
+      if (seq !== settingsSeqRef.current) return;
+      setSettingsError(
+        err instanceof Error && err.message
+          ? err.message
+          : "Impossible de charger la configuration WhatsApp & Agent IA.",
       );
     } finally {
-      setLoadingSettings(false);
+      if (seq === settingsSeqRef.current) {
+        setLoadingSettings(false);
+      }
     }
-  }, [restaurantId, tr]);
+  }, [restaurantId]);
 
   const loadConversations = useCallback(async () => {
     if (!restaurantId) return;
+    const seq = ++inboxSeqRef.current;
     setLoadingInbox(true);
     try {
-      const res = await fetch(`/api/v1/restaurants/${restaurantId}/whatsapp-conversations`, {
-        credentials: "include",
-      });
-      const json = (await res.json().catch(() => ({}))) as {
-        data?: { migrationReady: boolean; conversations: WhatsAppConversationSummaryDto[] };
-      };
-      if (res.ok && json.data) {
-        setConversations(json.data.conversations);
-        if (!selectedConvId && json.data.conversations[0]) {
-          setSelectedConvId(json.data.conversations[0].id);
-        }
+      const out = await apiRequest<{
+        migrationReady: boolean;
+        conversations: WhatsAppConversationSummaryDto[];
+      }>(`/api/v1/restaurants/${restaurantId}/whatsapp-conversations`);
+      if (seq !== inboxSeqRef.current) return;
+      setConversations(out.conversations);
+      const firstId = out.conversations[0]?.id ?? null;
+      if (firstId) {
+        setSelectedConvId((prev) => prev ?? firstId);
       }
+    } catch {
+      // L'état principal est piloté par `loadSettings` ; la boîte de réception garde sa dernière liste connue
     } finally {
-      setLoadingInbox(false);
+      if (seq === inboxSeqRef.current) {
+        setLoadingInbox(false);
+      }
     }
-  }, [restaurantId, selectedConvId]);
+  }, [restaurantId]);
 
   const loadThread = useCallback(
     async (convId: string) => {
       if (!restaurantId) return;
+      const seq = ++threadSeqRef.current;
       setLoadingThread(true);
       try {
-        const res = await fetch(
-          `/api/v1/restaurants/${restaurantId}/whatsapp-conversations/${convId}`,
-          { credentials: "include" },
+        const out = await apiRequest<{
+          conversation: WhatsAppConversationSummaryDto;
+          messages: WhatsAppMessageItemDto[];
+        }>(`/api/v1/restaurants/${restaurantId}/whatsapp-conversations/${convId}`);
+        if (seq !== threadSeqRef.current) return;
+        setThreadConv(out.conversation);
+        setThreadMessages(out.messages);
+      } catch (err) {
+        if (seq !== threadSeqRef.current) return;
+        setError(
+          err instanceof Error && err.message
+            ? err.message
+            : "Impossible de charger ce fil de conversation.",
         );
-        const json = (await res.json().catch(() => ({}))) as {
-          data?: {
-            conversation: WhatsAppConversationSummaryDto;
-            messages: WhatsAppMessageItemDto[];
-          };
-        };
-        if (res.ok && json.data) {
-          setThreadConv(json.data.conversation);
-          setThreadMessages(json.data.messages);
-        }
       } finally {
-        setLoadingThread(false);
+        if (seq === threadSeqRef.current) {
+          setLoadingThread(false);
+        }
       }
     },
     [restaurantId],
   );
 
   useEffect(() => {
+    if (!restaurantId) return;
     void loadSettings();
     void loadConversations();
-  }, [loadSettings, loadConversations]);
+  }, [restaurantId, loadSettings, loadConversations]);
 
   useEffect(() => {
     if (tab === "inbox" && selectedConvId) {
@@ -170,36 +184,20 @@ export default function WhatsAppAiPage() {
     setSandboxSending(true);
     setError(null);
     try {
-      const res = await fetch(`/api/v1/restaurants/${restaurantId}/whatsapp-sandbox`, {
+      const out = await apiRequest<{
+        messages: WhatsAppMessageItemDto[];
+        linkedReservationId: string | null;
+      }>(`/api/v1/restaurants/${restaurantId}/whatsapp-sandbox`, {
         method: "POST",
-        credentials: "include",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
+        body: {
           message: promptText.trim(),
           guestName: sandboxGuestName.trim() || null,
           resetConversation: reset,
-        }),
+        },
       });
-      const json = (await res.json().catch(() => ({}))) as {
-        data?: {
-          messages: WhatsAppMessageItemDto[];
-          linkedReservationId: string | null;
-        };
-        error?: { message?: string };
-      };
-      if (!res.ok || !json.data) {
-        setError(
-          json.error?.message ??
-            tr(
-              "Le simulateur n'a pas pu répondre.",
-              "The simulator could not respond.",
-            ),
-        );
-        return;
-      }
-      setSandboxMessages(json.data.messages);
+      setSandboxMessages(out.messages);
       setSandboxInput("");
-      if (json.data.linkedReservationId) {
+      if (out.linkedReservationId) {
         setFeedback(
           tr(
             "Réservation réelle créée par l'Agent IA dans votre planning !",
@@ -208,8 +206,12 @@ export default function WhatsAppAiPage() {
         );
       }
       void loadConversations();
-    } catch {
-      setError(tr("Erreur réseau lors de la simulation.", "Network error during simulation."));
+    } catch (err) {
+      setError(
+        err instanceof Error && err.message
+          ? err.message
+          : tr("Le simulateur n'a pas pu répondre.", "The simulator could not respond."),
+      );
     } finally {
       setSandboxSending(false);
     }
@@ -226,28 +228,15 @@ export default function WhatsAppAiPage() {
     setStaffBusy(true);
     setError(null);
     try {
-      const res = await fetch(
-        `/api/v1/restaurants/${restaurantId}/whatsapp-conversations/${selectedConvId}`,
-        {
-          method: "POST",
-          credentials: "include",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ action: "toggle_ai_pause", paused }),
-        },
-      );
-      const json = (await res.json().catch(() => ({}))) as {
-        data?: {
-          conversation: WhatsAppConversationSummaryDto;
-          messages: WhatsAppMessageItemDto[];
-        };
-        error?: { message?: string };
-      };
-      if (!res.ok || !json.data) {
-        setError(json.error?.message ?? tr("Action impossible.", "Action failed."));
-        return;
-      }
-      setThreadConv(json.data.conversation);
-      setThreadMessages(json.data.messages);
+      const out = await apiRequest<{
+        conversation: WhatsAppConversationSummaryDto;
+        messages: WhatsAppMessageItemDto[];
+      }>(`/api/v1/restaurants/${restaurantId}/whatsapp-conversations/${selectedConvId}`, {
+        method: "POST",
+        body: { action: "toggle_ai_pause", paused },
+      });
+      setThreadConv(out.conversation);
+      setThreadMessages(out.messages);
       void loadConversations();
       setFeedback(
         paused
@@ -260,6 +249,12 @@ export default function WhatsAppAiPage() {
               "AI Agent resumed on this thread.",
             ),
       );
+    } catch (err) {
+      setError(
+        err instanceof Error && err.message
+          ? err.message
+          : tr("Action impossible.", "Action failed."),
+      );
     } finally {
       setStaffBusy(false);
     }
@@ -271,35 +266,28 @@ export default function WhatsAppAiPage() {
     setStaffBusy(true);
     setError(null);
     try {
-      const res = await fetch(
-        `/api/v1/restaurants/${restaurantId}/whatsapp-conversations/${selectedConvId}`,
-        {
-          method: "POST",
-          credentials: "include",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({
-            action: "send_staff_reply",
-            message: staffReplyInput.trim(),
-          }),
+      const out = await apiRequest<{
+        conversation: WhatsAppConversationSummaryDto;
+        messages: WhatsAppMessageItemDto[];
+      }>(`/api/v1/restaurants/${restaurantId}/whatsapp-conversations/${selectedConvId}`, {
+        method: "POST",
+        body: {
+          action: "send_staff_reply",
+          message: staffReplyInput.trim(),
         },
-      );
-      const json = (await res.json().catch(() => ({}))) as {
-        data?: {
-          conversation: WhatsAppConversationSummaryDto;
-          messages: WhatsAppMessageItemDto[];
-        };
-        error?: { message?: string };
-      };
-      if (!res.ok || !json.data) {
-        setError(json.error?.message ?? tr("Envoi impossible.", "Unable to send reply."));
-        return;
-      }
+      });
       setStaffReplyInput("");
-      setThreadConv(json.data.conversation);
-      setThreadMessages(json.data.messages);
+      setThreadConv(out.conversation);
+      setThreadMessages(out.messages);
       void loadConversations();
       void loadSettings();
       setFeedback(tr("Réponse envoyée au client.", "Reply sent to guest."));
+    } catch (err) {
+      setError(
+        err instanceof Error && err.message
+          ? err.message
+          : tr("Envoi impossible.", "Unable to send reply."),
+      );
     } finally {
       setStaffBusy(false);
     }
@@ -325,27 +313,14 @@ export default function WhatsAppAiPage() {
       if (appSecret.trim()) payload.whatsappAppSecret = appSecret.trim();
       if (verifyToken.trim()) payload.whatsappVerifyToken = verifyToken.trim();
 
-      const res = await fetch(`/api/v1/restaurants/${restaurantId}/whatsapp-settings`, {
-        method: "PUT",
-        credentials: "include",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-      const json = (await res.json().catch(() => ({}))) as {
-        data?: WhatsAppAiSettingsData;
-        error?: { message?: string };
-      };
-      if (!res.ok || !json.data) {
-        setError(
-          json.error?.message ??
-            tr(
-              "Impossible d'enregistrer la configuration.",
-              "Unable to save configuration.",
-            ),
-        );
-        return;
-      }
-      setSettings(json.data);
+      const saved = await apiRequest<WhatsAppAiSettingsData>(
+        `/api/v1/restaurants/${restaurantId}/whatsapp-settings`,
+        {
+          method: "PUT",
+          body: payload,
+        },
+      );
+      setSettings(saved);
       setPhoneNumberId("");
       setAccessToken("");
       setAppSecret("");
@@ -356,8 +331,15 @@ export default function WhatsAppAiPage() {
           "WhatsApp & AI Agent settings saved (keys encrypted with AES-256-GCM).",
         ),
       );
-    } catch {
-      setError(tr("Erreur réseau lors de la sauvegarde.", "Network error while saving."));
+    } catch (err) {
+      setError(
+        err instanceof Error && err.message
+          ? err.message
+          : tr(
+              "Impossible d'enregistrer la configuration.",
+              "Unable to save configuration.",
+            ),
+      );
     } finally {
       setSavingSettings(false);
     }
@@ -415,6 +397,9 @@ export default function WhatsAppAiPage() {
   const usedCount = settings?.usageThisMonth.totalUsed ?? 0;
   const capCount = settings?.whatsappMonthlyMsgCap ?? 500;
   const quotaPct = Math.min(100, Math.round((usedCount / Math.max(1, capCount)) * 100));
+  const hasLiveWhatsAppConnector = Boolean(
+    settings && (settings.hasAccessToken || settings.platformWhatsAppAvailable),
+  );
 
   return (
     <AppShellL02 me={me}>
@@ -431,32 +416,47 @@ export default function WhatsAppAiPage() {
           )}
           actions={
             <div className="flex flex-wrap items-center gap-2">
-              <NeutralBadge>
-                {settings?.geminiActive
-                  ? tr("Moteur : Gemini Flash + NLU local", "Engine: Gemini Flash + Built-in NLU")
-                  : tr("Moteur : NLU bilingue FR/EN (0 FCFA)", "Engine: Bilingual FR/EN NLU (0 FCFA)")}
-              </NeutralBadge>
-              {settings?.whatsappAiAgentEnabled ? (
-                <StatusBadge variant="success">
-                  {tr("Agent IA actif", "AI Agent active")}
-                </StatusBadge>
-              ) : (
-                <NeutralBadge>
-                  {tr("Mode Bac à sable / Opt-in", "Sandbox / Opt-in mode")}
-                </NeutralBadge>
-              )}
+              {settings ? (
+                <>
+                  <NeutralBadge>
+                    {settings.geminiActive
+                      ? tr("Moteur : Gemini Flash + NLU local", "Engine: Gemini Flash + Built-in NLU")
+                      : tr("Moteur : NLU bilingue FR/EN (0 FCFA)", "Engine: Bilingual FR/EN NLU (0 FCFA)")}
+                  </NeutralBadge>
+                  {settings.whatsappAiAgentEnabled && hasLiveWhatsAppConnector ? (
+                    <StatusBadge variant="success">
+                      {tr("Agent IA WhatsApp actif", "WhatsApp AI Agent active")}
+                    </StatusBadge>
+                  ) : (
+                    <NeutralBadge>
+                      {tr("Mode Bac à sable / Non connecté", "Sandbox / Not connected")}
+                    </NeutralBadge>
+                  )}
+                </>
+              ) : null}
+              {restaurantId ? (
+                <ActionButton
+                  variant="secondary"
+                  disabled={loadingSettings}
+                  onClick={() => {
+                    void loadSettings();
+                    void loadConversations();
+                  }}
+                >
+                  {loadingSettings
+                    ? tr("Actualisation...", "Refreshing...")
+                    : tr("Actualiser", "Refresh")}
+                </ActionButton>
+              ) : null}
             </div>
           }
         />
 
-        {loadingSettings ? (
-          <Card className="space-y-3">
-            <LoadingSkeleton className="h-5 w-48" />
-            <LoadingSkeleton className="h-20 w-full" />
-          </Card>
-        ) : meError ? (
-          <AlertBanner variant="danger">{meError}</AlertBanner>
-        ) : !restaurantId ? (
+        {meError ? <AlertBanner variant="danger">{meError}</AlertBanner> : null}
+        {error ? <AlertBanner variant="danger">{error}</AlertBanner> : null}
+        {feedback ? <AlertBanner variant="success">{feedback}</AlertBanner> : null}
+
+        {!restaurantId ? (
           <EmptyState
             title={tr("Aucun établissement sélectionné", "No restaurant selected")}
             description={tr(
@@ -464,14 +464,69 @@ export default function WhatsAppAiPage() {
               "Select or create your restaurant first from the home screen.",
             )}
           />
+        ) : loadingSettings && !settings ? (
+          <Card className="space-y-3">
+            <LoadingSkeleton className="h-5 w-48" />
+            <LoadingSkeleton className="h-20 w-full" />
+          </Card>
+        ) : !settings ? (
+          <Card>
+            <EmptyState
+              title={tr(
+                "Impossible de charger le module WhatsApp & Agent IA",
+                "Unable to load WhatsApp & AI Agent module",
+              )}
+              description={
+                settingsError ??
+                tr(
+                  "Le service n'a pas répondu à temps. Cliquez sur Réessayer pour recharger votre configuration.",
+                  "The service did not respond in time. Click Retry to reload your configuration.",
+                )
+              }
+              action={
+                <ActionButton
+                  variant="primary"
+                  disabled={loadingSettings}
+                  onClick={() => {
+                    void loadSettings();
+                    void loadConversations();
+                  }}
+                >
+                  {tr("Réessayer", "Retry")}
+                </ActionButton>
+              }
+            />
+          </Card>
         ) : (
           <>
-            {settings && !settings.migrationReady ? (
+            {!settings.migrationReady ? (
               <AlertBanner variant="pending">
                 {tr(
                   "Migration SQL 0021 en attente sur la base PostgreSQL : exécutez 0021_whatsapp_cloud_and_ai_concierge.sql pour activer la persistance des conversations et du simulateur.",
                   "SQL migration 0021 is pending on PostgreSQL: apply 0021_whatsapp_cloud_and_ai_concierge.sql to enable conversation persistence and the live simulator.",
                 )}
+              </AlertBanner>
+            ) : !hasLiveWhatsAppConnector ? (
+              <AlertBanner
+                variant="pending"
+                title={tr(
+                  "Connecteur WhatsApp Business non configuré (mode Bac à sable prêt)",
+                  "WhatsApp Business connector not configured (Sandbox ready)",
+                )}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <span>
+                    {tr(
+                      "Aucun numéro Meta WhatsApp Cloud n'est encore relié à cet établissement. Vous pouvez tester l'Agent IA gratuitement dans le simulateur ci-dessous ou renseigner vos identifiants Meta dans l'onglet 3.",
+                      "No Meta WhatsApp Cloud number is connected to this restaurant yet. You can test the AI Agent free in the simulator below or enter your Meta credentials in Tab 3.",
+                    )}
+                  </span>
+                  {tab !== "settings" ? (
+                    <ActionButton variant="secondary" onClick={() => setTab("settings")}>
+                      {tr("Configurer WhatsApp →", "Configure WhatsApp →")}
+                    </ActionButton>
+                  ) : null}
+                </div>
               </AlertBanner>
             ) : null}
 
@@ -480,13 +535,13 @@ export default function WhatsAppAiPage() {
                 label={tr("Messages utilisés ce mois", "Messages used this month")}
                 value={`${usedCount} / ${capCount}`}
                 detail={tr(
-                  `${quotaPct}% du plafond mensuel anti-abus (${settings?.usageThisMonth.monthKey ?? ""})`,
-                  `${quotaPct}% of monthly safety cap (${settings?.usageThisMonth.monthKey ?? ""})`,
+                  `${quotaPct}% du plafond mensuel anti-abus (${settings.usageThisMonth.monthKey})`,
+                  `${quotaPct}% of monthly safety cap (${settings.usageThisMonth.monthKey})`,
                 )}
               />
               <StatCard
                 label={tr("Réponses Concierge IA", "AI Concierge replies")}
-                value={settings?.usageThisMonth.aiRepliesCount ?? 0}
+                value={settings.usageThisMonth.aiRepliesCount}
                 detail={tr(
                   "Réponses automatiques WhatsApp ce mois-ci",
                   "Automated WhatsApp replies this month",
@@ -1013,7 +1068,7 @@ export default function WhatsAppAiPage() {
                         "Meta Cloud API Credentials (Optional when platform number is active)",
                       )}
                     </h2>
-                    {settings?.platformWhatsAppAvailable ? (
+                    {settings.platformWhatsAppAvailable ? (
                       <StatusBadge variant="success">
                         {tr(
                           `Numéro plateforme DJI' actif${settings.platformWhatsAppDisplayPhone ? ` (${settings.platformWhatsAppDisplayPhone})` : ""}`,
@@ -1023,12 +1078,12 @@ export default function WhatsAppAiPage() {
                     ) : null}
                   </div>
                   <p className="mt-1 text-xs text-[var(--ros-text-muted)]">
-                    {settings?.platformWhatsAppAvailable
+                    {settings.platformWhatsAppAvailable
                       ? tr(
                           `Aucune clé Meta n'est obligatoire : votre formule ${settings.currentPlanCode?.toUpperCase() ?? ""} inclut jusqu'à ${settings.platformWhatsAppPlanCap ?? 0} messages/mois via le numéro officiel DJI'. Renseignez les champs ci-dessous uniquement pour connecter votre propre numéro WhatsApp Business (illimité).`,
                           `No Meta credentials required: your ${settings.currentPlanCode?.toUpperCase() ?? ""} plan includes up to ${settings.platformWhatsAppPlanCap ?? 0} messages/month via DJI''s official number. Fill the fields below only to connect your own WhatsApp Business number (unlimited).`,
                         )
-                      : settings?.currentPlanCode === "starter"
+                      : settings.currentPlanCode === "starter"
                         ? tr(
                             "Formule Starter : le Bac à sable IA est inclus gratuitement ; connectez vos propres clés Meta BYOK ci-dessous ou passez en Pro (300 msg/mois) / Premium (1 500 msg/mois) pour utiliser le numéro officiel DJI' sans clé.",
                             "Starter plan: AI Sandbox is included free; connect your own Meta BYOK keys below or upgrade to Pro (300 msg/mo) / Premium (1,500 msg/mo) to use DJI''s official number with zero keys.",
@@ -1048,7 +1103,7 @@ export default function WhatsAppAiPage() {
                         )}
                       </p>
                       <p className="truncate font-mono text-xs text-[var(--ros-ink)]">
-                        {settings?.webhookUrl ?? ""}
+                        {settings.webhookUrl}
                       </p>
                     </div>
                     <ActionButton
@@ -1064,7 +1119,7 @@ export default function WhatsAppAiPage() {
                     <FieldInput
                       id="wa-phone-number-id"
                       label={
-                        settings?.whatsappPhoneNumberIdMasked
+                        settings.whatsappPhoneNumberIdMasked
                           ? tr(
                               `Phone Number ID Meta (actuel : ${settings.whatsappPhoneNumberIdMasked})`,
                               `Meta Phone Number ID (current: ${settings.whatsappPhoneNumberIdMasked})`,
@@ -1083,7 +1138,7 @@ export default function WhatsAppAiPage() {
                       id="wa-verify-token"
                       type="password"
                       label={
-                        settings?.hasVerifyToken
+                        settings.hasVerifyToken
                           ? tr(
                               "Verify Token Webhook (déjà chiffré AES-256-GCM)",
                               "Webhook Verify Token (encrypted AES-256-GCM)",
@@ -1102,7 +1157,7 @@ export default function WhatsAppAiPage() {
                       id="wa-access-token"
                       type="password"
                       label={
-                        settings?.hasAccessToken
+                        settings.hasAccessToken
                           ? tr(
                               "Access Token Permanent Meta (déjà chiffré AES-256-GCM)",
                               "Meta Permanent Access Token (encrypted AES-256-GCM)",
@@ -1121,7 +1176,7 @@ export default function WhatsAppAiPage() {
                       id="wa-app-secret"
                       type="password"
                       label={
-                        settings?.hasAppSecret
+                        settings.hasAppSecret
                           ? tr(
                               "App Secret Meta HMAC-SHA256 (déjà chiffré AES-256-GCM)",
                               "Meta App Secret HMAC-SHA256 (encrypted AES-256-GCM)",

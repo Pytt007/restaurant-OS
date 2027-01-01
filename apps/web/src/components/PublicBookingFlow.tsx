@@ -180,14 +180,22 @@ function buildQuickDates(count = 7, locale: "fr" | "en" = "fr"): QuickDateOption
  * - Il est conservé uniquement en mémoire volatile (`useRef`) pour permettre la copie
  *   ou l'ouverture directe vers `/reservations/{reference}#token=...` (fragment jamais transmis HTTP).
  */
+export interface PublicOwnerPreviewMeta {
+  restaurantId: string;
+  status: "draft" | "suspended" | "closed";
+  activeSchedulesCount: number;
+}
+
 export function PublicBookingFlow({
   restaurant,
   source,
   compact = false,
+  ownerPreview,
 }: {
   restaurant: PublicRestaurantSummary;
   source: "public" | "widget";
   compact?: boolean;
+  ownerPreview?: PublicOwnerPreviewMeta | undefined;
 }) {
   const { locale, tr, isEn } = useI18n();
   const minDate = useMemo(() => formatLocalDateInput(0), []);
@@ -251,6 +259,16 @@ export function PublicBookingFlow({
       setLoadingSlots(false);
       return;
     }
+    if (ownerPreview && ownerPreview.activeSchedulesCount === 0) {
+      setSlots([]);
+      setWithinWindow(true);
+      setWindowReason(null);
+      setSlotsError(
+        "Aucun service horaire n'est encore configuré. Ajoutez au moins un horaire dans l'administration pour prévisualiser vos créneaux.",
+      );
+      setLoadingSlots(false);
+      return;
+    }
     setLoadingSlots(true);
     setSlotsError(null);
     setSelectedSlot(null);
@@ -259,10 +277,13 @@ export function PublicBookingFlow({
         date,
         partySize: String(partySize),
       });
-      const res = await fetch(
-        `/api/v1/public/restaurants/${encodeURIComponent(restaurant.slug)}/availability?${qs.toString()}`,
-        { cache: "no-store" },
-      );
+      const availabilityUrl = ownerPreview
+        ? `/api/v1/restaurants/${encodeURIComponent(ownerPreview.restaurantId)}/availability?${qs.toString()}`
+        : `/api/v1/public/restaurants/${encodeURIComponent(restaurant.slug)}/availability?${qs.toString()}`;
+      const res = await fetch(availabilityUrl, {
+        cache: "no-store",
+        ...(ownerPreview ? { credentials: "include" as const } : {}),
+      });
       const json = (await res.json().catch(() => ({}))) as {
         data?: {
           withinBookingWindow: boolean;
@@ -291,7 +312,7 @@ export function PublicBookingFlow({
     } finally {
       setLoadingSlots(false);
     }
-  }, [date, partySize, restaurant.slug]);
+  }, [date, partySize, restaurant.slug, ownerPreview]);
 
   useEffect(() => {
     void loadAvailability();
@@ -328,6 +349,16 @@ export function PublicBookingFlow({
     setCopyFeedback(null);
     setPhoneError(null);
     setPhoneSuggestion(null);
+
+    if (ownerPreview) {
+      setSubmitError(
+        tr(
+          "Aperçu propriétaire uniquement — activez l'établissement dans Abonnement pour ouvrir l'enregistrement public.",
+          "Owner preview only — activate the restaurant in Subscription to accept public bookings.",
+        ),
+      );
+      return;
+    }
 
     if (!selectedSlot || !selectedSlot.available) {
       setSubmitError("Veuillez sélectionner un créneau disponible avant d'envoyer votre demande.");

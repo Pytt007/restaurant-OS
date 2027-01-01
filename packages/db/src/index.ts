@@ -6,6 +6,7 @@ const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export type RosDatabase = NodePgDatabase<typeof schema>;
+export type RosAuthDatabase = NodePgDatabase<typeof schema.betterAuthDrizzleSchema>;
 export type { Pool, PoolClient } from "pg";
 
 export * from "./allocation";
@@ -22,6 +23,39 @@ export function createPgPool(connectionString: string, maxConnections = 10): Poo
 
 export function createDrizzleDb(pool: Pool): RosDatabase {
   return drizzle(pool, { schema });
+}
+
+/**
+ * Instance Drizzle restreinte aux 5 tables Better Auth (`betterAuthDrizzleSchema`) :
+ * évite de parser tout le graphe relationnel des tables métier lors de chaque vérification
+ * de session sur Cloudflare Workers (budget CPU strict <= 10 ms en plan gratuit).
+ */
+export function createAuthDrizzleDb(pool: Pool): RosAuthDatabase {
+  return drizzle(pool, { schema: schema.betterAuthDrizzleSchema });
+}
+
+/**
+ * Proxy paresseux `RosDatabase` : n'instancie `drizzle(client, { schema })` que si le callback
+ * accède réellement à une propriété de `db` (0 ms CPU pour les transactions SQL directes `client.query`).
+ */
+function createLazyDrizzleDb(client: PoolClient): RosDatabase {
+  let instance: RosDatabase | null = null;
+  const resolve = (): RosDatabase => {
+    if (!instance) {
+      instance = drizzle(client, { schema });
+    }
+    return instance;
+  };
+  return new Proxy({} as RosDatabase, {
+    get(_target, prop, receiver) {
+      const db = resolve();
+      const val = Reflect.get(db as object, prop, receiver);
+      return typeof val === "function" ? val.bind(db) : val;
+    },
+    has(_target, prop) {
+      return prop in (resolve() as object);
+    },
+  });
 }
 
 export function assertValidTenantId(tenantId: string): string {
@@ -62,11 +96,15 @@ export async function withTenantTransaction<T>(
   const client = await pool.connect();
   try {
     await client.query(options?.readOnly ? "BEGIN READ ONLY" : "BEGIN");
-    await client.query("SELECT set_config('app.tenant_id', $1, true)", [safeTenantId]);
     if (safeUserId) {
-      await client.query("SELECT set_config('app.user_id', $1, true)", [safeUserId]);
+      await client.query(
+        "SELECT set_config('app.tenant_id', $1, true), set_config('app.user_id', $2, true)",
+        [safeTenantId, safeUserId],
+      );
+    } else {
+      await client.query("SELECT set_config('app.tenant_id', $1, true)", [safeTenantId]);
     }
-    const db = drizzle(client, { schema });
+    const db = createLazyDrizzleDb(client);
     const result = await fn(client, db);
     await client.query("COMMIT");
     return result;
@@ -93,9 +131,11 @@ export async function withUserContextTransaction<T>(
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
-    await client.query("SELECT set_config('app.tenant_id', '', true)");
-    await client.query("SELECT set_config('app.user_id', $1, true)", [safeUserId]);
-    const db = drizzle(client, { schema });
+    await client.query(
+      "SELECT set_config('app.tenant_id', '', true), set_config('app.user_id', $1, true)",
+      [safeUserId],
+    );
+    const db = createLazyDrizzleDb(client);
     const result = await fn(client, db);
     await client.query("COMMIT");
     return result;
@@ -121,10 +161,11 @@ export async function withInvitationTokenLookup<T>(
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
-    await client.query("SELECT set_config('app.tenant_id', '', true)");
-    await client.query("SELECT set_config('app.user_id', '', true)");
-    await client.query("SELECT set_config('app.invitation_token_hash', $1, true)", [tokenHash]);
-    const db = drizzle(client, { schema });
+    await client.query(
+      "SELECT set_config('app.tenant_id', '', true), set_config('app.user_id', '', true), set_config('app.invitation_token_hash', $1, true)",
+      [tokenHash],
+    );
+    const db = createLazyDrizzleDb(client);
     const result = await fn(client, db);
     await client.query("COMMIT");
     return result;
@@ -147,18 +188,15 @@ export async function withSaasAdminTransaction<T>(
   options?: { tenantId?: string },
 ): Promise<T> {
   const safeAdminId = assertValidUserId(adminUserId);
-  const safeTenantId = options?.tenantId ? assertValidTenantId(options.tenantId) : null;
+  const safeTenantId = options?.tenantId ? assertValidTenantId(options.tenantId) : "";
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
-    await client.query("SELECT set_config('app.saas_admin_id', $1, true)", [safeAdminId]);
-    await client.query("SELECT set_config('app.user_id', $1, true)", [safeAdminId]);
-    if (safeTenantId) {
-      await client.query("SELECT set_config('app.tenant_id', $1, true)", [safeTenantId]);
-    } else {
-      await client.query("SELECT set_config('app.tenant_id', '', true)");
-    }
-    const db = drizzle(client, { schema });
+    await client.query(
+      "SELECT set_config('app.saas_admin_id', $1, true), set_config('app.user_id', $1, true), set_config('app.tenant_id', $2, true)",
+      [safeAdminId, safeTenantId],
+    );
+    const db = createLazyDrizzleDb(client);
     const result = await fn(client, db);
     await client.query("COMMIT");
     return result;
@@ -186,10 +224,11 @@ export async function withPublicSlugLookup<T>(
   const client = await pool.connect();
   try {
     await client.query("BEGIN READ ONLY");
-    await client.query("SELECT set_config('app.tenant_id', '', true)");
-    await client.query("SELECT set_config('app.user_id', '', true)");
-    await client.query("SELECT set_config('app.public_restaurant_slug', $1, true)", [safeSlug]);
-    const db = drizzle(client, { schema });
+    await client.query(
+      "SELECT set_config('app.tenant_id', '', true), set_config('app.user_id', '', true), set_config('app.public_restaurant_slug', $1, true)",
+      [safeSlug],
+    );
+    const db = createLazyDrizzleDb(client);
     const result = await fn(client, db);
     await client.query("COMMIT");
     return result;
@@ -216,10 +255,11 @@ export async function withReservationTokenLookup<T>(
   const client = await pool.connect();
   try {
     await client.query("BEGIN READ ONLY");
-    await client.query("SELECT set_config('app.tenant_id', '', true)");
-    await client.query("SELECT set_config('app.user_id', '', true)");
-    await client.query("SELECT set_config('app.reservation_token_hash', $1, true)", [tokenHash]);
-    const db = drizzle(client, { schema });
+    await client.query(
+      "SELECT set_config('app.tenant_id', '', true), set_config('app.user_id', '', true), set_config('app.reservation_token_hash', $1, true)",
+      [tokenHash],
+    );
+    const db = createLazyDrizzleDb(client);
     const result = await fn(client, db);
     await client.query("COMMIT");
     return result;
@@ -247,10 +287,11 @@ export async function withPaymentWebhookLookup<T>(
   const client = await pool.connect();
   try {
     await client.query("BEGIN READ ONLY");
-    await client.query("SELECT set_config('app.tenant_id', '', true)");
-    await client.query("SELECT set_config('app.user_id', '', true)");
-    await client.query("SELECT set_config('app.webhook_provider_ref', $1, true)", [safeRef]);
-    const db = drizzle(client, { schema });
+    await client.query(
+      "SELECT set_config('app.tenant_id', '', true), set_config('app.user_id', '', true), set_config('app.webhook_provider_ref', $1, true)",
+      [safeRef],
+    );
+    const db = createLazyDrizzleDb(client);
     const result = await fn(client, db);
     await client.query("COMMIT");
     return result;
@@ -273,10 +314,10 @@ export async function withWebhookIngestTransaction<T>(
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
-    await client.query("SELECT set_config('app.tenant_id', '', true)");
-    await client.query("SELECT set_config('app.user_id', '', true)");
-    await client.query("SELECT set_config('app.webhook_ingest', 'true', true)");
-    const db = drizzle(client, { schema });
+    await client.query(
+      "SELECT set_config('app.tenant_id', '', true), set_config('app.user_id', '', true), set_config('app.webhook_ingest', 'true', true)",
+    );
+    const db = createLazyDrizzleDb(client);
     const result = await fn(client, db);
     await client.query("COMMIT");
     return result;
